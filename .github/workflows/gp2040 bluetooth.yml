@@ -1,4 +1,4 @@
-name: CMake
+name: gp2040 bluetooth
 
 on:
   push:
