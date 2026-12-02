@@ -1,4 +1,4 @@
-name: GP2040-CE All-in-One (8 Web-Macros + Hardcoded Banks + OLED + Full Web-UI)
+name: GP2040-CE All-in-One (8 Web-Macros All-Profiles + Hardcoded Banks + OLED + Full Web-UI)
 
 on:
   workflow_dispatch:
@@ -24,7 +24,7 @@ on:
         default: ""
         type: string
       max_macro_inputs:
-        description: "Optional: MAX_MACRO_INPUT_LIMIT fuer die 8 Web-UI-Makros (z. B. 20, 22 oder 25; leer = Standard)"
+        description: "MAX_MACRO_INPUT_LIMIT fuer die 8 Web-UI-Makros (empfohlen: 20 fuer 32-KB-EEPROM)"
         required: false
         default: "20"
         type: string
@@ -38,6 +38,11 @@ on:
         required: false
         default: true
         type: boolean
+      pico_sdk_tag:
+        description: "Optional: Fester Pico-SDK Git-Tag (leer = Standard/master)"
+        required: false
+        default: ""
+        type: string
 
 jobs:
   build-all-in-one:
@@ -97,7 +102,7 @@ jobs:
             exit 1
           fi
 
-      - name: 8-Macro Patch anwenden (Firmware, Protobuf & Web-UI)
+      - name: 8-Macro Patch anwenden (Firmware, Protobuf, WebConfig-Puffer & Web-UI)
         shell: bash
         env:
           MAX_MACRO_INPUTS: ${{ inputs.max_macro_inputs }}
@@ -110,6 +115,7 @@ jobs:
           const TARGET_INPUTS = process.env.MAX_MACRO_INPUTS
             ? Number(process.env.MAX_MACRO_INPUTS)
             : null;
+          const MIN_WEBCONFIG_BUFFER = 32768;
 
           function walk(dir, files = []) {
             if (!fs.existsSync(dir)) return files;
@@ -373,30 +379,28 @@ jobs:
             }
           );
 
-          // 4. src/addons/input_macro.cpp sicher erweitern (klammer-sicher)
+          // 4. src/addons/input_macro.cpp sicher erweitern (setup() + reinit() fuer alle Pin-Profile)
           patchFile(
             'src/addons/input_macro.cpp',
             (content) => {
-              if (content.includes('BUTTON_PRESS_MACRO_7') && content.includes('BUTTON_PRESS_MACRO_8')) {
-                return content;
-              }
+              let updated = content;
 
-              let updated = content.replace(
+              updated = updated.replace(
                 /(\bGpioAction\s+\w+\s*)\[\s*6\s*\]/g,
                 (_, p1) => `${p1}[${TARGET_MACROS}]`
               );
 
-              // 4a) Fallthrough-Listen
+              // Fallthrough-Listen
               updated = updated.replace(
-                /(case\s+GpioAction::BUTTON_PRESS_MACRO_5\s*:[ \t]*\r?\n([ \t]*)case\s+GpioAction::BUTTON_PRESS_MACRO_6\s*:)/g,
+                /(case\s+GpioAction::BUTTON_PRESS_MACRO_5\s*:[ \t]*\r?\n([ \t]*)case\s+GpioAction::BUTTON_PRESS_MACRO_6\s*:)(?!\s*case\s+GpioAction::BUTTON_PRESS_MACRO_7)/g,
                 (_, full, indent) =>
                   `${full}\n${indent}case GpioAction::BUTTON_PRESS_MACRO_7:\n${indent}case GpioAction::BUTTON_PRESS_MACRO_8:`
               );
 
-              // 4b) Eigenstaendige case-Bloecke inkl. Mask_t{...} sauber kopieren
+              // Alle eigenstaendigen case-Bloecke (setup() UND reinit() fuer Profilwechsel)
               updated = expandMacro6Cases(updated);
 
-              // 4c) Fallback falls kein switch/case vorhanden ist
+              // Fallback falls kein switch/case vorhanden ist
               if (!updated.includes('BUTTON_PRESS_MACRO_7')) {
                 if (/<=\s*GpioAction::BUTTON_PRESS_MACRO_6\b/.test(updated)) {
                   updated = updated.replace(
@@ -419,7 +423,7 @@ jobs:
             }
           );
 
-          // 5. Weitere C++-Fundstellen in src/ und headers/
+          // 5. Weitere C++-Fundstellen in src/ und headers/ (inkl. config_utils.cpp & webconfig.cpp)
           for (const file of [...walk('src'), ...walk('headers')]) {
             if (file.endsWith('input_macro.cpp') || file.endsWith('input_macro.h')) continue;
             const text = fs.readFileSync(file, 'utf8');
@@ -474,7 +478,46 @@ jobs:
             });
           }
 
-          // 6. Web-UI patchen (Locales, TS-Enums, Makro-Limits)
+          // 6. WebConfig-Puffer in src/webconfig.cpp sicher anheben (verhindert Freezes bei 8 Makros)
+          const webconfigCandidates = ['src/webconfig.cpp', 'src/configs/webconfig.cpp'];
+          for (const wcPath of webconfigCandidates) {
+            if (!fs.existsSync(wcPath)) continue;
+            patchFile(wcPath, (content) => {
+              let out = content;
+              // a) Heap-allozierte DynamicJsonDocument-Groessen unter 32 KB anheben (Stack bleibt unberuehrt!)
+              out = out.replace(
+                /\bDynamicJsonDocument\s+(\w+)\s*\(\s*(\d+)\s*\)/g,
+                (full, varName, sizeStr) => {
+                  const n = Number(sizeStr);
+                  if (n >= 2048 && n < MIN_WEBCONFIG_BUFFER) {
+                    console.log(`[INFO] ${wcPath}: DynamicJsonDocument ${varName}(${n}) -> ${MIN_WEBCONFIG_BUFFER}`);
+                    return `DynamicJsonDocument ${varName}(${MIN_WEBCONFIG_BUFFER})`;
+                  }
+                  return full;
+                }
+              );
+              // b) HTTP-POST/JSON-Groessenkonstanten unter 32 KB anheben
+              out = out.replace(
+                /(#define\s+(?:LWIP_HTTPD_POST_MAX_PAYLOAD_LEN|HTTP_POST_PAYLOAD_SIZE|POST_BUFFER_SIZE|MAX_JSON_BUFFER_SIZE|DOC_SIZE)\s+)(\d+)/g,
+                (full, prefix, sizeStr) => {
+                  const n = Number(sizeStr);
+                  if (n >= 2048 && n < MIN_WEBCONFIG_BUFFER) {
+                    console.log(`[INFO] ${wcPath}: ${prefix.trim()} ${n} -> ${MIN_WEBCONFIG_BUFFER}`);
+                    return `${prefix}${MIN_WEBCONFIG_BUFFER}`;
+                  }
+                  return full;
+                }
+              );
+              // c) Eventuelle hartcodierte 6er-Limits fuer macroList_count absichern
+              out = out.replace(
+                /(macroOptions\.macroList_count\s*=\s*)6\b/g,
+                (_, p1) => `${p1}MAX_MACRO_LIMIT`
+              );
+              return out;
+            });
+          }
+
+          // 7. Web-UI patchen (Locales, TS-Enums, Makro-Limits)
           const webFiles = walk('www/src');
           let patchedMacroLimitCount = 0;
           let patchedGpioActionFiles = 0;
@@ -819,7 +862,10 @@ jobs:
               const bool selectNow = (rawButtons & BANK_SWITCH_MODIFIER) != 0;
               const bool l1Now     = (rawButtons & COMBO_1_BUTTON) != 0;
               const bool r1Now     = (rawButtons & COMBO_2_BUTTON) != 0;
-              const bool otherNow  = (rawButtons & ~(BANK_SWITCH_MODIFIER | COMBO_1_BUTTON | COMBO_2_BUTTON)) != 0;
+              // Blockiert Bankwechsel auch bei D-Pad/Profilwechsel-Hotkeys (z. B. Start+Select+Richtung)
+              const bool otherNow  =
+                  ((rawButtons & ~(BANK_SWITCH_MODIFIER | COMBO_1_BUTTON | COMBO_2_BUTTON)) != 0) ||
+                  (gamepad->state.dpad != 0);
 
               const bool selectPressed  = selectNow && !s.prevSelect;
               const bool selectReleased = !selectNow && s.prevSelect;
@@ -842,7 +888,7 @@ jobs:
                   }}
               }}
 
-              // 2. Waehrend Select gehalten wird: L1/R1 startet Combo; andere Tasten blockieren Bankwechsel
+              // 2. Waehrend Select gehalten wird: L1/R1 startet Combo; andere Tasten/D-Pad blockieren Bankwechsel
               if (selectNow) {{
                   if (otherNow) {{
                       s.selectConsumed = true;
@@ -970,7 +1016,6 @@ jobs:
                   print(f"[FEHLER] {bls_path} nicht gefunden – OLED-Patch abgebrochen!", file=sys.stderr)
                   sys.exit(1)
 
-              # Pruefen ob GPGFX::drawText das 4. Argument (invert) unterstuetzt
               invert_arg = ", 1"
               if os.path.isfile(gfx_h_path):
                   with open(gfx_h_path, "r", encoding="utf-8") as f:
@@ -997,7 +1042,6 @@ jobs:
                       print(f"[FEHLER] ButtonLayoutScreen::drawScreen() in {bls_path} nicht gefunden!", file=sys.stderr)
                       sys.exit(1)
 
-                  # Klammer-sichere Suche nach dem schliessenden '}' von drawScreen()
                   i = m_draw.end()
                   depth = 1
                   n = len(bls)
@@ -1061,12 +1105,19 @@ jobs:
 
       - name: Firmware inkl. voller Web-UI kompilieren (CMake, Vite, makefsdata & Ninja)
         shell: bash
+        env:
+          PICO_SDK_TAG: ${{ inputs.pico_sdk_tag }}
         run: |
           rm -rf www/build www/dist
+          EXTRA_ARGS=()
+          if [ -n "$PICO_SDK_TAG" ]; then
+            EXTRA_ARGS+=("-DPICO_SDK_FETCH_FROM_GIT_TAG=$PICO_SDK_TAG")
+          fi
           cmake -B build -G Ninja \
             -DGP2040_BOARDCONFIG="$TARGET_BOARD" \
             -DCMAKE_BUILD_TYPE=Release \
-            -DPICO_SDK_FETCH_FROM_GIT=ON
+            -DPICO_SDK_FETCH_FROM_GIT=ON \
+            "${EXTRA_ARGS[@]}"
           test -f www/build/index.html || test -f www/dist/index.html
           cmake --build build --parallel
           echo "--- Kontrolle eingebettete Web-UI (fsdata) ---"
@@ -1082,6 +1133,6 @@ jobs:
       - name: Firmware-Artifact hochladen (.uf2)
         uses: actions/upload-artifact@v4
         with:
-          name: GP2040-CE-${{ env.TARGET_BOARD }}-AllInOne-8Macros-Banks-OLED
+          name: GP2040-CE-${{ env.TARGET_BOARD }}-AllInOne-8Macros-AllProfiles-OLED
           path: release_out/*.uf2
           if-no-files-found: error
