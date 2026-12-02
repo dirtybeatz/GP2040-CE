@@ -33,6 +33,21 @@ on:
         required: false
         default: "24"
         type: string
+      webconfig_post_buffer:
+        description: "HTTP-POST-Puffer in Bytes fuer 192.168.7.1 (Standard: 32768)"
+        required: false
+        default: "32768"
+        type: string
+      webconfig_json_buffer:
+        description: "ArduinoJson-Puffer in Bytes fuer 192.168.7.1 (Standard: 40960)"
+        required: false
+        default: "40960"
+        type: string
+      disabled_addons:
+        description: "Stufe-2 Addon-Ausschlussliste (kommagetrennt, leer = alle behalten)"
+        required: false
+        default: "AnalogInput,Analog1256,WiiExtension,SNESpad,TiltInput,Rotary,BuzzerSpeaker,KeyboardHost"
+        type: string
       build_webui:
         description: "Web-Configurator (www) mit angepassten Slots mitbauen"
         required: false
@@ -66,6 +81,9 @@ jobs:
           TARGET_BOARD="${{ inputs.custom_board || inputs.board }}"
           SLOTS="${{ inputs.web_macro_slots }}"
           INPUTS="${{ inputs.web_macro_inputs }}"
+          POST_BUF="${{ inputs.webconfig_post_buffer }}"
+          JSON_BUF="${{ inputs.webconfig_json_buffer }}"
+          DISABLED_LIST="${{ inputs.disabled_addons }}"
 
           if ! [[ "$SLOTS" =~ ^[0-9]+$ ]] || [ "$SLOTS" -lt 1 ] || [ "$SLOTS" -gt 24 ]; then
             echo "::error::Ungueltige Anzahl web_macro_slots='$SLOTS' (erlaubt: 1-24)."
@@ -75,11 +93,28 @@ jobs:
             echo "::error::Ungueltige Anzahl web_macro_inputs='$INPUTS' (erlaubt: 1-60)."
             exit 1
           fi
+          if ! [[ "$POST_BUF" =~ ^[0-9]+$ ]] || [ "$POST_BUF" -lt 4096 ] || [ "$POST_BUF" -gt 65536 ]; then
+            echo "::error::Ungueltige Groesse webconfig_post_buffer='$POST_BUF' (erlaubt: 4096-65536)."
+            exit 1
+          fi
+          if ! [[ "$JSON_BUF" =~ ^[0-9]+$ ]] || [ "$JSON_BUF" -lt 8192 ] || [ "$JSON_BUF" -gt 65536 ]; then
+            echo "::error::Ungueltige Groesse webconfig_json_buffer='$JSON_BUF' (erlaubt: 8192-65536)."
+            exit 1
+          fi
+          if [ -n "$DISABLED_LIST" ] && ! [[ "$DISABLED_LIST" =~ ^[A-Za-z0-9_,\ ]+$ ]]; then
+            echo "::error::Ungueltige Zeichen in disabled_addons='$DISABLED_LIST' (nur Buchstaben, Zahlen, _, Komma, Leerzeichen)."
+            exit 1
+          fi
 
           echo "TARGET_BOARD=$TARGET_BOARD" >> "$GITHUB_ENV"
           echo "WEB_MACRO_SLOTS=$SLOTS" >> "$GITHUB_ENV"
           echo "WEB_MACRO_INPUTS=$INPUTS" >> "$GITHUB_ENV"
-          echo "Gewaehltes Board: $TARGET_BOARD | Slots: $SLOTS | Inputs: $INPUTS"
+          echo "WEBCONFIG_POST_BUFFER=$POST_BUF" >> "$GITHUB_ENV"
+          echo "WEBCONFIG_JSON_BUFFER=$JSON_BUF" >> "$GITHUB_ENV"
+          echo "DISABLED_ADDONS=$DISABLED_LIST" >> "$GITHUB_ENV"
+
+          echo "Board: $TARGET_BOARD | Slots: $SLOTS x $INPUTS | POST-Buf: $POST_BUF B | JSON-Buf: $JSON_BUF B"
+          echo "Abgewaehlte Addons (Stufe 2): ${DISABLED_LIST:-<keine>}"
 
           if [ ! -d "configs/$TARGET_BOARD" ]; then
             echo "::error::Board-Ordner 'configs/$TARGET_BOARD' nicht gefunden! Verfuegbare Boards:"
@@ -114,7 +149,7 @@ jobs:
           fi
           arm-none-eabi-gcc --version
 
-      - name: Web-Slots, Web-UI, Hardcoded Banks (Bank 1-3) & OLED-Anzeige patchen
+      - name: Web-Slots, Web-UI, Puffer, Hardcoded Banks, Addon-Strip & OLED patchen
         shell: python3 {0}
         run: |
           import os
@@ -124,6 +159,9 @@ jobs:
 
           TARGET_SLOTS   = int(os.environ.get("WEB_MACRO_SLOTS", "8"))
           TARGET_INPUTS  = int(os.environ.get("WEB_MACRO_INPUTS", "24"))
+          POST_BUF_SIZE  = int(os.environ.get("WEBCONFIG_POST_BUFFER", "32768"))
+          JSON_BUF_SIZE  = int(os.environ.get("WEBCONFIG_JSON_BUFFER", "40960"))
+          DISABLED_RAW   = os.environ.get("DISABLED_ADDONS", "")
           FIRST_EXTRA_ID = 143  # Slot 7 = 143, Slot 8 = 144, ...
 
           def read_text(path):
@@ -136,6 +174,13 @@ jobs:
                   os.makedirs(parent, exist_ok=True)
               with open(path, "w", encoding="utf-8", newline="\n") as f:
                   f.write(content)
+
+          def parse_int_mul(expr):
+              parts = [p.strip() for p in expr.split("*")]
+              val = 1
+              for p in parts:
+                  val *= int(p, 0)
+              return val
 
           def find_matching_brace(text, open_idx):
               depth = 0
@@ -254,7 +299,6 @@ jobs:
               if rel_path.endswith(("input_macro.cpp", "macro_button.cpp")):
                   macro_cpp_found = True
 
-                  # Include HardcodedMacros fuer gegenseitigen Schutz (kein Ueberschreiben)
                   hm_inc = '#include "addons/hardcoded_macros.h"'
                   if hm_inc not in txt:
                       m_last_inc = list(re.finditer(r'^#include\s+[^\n]+\n', txt, flags=re.MULTILINE))
@@ -264,7 +308,6 @@ jobs:
                       else:
                           txt = hm_inc + "\n" + txt
 
-                  # Helper fuer nicht-fortlaufende Enum-IDs (44..49 + 143/144)
                   if extra_slots and "gp2040MacroActionToIndex(" not in txt:
                       extra_cases = "\n".join(
                           f"    if (action == GpioAction::BUTTON_PRESS_MACRO_{s}) return {s - 1};"
@@ -285,7 +328,6 @@ jobs:
                       txt = txt[:insert_pos] + helper_fn + txt[insert_pos:]
 
                   if extra_slots and "BUTTON_PRESS_MACRO_7" not in txt:
-                      # Fall 1: Fallthrough-Switch mit Differenzberechnung (action - BUTTON_PRESS_MACRO_1)
                       m_ft = re.search(
                           r'([ \t]*case\s+GpioAction::BUTTON_PRESS_MACRO_6\s*:)(?=[ \t]*\n)',
                           txt
@@ -304,7 +346,6 @@ jobs:
                           )
                           print(f"[OK] {rel_path}: Fallthrough-Cases + gp2040MacroActionToIndex() gepatcht.")
                       else:
-                          # Fall 2: Separater switch-case Block fuer MACRO_6
                           m_case = re.search(
                               r'([ \t]*case\s+GpioAction::BUTTON_PRESS_MACRO_6\s*:[\s\S]*?break;)',
                               txt
@@ -319,7 +360,6 @@ jobs:
                               txt = txt[:m_case.end()] + "\n" + "\n".join(extra_blocks) + txt[m_case.end():]
                               print(f"[OK] {rel_path}: Einzel-Cases fuer Makro 7..{TARGET_SLOTS} ergaenzt.")
                           else:
-                              # Fall 3: Array/Liste mit BUTTON_PRESS_MACRO_6
                               m_arr = re.search(r'(GpioAction::BUTTON_PRESS_MACRO_6)(\s*,?)', txt)
                               if m_arr:
                                   items = ["GpioAction::BUTTON_PRESS_MACRO_6"] + [
@@ -329,7 +369,6 @@ jobs:
                                   txt = txt[:m_arr.start()] + rep + txt[m_arr.end():]
                                   print(f"[OK] {rel_path}: Array-Eintraege fuer Makro 7..{TARGET_SLOTS} ergaenzt.")
 
-                      # Bereichspruefungen (action >= MACRO_1 && action <= MACRO_6) absichern
                       txt = re.sub(
                           r'([A-Za-z_]\w*)\s*>=\s*GpioAction::BUTTON_PRESS_MACRO_1\s*&&\s*\1\s*<=\s*GpioAction::BUTTON_PRESS_MACRO_6',
                           r'gp2040MacroActionToIndex(\1) >= 0',
@@ -341,7 +380,6 @@ jobs:
                           txt
                       )
 
-                  # Koordination mit HardcodedMacros in InputMacro::process()
                   m_proc = re.search(r'void\s+InputMacro::process\s*\(\s*\)\s*\{', txt)
                   if m_proc and "HardcodedMacros::isPlaying()" not in txt:
                       guard = (
@@ -377,7 +415,6 @@ jobs:
 
           # 4. Erweiterter Web-UI Patch (Pins.ts, InputMacroAddonPage, Aktionslisten & alle Locales)
           def expand_key_value_entry(text, slots_list, is_json_file=False):
-              """Dupliziert eine BUTTON_PRESS_MACRO_6-Zeile (JS/TS/JSON) sauber fuer Slots 7..N."""
               m = re.search(
                   r'^([ \t]*)((?:"|\')?BUTTON_PRESS_MACRO_6(?:"|\')?)(\s*:\s*)([^\n]+)$',
                   text,
@@ -401,7 +438,6 @@ jobs:
               return updated, True
 
           def expand_array_action_lines(text, slots_list):
-              """Erweitert Array-/Listen-Eintraege wie BUTTON_ACTIONS.BUTTON_PRESS_MACRO_6."""
               pat = re.compile(
                   r'^([ \t]*)((?:[A-Za-z_]\w*\.)?BUTTON_PRESS_MACRO_6|["\']BUTTON_PRESS_MACRO_6["\'])(,?[ \t]*)$',
                   flags=re.MULTILINE,
@@ -426,7 +462,6 @@ jobs:
               txt = read_text(www_pins)
               orig_pins = txt
               if "BUTTON_PRESS_MACRO_7" not in txt:
-                  # 4a. Numerische ID-Definitionen (BUTTON_PRESS_MACRO_6: 49 -> _7: 143, _8: 144)
                   m_p6 = re.search(r'^([ \t]*BUTTON_PRESS_MACRO_6\s*:\s*\d+)(,?)', txt, flags=re.MULTILINE)
                   if m_p6:
                       indent = re.match(r'[ \t]*', m_p6.group(1)).group(0)
@@ -435,7 +470,6 @@ jobs:
                           for s, eid in extra_slots
                       )
                       txt = txt[:m_p6.start()] + m_p6.group(1) + "," + add_lines + txt[m_p6.end():]
-                  # 4b. Eventuelle Gruppen-/Array-Listen in derselben Datei (z. B. Pin-Kategorien)
                   txt, _ = expand_array_action_lines(txt, extra_slots)
               if txt != orig_pins:
                   write_text(www_pins, txt)
@@ -460,13 +494,11 @@ jobs:
                       is_json = fn_low.endswith(".json")
                       is_macro_file = "macro" in fn_low or "macro" in rel_dir
 
-                      # 4c. Globale Web-UI Konstanten
                       txt = re.sub(r'(\bMAX_MACRO_SLOTS\s*=\s*)\d+', rf'\g<1>{TARGET_SLOTS}', txt)
                       txt = re.sub(r'(\bMAX_MACRO_INPUTS\s*=\s*)\d+', rf'\g<1>{TARGET_INPUTS}', txt)
                       txt = re.sub(r'(\bMAX_MACRO_LIMIT\s*=\s*)\d+', rf'\g<1>{TARGET_SLOTS}', txt)
                       txt = re.sub(r'(\bMAX_MACRO_INPUT_LIMIT\s*=\s*)\d+', rf'\g<1>{TARGET_INPUTS}', txt)
 
-                      # 4d. Spezifische Patches fuer InputMacroAddonPage / Macro-Komponenten
                       if is_macro_file:
                           txt = re.sub(r'(\bMACRO_LIMIT\s*=\s*)\d+', rf'\g<1>{TARGET_SLOTS}', txt)
                           txt = re.sub(r'(\bMACRO_INPUT_LIMIT\s*=\s*)\d+', rf'\g<1>{TARGET_INPUTS}', txt)
@@ -491,7 +523,6 @@ jobs:
                               rf'\g<1>{TARGET_SLOTS}\g<2>',
                               txt
                           )
-                          # Yup / Schema-Limits in Macro-Seiten
                           txt = re.sub(
                               r'(macroList\s*:\s*yup\.array\([\s\S]{0,120}?\.max\s*\(\s*)6(\s*\))',
                               rf'\g<1>{TARGET_SLOTS}\g<2>',
@@ -503,11 +534,9 @@ jobs:
                               txt
                           )
 
-                      # 4e. Alle Sprachdateien unter www/src/Locales (en, de-DE, etc.)
                       if extra_slots and in_locales and "BUTTON_PRESS_MACRO_6" in txt and "BUTTON_PRESS_MACRO_7" not in txt:
                           txt, _ = expand_key_value_entry(txt, extra_slots, is_json_file=is_json)
 
-                      # 4f. Pin-Mapping UI-Dateien & Dropdown-Gruppen ausserhalb Locales
                       if extra_slots and not in_locales and "BUTTON_PRESS_MACRO_6" in txt and "BUTTON_PRESS_MACRO_7" not in txt:
                           txt, arr_ok = expand_array_action_lines(txt, extra_slots)
                           if not arr_ok and "pinmapping" in fn_low:
@@ -516,6 +545,156 @@ jobs:
                       if txt != orig_txt:
                           write_text(fp, txt)
                           print(f"[OK] Web-UI gepatcht: {fp}")
+
+          # ====================================================================
+          # TEIL E: JSON- & HTTP-POST-PUFFER GEGEN FREEZES BEI 192.168.7.1
+          # ====================================================================
+          print(f"=== [E] Pruefe & vergroessere WebConfig-Puffer (POST={POST_BUF_SIZE} B, JSON={JSON_BUF_SIZE} B) ===")
+
+          def bump_numeric_match(pattern, text, target_val, min_existing=0, label=""):
+              hits = 0
+              def _repl(m):
+                  nonlocal hits
+                  prefix, num_expr = m.group(1), m.group(2)
+                  suffix = m.group(3) if m.lastindex and m.lastindex >= 3 else ""
+                  try:
+                      cur = parse_int_mul(num_expr)
+                  except ValueError:
+                      return m.group(0)
+                  if cur >= min_existing and cur < target_val:
+                      hits += 1
+                      print(f"  [BUMP] {label}: {num_expr} ({cur}) -> {target_val}")
+                      return f"{prefix}{target_val}{suffix}"
+                  return m.group(0)
+              return re.sub(pattern, _repl, text), hits
+
+          webcfg_files = [
+              os.path.join("src", "webconfig.cpp"),
+              os.path.join("headers", "webconfig.h"),
+          ]
+          for wc_path in webcfg_files:
+              if not os.path.isfile(wc_path):
+                  continue
+              txt = read_text(wc_path)
+              orig_txt = txt
+              total_hits = 0
+
+              txt, h = bump_numeric_match(
+                  r'(#define\s+(?:LWIP_HTTPD_POST_MAX_PAYLOAD_LEN|HTTPD_POST_MAX_PAYLOAD_LEN|MAX_POST_DATA_LEN)\s+)(\d+(?:\s*\*\s*\d+)?)',
+                  txt, POST_BUF_SIZE, min_existing=256, label=f"{wc_path} POST #define"
+              )
+              total_hits += h
+
+              txt, h = bump_numeric_match(
+                  r'((?:static\s+)?(?:constexpr|const)\s+(?:size_t|uint32_t|uint16_t|int)\s+(?:LWIP_HTTPD_POST_MAX_PAYLOAD_LEN|HTTPD_POST_MAX_PAYLOAD_LEN|MAX_POST_DATA_LEN)\s*=\s*)(\d+(?:\s*\*\s*\d+)?)',
+                  txt, POST_BUF_SIZE, min_existing=256, label=f"{wc_path} POST const"
+              )
+              total_hits += h
+
+              txt, h = bump_numeric_match(
+                  r'(\bhttp_post_payload\s*\[\s*)(\d+(?:\s*\*\s*\d+)?)(\s*\])',
+                  txt, POST_BUF_SIZE, min_existing=256, label=f"{wc_path} http_post_payload[]"
+              )
+              total_hits += h
+
+              txt, h = bump_numeric_match(
+                  r'(\bhttp_post_payload\.reserve\s*\(\s*)(\d+(?:\s*\*\s*\d+)?)(\s*\))',
+                  txt, POST_BUF_SIZE, min_existing=256, label=f"{wc_path} http_post_payload.reserve()"
+              )
+              total_hits += h
+
+              txt, h = bump_numeric_match(
+                  r'(\b(?:content_len|http_post_payload_len(?:\s*\+\s*p->tot_len)?)\s*(?:>|>=)\s*)(\d+(?:\s*\*\s*\d+)?)',
+                  txt, POST_BUF_SIZE, min_existing=512, label=f"{wc_path} POST length guard"
+              )
+              total_hits += h
+
+              txt, h = bump_numeric_match(
+                  r'(#define\s+(?:MAX_JSON_DOC_SIZE|JSON_BUFFER_SIZE|WEBCONFIG_JSON_SIZE)\s+)(\d+(?:\s*\*\s*\d+)?)',
+                  txt, JSON_BUF_SIZE, min_existing=512, label=f"{wc_path} JSON #define"
+              )
+              total_hits += h
+
+              txt, h = bump_numeric_match(
+                  r'(\bDynamicJsonDocument\s+\w+\s*\(\s*)(\d+(?:\s*\*\s*\d+)?)(\s*\))',
+                  txt, JSON_BUF_SIZE, min_existing=1024, label=f"{wc_path} DynamicJsonDocument(N)"
+              )
+              total_hits += h
+
+              if JSON_BUF_SIZE > POST_BUF_SIZE:
+                  txt, h_mac = re.subn(
+                      r'(\bDynamicJsonDocument\s+\w+\s*\(\s*)LWIP_HTTPD_POST_MAX_PAYLOAD_LEN(\s*\))',
+                      rf'\g<1>{JSON_BUF_SIZE}\g<2>',
+                      txt
+                  )
+                  if h_mac:
+                      print(f"  [BUMP] {wc_path} DynamicJsonDocument(LWIP_HTTPD_POST_MAX_PAYLOAD_LEN) -> {JSON_BUF_SIZE} ({h_mac}x)")
+                      total_hits += h_mac
+
+              def _static_to_dyn(m):
+                  nonlocal total_hits
+                  indent, sz_expr, var_name = m.group(1), m.group(2), m.group(3)
+                  try:
+                      cur = parse_int_mul(sz_expr)
+                  except ValueError:
+                      return m.group(0)
+                  if cur >= 1024 and cur < JSON_BUF_SIZE:
+                      total_hits += 1
+                      print(f"  [HEAP] {wc_path}: StaticJsonDocument<{sz_expr}> {var_name} -> DynamicJsonDocument {var_name}({JSON_BUF_SIZE})")
+                      return f"{indent}DynamicJsonDocument {var_name}({JSON_BUF_SIZE});"
+                  return m.group(0)
+
+              txt = re.sub(
+                  r'^([ \t]*)StaticJsonDocument<\s*(\d+(?:\s*\*\s*\d+)?)\s*>\s+(\w+)\s*;',
+                  _static_to_dyn,
+                  txt,
+                  flags=re.MULTILINE
+              )
+
+              if wc_path.endswith("webconfig.cpp") and "DynamicJsonDocument" not in txt and "StaticJsonDocument" not in txt:
+                  if re.search(r'\bJsonDocument\s+\w+\s*;', txt):
+                      print(f"[INFO] {wc_path}: ArduinoJson v7 JsonDocument erkannt (waechst automatisch im Heap).")
+
+              if txt != orig_txt:
+                  write_text(wc_path, txt)
+                  print(f"[OK] {wc_path}: {total_hits} Puffer-Stellen vergroessert.")
+              else:
+                  print(f"[INFO] {wc_path}: Keine kleineren Puffer-Limits gefunden.")
+
+          MIN_LWIP_MEM = 16384
+          for search_root in ("lib", "headers", "configs"):
+              if not os.path.isdir(search_root):
+                  continue
+              for r_dir, _, f_list in os.walk(search_root):
+                  for fn in f_list:
+                      if fn not in ("lwipopts.h", "httpd_opts.h"):
+                          continue
+                      lp = os.path.join(r_dir, fn)
+                      txt = read_text(lp)
+                      orig_txt = txt
+                      hits = 0
+
+                      txt, h = bump_numeric_match(
+                          r'(#define\s+MEM_SIZE\s+)(\d+(?:\s*\*\s*\d+)?)',
+                          txt, MIN_LWIP_MEM, min_existing=1024, label=f"{lp} MEM_SIZE"
+                      )
+                      hits += h
+
+                      txt, h = bump_numeric_match(
+                          r'(#define\s+(?:LWIP_HTTPD_POST_MAX_PAYLOAD_LEN|HTTPD_POST_MAX_PAYLOAD_LEN)\s+)(\d+(?:\s*\*\s*\d+)?)',
+                          txt, POST_BUF_SIZE, min_existing=256, label=f"{lp} HTTPD POST"
+                      )
+                      hits += h
+
+                      txt, h = bump_numeric_match(
+                          r'(#define\s+MEMP_NUM_TCP_SEG\s+)(\d+)',
+                          txt, 32, min_existing=4, label=f"{lp} MEMP_NUM_TCP_SEG"
+                      )
+                      hits += h
+
+                      if txt != orig_txt:
+                          write_text(lp, txt)
+                          print(f"[OK] {lp}: {hits} lwIP-Parameter fuer grosse Payloads angehoben.")
 
           # ====================================================================
           # TEIL B: HARDCODED MACRO BANKS (BANK 1-3, 50ms, 0 BYTES EEPROM)
@@ -534,17 +713,11 @@ jobs:
 
           namespace HardcodedMacros {
 
-          // ============================================================================
-          // KONFIGURATION: TRIGGER & VERHALTEN
-          // ============================================================================
           constexpr uint32_t BANK_SWITCH_MODIFIER = GAMEPAD_MASK_S1; // Select / Share
           constexpr uint32_t COMBO_1_BUTTON       = GAMEPAD_MASK_L1; // L1
           constexpr uint32_t COMBO_2_BUTTON       = GAMEPAD_MASK_R1; // R1
           constexpr bool SUPPRESS_SELECT_OUTPUT   = true;
 
-          // ============================================================================
-          // DATENSTRUKTUREN (Flash-ROM, 0 Bytes EEPROM)
-          // ============================================================================
           struct MacroStep {
               uint32_t buttonMask;     // Bits 0..15 = Buttons, Bits 16..19 = D-Pad (U/D/L/R)
               uint32_t durationUs;     // Haltezeit in Mikrosekunden (50 ms = 50000)
@@ -563,9 +736,7 @@ jobs:
               MacroSequence combo2; // Select + R1
           };
 
-          // ============================================================================
           // BANK 1: SCORPION (50 ms Raster)
-          // ============================================================================
           static constexpr MacroStep BANK1_COMBO1_STEPS[] = {
               { 262144U, 50000U, 50000U }, // Left
               { 131072U, 50000U, 50000U }, // Down
@@ -580,9 +751,7 @@ jobs:
               {      8U, 50000U,     0U }, // B4 (Triangle)
           };
 
-          // ============================================================================
           // BANK 2: SUB-ZERO (50 ms Raster)
-          // ============================================================================
           static constexpr MacroStep BANK2_COMBO1_STEPS[] = {
               { 262144U, 50000U, 50000U }, // Left
               { 524288U, 50000U, 50000U }, // Right
@@ -597,9 +766,7 @@ jobs:
               {      2U, 50000U,     0U }, // B2 (Circle)
           };
 
-          // ============================================================================
           // BANK 3: LIU KANG (50 ms Raster)
-          // ============================================================================
           static constexpr MacroStep BANK3_COMBO1_STEPS[] = {
               { 131072U, 50000U, 50000U }, // Down
               { 262144U, 50000U, 50000U }, // Left
@@ -636,9 +803,6 @@ jobs:
 
           static constexpr size_t NUM_BANKS = sizeof(BANKS) / sizeof(MacroBank);
 
-          // ============================================================================
-          // RUNTIME-STATUS & PLAYBACK-ENGINE
-          // ============================================================================
           struct RuntimeState {
               size_t currentBank = 0;
               bool prevSelect = false;
@@ -703,7 +867,6 @@ jobs:
               const bool r1Now     = (rawButtons & COMBO_2_BUTTON) != 0;
               const bool startNow  = (rawButtons & GAMEPAD_MASK_S2) != 0;
 
-              // Jede andere Taste oder Richtung ausser Select/L1/R1 (z. B. Web-Makro-Kombi)
               const uint32_t otherNonComboButtons =
                   rawButtons & ~(BANK_SWITCH_MODIFIER | COMBO_1_BUTTON | COMBO_2_BUTTON);
               const bool anyOtherInput = (otherNonComboButtons != 0) || (rawDpad != 0);
@@ -720,8 +883,7 @@ jobs:
                   s.suppressR1UntilRelease = false;
               }
 
-              // 0. Web-Makro-Schutz: Verhindert Bankwechsel, wenn Select fuer ein Web-Makro
-              //    (inkl. exklusiver Makros, die gamepad->state leeren) genutzt wurde.
+              // 0. Web-Makro-Schutz (inkl. exklusiver Makros)
               if (s.webMacroActive) {
                   s.selectConsumed = true;
                   s.prevWebMacroActive = true;
@@ -754,8 +916,7 @@ jobs:
                   }
               }
 
-              // 2. Waehrend Select gehalten wird: jede weitere Eingabe (L1, R1, Start,
-              //    Web-Makro-Taste, D-Pad) blockiert den Bankwechsel beim Loslassen.
+              // 2. Waehrend Select gehalten wird: jede weitere Eingabe blockiert Bankwechsel
               if (selectNow) {
                   if (s.webMacroActive || startNow || anyOtherInput) {
                       s.selectConsumed = true;
@@ -797,7 +958,7 @@ jobs:
                   return;
               }
 
-              // 5. Trigger-Tasten unterdruecken (kein PS4-Share- oder L1/R1-Leak)
+              // 5. Trigger-Tasten unterdruecken
               if (SUPPRESS_SELECT_OUTPUT) {
                   gamepad->state.buttons &= ~BANK_SWITCH_MODIFIER;
               }
@@ -853,7 +1014,7 @@ jobs:
           print(f"[OK] Geschrieben: {header_path}")
 
           # ====================================================================
-          # TEIL C: SICHERE INJECTION IN src/gp2040.cpp (NACH hotkey() & Addons)
+          # TEIL C: SICHERE INJECTION & STUFE-2 ADDON-AUSSCHLUSS IN src/gp2040.cpp
           # ====================================================================
           gp2040_cpp = os.path.join("src", "gp2040.cpp")
           if not os.path.isfile(gp2040_cpp):
@@ -892,6 +1053,80 @@ jobs:
               else:
                   print("::error::Konnte keinen sicheren Hook-Punkt in src/gp2040.cpp finden!", file=sys.stderr)
                   sys.exit(1)
+
+          # --- Stufe 2: Ungenutzte Addons aus addons.LoadAddon(...) / LoadUSBAddon(...) entfernen ---
+          print("=== [F] Pruefe Stufe-2 Addon-Ausschlussliste in src/gp2040.cpp ===")
+          requested_tokens = [tok.strip() for tok in DISABLED_RAW.split(",") if tok.strip()]
+
+          # Kurzformen -> moegliche C++-Klassennamen ueber verschiedene GP2040-CE-Versionen
+          ADDON_ALIASES = {
+              "analoginput":   {"analoginput"},
+              "analog1256":    {"analog1256", "analogads1256input", "analogads1219input"},
+              "wiiextension":  {"wiiextension", "wiiextensioninput"},
+              "snespad":       {"snespad", "snespadinput"},
+              "tiltinput":     {"tiltinput"},
+              "rotary":        {"rotary", "rotaryinput", "rotaryencoderinput"},
+              "buzzerspeaker": {"buzzerspeaker", "buzzerspeakeraddon"},
+              "keyboardhost":  {"keyboardhost", "keyboardhostaddon"},
+              "focusmode":     {"focusmode", "focusmodeaddon"},
+              "playernum":     {"playernum", "playernumaddon"},
+              "reverseinput":  {"reverseinput", "reverse"},
+              "slidermode":    {"slidermode", "jsliderinput", "socdsliderinput"},
+              "turbo":         {"turbo", "turboinput"},
+              "reactiveled":   {"reactiveled", "reactiveledaddon"},
+              "drv8833rumble": {"drv8833rumble", "drv8833rumbleaddon"},
+              "tg16pad":       {"tg16pad", "tg16padinput"},
+              "hetrigger":     {"hetrigger", "hetriggeraddon"},
+          }
+
+          # Geschuetzte Kern-Addons (werden niemals versehentlich entfernt)
+          PROTECTED_ADDONS = {
+              "inputmacro",
+              "ps4mode",
+              "ps4modeaddon",
+              "pspassthrough",
+              "pspassthroughaddon",
+              "i2cdisplay",
+              "i2cdisplayaddon",
+              "displayaddon",
+              "bootselbutton",
+              "bootselbuttonaddon",
+          }
+
+          target_classes = set()
+          for tok in requested_tokens:
+              low = tok.lower()
+              if low in PROTECTED_ADDONS:
+                  print(f"::warning::Geschuetztes Kern-Addon '{tok}' wird ignoriert und bleibt aktiv.")
+                  continue
+              expanded = ADDON_ALIASES.get(low, {low})
+              target_classes.update(expanded)
+
+          load_pat = re.compile(
+              r'^([ \t]*)(addons\.Load(?:USB)?Addon\s*\(\s*new\s+([A-Za-z_]\w*)\s*\([^)]*\)[^;]*;)',
+              flags=re.MULTILINE
+          )
+
+          disabled_found = []
+          kept_addons = []
+
+          def _filter_addon(m):
+              indent, stmt, cls_name = m.group(1), m.group(2), m.group(3)
+              cls_low = cls_name.lower()
+              if cls_low in target_classes and cls_low not in PROTECTED_ADDONS:
+                  disabled_found.append(cls_name)
+                  single_line_stmt = " ".join(stmt.split())
+                  return f"{indent}(void)0; // [STUFE-2 DISABLED] {single_line_stmt}"
+              kept_addons.append(cls_name)
+              return m.group(0)
+
+          if target_classes:
+              src = load_pat.sub(_filter_addon, src)
+              print(f"[OK] Stufe 2 deaktiviert ({len(disabled_found)}): {', '.join(disabled_found) if disabled_found else 'keine Treffer'}")
+              print(f"[INFO] Aktiv verbleibende Addons ({len(kept_addons)}): {', '.join(kept_addons)}")
+          else:
+              all_cls = [m.group(3) for m in load_pat.finditer(src)]
+              print(f"[INFO] Ausschlussliste leer - alle {len(all_cls)} Addons bleiben aktiv: {', '.join(all_cls)}")
 
           write_text(gp2040_cpp, src)
 
@@ -987,49 +1222,61 @@ jobs:
           cmake "${CMAKE_ARGS[@]}"
           cmake --build build -j"$(nproc)"
 
-      - name: 32-KB-EEPROM-Groesse (Config_size) pruefen
+      - name: 32-KB-EEPROM (Config_size) & RP2040-SRAM pruefen
         shell: python3 {0}
         run: |
           import glob
           import os
           import re
+          import subprocess
           import sys
 
+          # 1. 32-KB-EEPROM Check
           pb_candidates = glob.glob("build/**/config.pb.h", recursive=True)
-          if not pb_candidates:
-              print("::warning::Generierte config.pb.h unter build/ nicht gefunden - ueberspringe Groessenpruefung.")
-              sys.exit(0)
+          if pb_candidates:
+              pb_path = pb_candidates[0]
+              with open(pb_path, "r", encoding="utf-8") as f:
+                  pb_txt = f.read()
 
-          pb_path = pb_candidates[0]
-          with open(pb_path, "r", encoding="utf-8") as f:
-              pb_txt = f.read()
+              m_size = re.search(r'#define\s+Config_size\s+(\d+)', pb_txt)
+              if m_size:
+                  config_size = int(m_size.group(1))
+                  eeprom_limit = 32768
+                  sm_h = os.path.join("headers", "storagemanager.h")
+                  if os.path.isfile(sm_h):
+                      with open(sm_h, "r", encoding="utf-8") as f:
+                          m_lim = re.search(r'EEPROM_SIZE_BYTES\s*=\s*(\d+)|#define\s+EEPROM_SIZE_BYTES\s+(\d+)', f.read())
+                          if m_lim:
+                              eeprom_limit = int(m_lim.group(1) or m_lim.group(2))
 
-          m_size = re.search(r'#define\s+Config_size\s+(\d+)', pb_txt)
-          if not m_size:
-              print(f"::warning::Config_size nicht in {pb_path} gefunden.")
-              sys.exit(0)
+                  safe_limit = eeprom_limit - 64
+                  pct = (config_size / eeprom_limit) * 100.0
+                  print(f"[EEPROM-CHECK] Config_size = {config_size} Bytes / {eeprom_limit} Bytes ({pct:.1f}% belegt)")
+                  if config_size > safe_limit:
+                      print(
+                          f"::error::Config_size ({config_size} Bytes) ueberschreitet das sichere EEPROM-Limit ({safe_limit} Bytes)!",
+                          file=sys.stderr,
+                      )
+                      sys.exit(1)
+          else:
+              print("::warning::Generierte config.pb.h unter build/ nicht gefunden.")
 
-          config_size = int(m_size.group(1))
-          eeprom_limit = 32768
-
-          sm_h = os.path.join("headers", "storagemanager.h")
-          if os.path.isfile(sm_h):
-              with open(sm_h, "r", encoding="utf-8") as f:
-                  m_lim = re.search(r'EEPROM_SIZE_BYTES\s*=\s*(\d+)|#define\s+EEPROM_SIZE_BYTES\s+(\d+)', f.read())
-                  if m_lim:
-                      eeprom_limit = int(m_lim.group(1) or m_lim.group(2))
-
-          safe_limit = eeprom_limit - 64
-          pct = (config_size / eeprom_limit) * 100.0
-          print(f"[EEPROM-CHECK] Config_size = {config_size} Bytes / {eeprom_limit} Bytes ({pct:.1f}% belegt)")
-
-          if config_size > safe_limit:
-              print(
-                  f"::error::Config_size ({config_size} Bytes) ueberschreitet das sichere EEPROM-Limit ({safe_limit} Bytes)! "
-                  "Reduziere web_macro_slots oder web_macro_inputs.",
-                  file=sys.stderr,
-              )
-              sys.exit(1)
+          # 2. RP2040 Statischer SRAM-Check
+          elf_candidates = glob.glob("build/*.elf") + glob.glob("build/*/*.elf")
+          if elf_candidates:
+              elf_path = elf_candidates[0]
+              out = subprocess.check_output(["arm-none-eabi-size", elf_path], text=True)
+              print(f"[SRAM-CHECK] {elf_path}:\n{out.strip()}")
+              lines = [ln.strip() for ln in out.strip().splitlines() if ln.strip()]
+              if len(lines) >= 2:
+                  cols = lines[1].split()
+                  data_b, bss_b = int(cols[1]), int(cols[2])
+                  static_sram = data_b + bss_b
+                  rp2040_sram = 262144
+                  free_heap_est = rp2040_sram - static_sram
+                  print(f"[SRAM-CHECK] Statisches SRAM (.data+.bss): {static_sram} B / {rp2040_sram} B | Geschaetzter freier Heap+Stack: {free_heap_est} B")
+                  if free_heap_est < 52428:
+                      print("::warning::Wenig freier Heap fuer DynamicJsonDocument uebrig - ggf. webconfig_post_buffer leicht reduzieren.")
 
       - name: Fertige .uf2 Datei sammeln
         shell: bash
