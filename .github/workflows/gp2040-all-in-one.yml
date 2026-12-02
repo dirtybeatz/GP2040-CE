@@ -1,0 +1,937 @@
+name: GP2040-CE All-in-One (Web-Slots + Hardcoded Banks MK11)
+
+on:
+  workflow_dispatch:
+    inputs:
+      board:
+        description: "Board auswaehlen (oder unten custom_board fuer eigenen Ordnernamen nutzen)"
+        required: true
+        default: "FlatboxRev4"
+        type: choice
+        options:
+          - FlatboxRev4
+          - FlatboxRev5
+          - FlatboxRev5Southpaw
+          - FlatboxRev5RGB
+          - Haute42
+          - Pico
+          - PicoFightingBoard
+          - RP2040AdvancedBreakoutBoard
+          - GP2040
+      custom_board:
+        description: "Optional: Eigener Board-Ordnername aus configs/ (z. B. FlatboxUltra, Haute42S16, G-ROLLZ)"
+        required: false
+        default: ""
+        type: string
+      web_macro_slots:
+        description: "Anzahl Web-Config Makro-Slots (Standard: 8 fuer dein Backup-JSON)"
+        required: false
+        default: "8"
+        type: string
+      web_macro_inputs:
+        description: "Max. Inputs pro Web-Config Makro-Slot (Standard: 24, sicher im 32 KB EEPROM)"
+        required: false
+        default: "24"
+        type: string
+      build_webui:
+        description: "Web-Configurator (www) mit angepassten Slots mitbauen"
+        required: false
+        default: true
+        type: boolean
+      pico_sdk_tag:
+        description: "Optional: Pico-SDK Git-Tag pinnen (leer = Repo-Standard / Submodule nutzen, z. B. 2.1.1)"
+        required: false
+        default: ""
+        type: string
+      arm_toolchain_version:
+        description: "ARM Toolchain: 'apt' (Ubuntu Standard) oder Release-Tag (z. B. 14.2.rel1)"
+        required: false
+        default: "apt"
+        type: string
+
+jobs:
+  build-combined-firmware:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Eingaben und Ziel-Board pruefen
+        shell: bash
+        run: |
+          set -euo pipefail
+          TARGET_BOARD="${{ inputs.custom_board || inputs.board }}"
+          SLOTS="${{ inputs.web_macro_slots }}"
+          INPUTS="${{ inputs.web_macro_inputs }}"
+
+          if ! [[ "$SLOTS" =~ ^[0-9]+$ ]] || [ "$SLOTS" -lt 1 ] || [ "$SLOTS" -gt 24 ]; then
+            echo "::error::Ungueltige Anzahl web_macro_slots='$SLOTS' (erlaubt: 1-24)."
+            exit 1
+          fi
+          if ! [[ "$INPUTS" =~ ^[0-9]+$ ]] || [ "$INPUTS" -lt 1 ] || [ "$INPUTS" -gt 60 ]; then
+            echo "::error::Ungueltige Anzahl web_macro_inputs='$INPUTS' (erlaubt: 1-60)."
+            exit 1
+          fi
+
+          echo "TARGET_BOARD=$TARGET_BOARD" >> "$GITHUB_ENV"
+          echo "WEB_MACRO_SLOTS=$SLOTS" >> "$GITHUB_ENV"
+          echo "WEB_MACRO_INPUTS=$INPUTS" >> "$GITHUB_ENV"
+          echo "Gewaehltes Board: $TARGET_BOARD | Slots: $SLOTS | Inputs: $INPUTS"
+
+          if [ ! -d "configs/$TARGET_BOARD" ]; then
+            echo "::error::Board-Ordner 'configs/$TARGET_BOARD' nicht gefunden! Verfuegbare Boards:"
+            ls -1 configs/
+            exit 1
+          fi
+
+      - name: ARM-Toolchain, Protobuf & Build-Abhaengigkeiten installieren
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y \
+            cmake ninja-build build-essential pkg-config libusb-1.0-0-dev \
+            python3 python3-protobuf protobuf-compiler curl xz-utils
+
+          TC_VER="${{ inputs.arm_toolchain_version }}"
+          if [ "$TC_VER" = "apt" ] || [ -z "$TC_VER" ]; then
+            sudo apt-get install -y gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib
+          else
+            URL="https://developer.arm.com/-/media/Files/downloads/gnu/${TC_VER}/binrel/arm-gnu-toolchain-${TC_VER}-x86_64-arm-none-eabi.tar.xz"
+            echo "Lade ARM GNU Toolchain ${TC_VER}: ${URL}"
+            if curl -fsSL "$URL" -o /tmp/arm-toolchain.tar.xz; then
+              sudo mkdir -p /opt/arm-gnu-toolchain
+              sudo tar -xf /tmp/arm-toolchain.tar.xz -C /opt/arm-gnu-toolchain --strip-components=1
+              echo "/opt/arm-gnu-toolchain/bin" >> "$GITHUB_PATH"
+              export PATH="/opt/arm-gnu-toolchain/bin:$PATH"
+            else
+              echo "::warning::Download fuer ARM Toolchain ${TC_VER} fehlgeschlagen - falle auf apt-Paket zurueck."
+              sudo apt-get install -y gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib
+            fi
+          fi
+          arm-none-eabi-gcc --version
+
+      - name: Web-Slots, Hardcoded Banks (Bank 1-3) & OLED-Anzeige patchen
+        shell: python3 {0}
+        run: |
+          import os
+          import re
+          import sys
+          import textwrap
+
+          TARGET_SLOTS  = int(os.environ.get("WEB_MACRO_SLOTS", "8"))
+          TARGET_INPUTS = int(os.environ.get("WEB_MACRO_INPUTS", "24"))
+          FIRST_EXTRA_ID = 143  # Slot 7 = 143, Slot 8 = 144, ...
+
+          def read_text(path):
+              with open(path, "r", encoding="utf-8") as f:
+                  return f.read()
+
+          def write_text(path, content):
+              parent = os.path.dirname(path)
+              if parent:
+                  os.makedirs(parent, exist_ok=True)
+              with open(path, "w", encoding="utf-8", newline="\n") as f:
+                  f.write(content)
+
+          def find_matching_brace(text, open_idx):
+              depth = 0
+              i = open_idx
+              in_str = False
+              str_ch = ""
+              while i < len(text):
+                  ch = text[i]
+                  if in_str:
+                      if ch == "\\" and i + 1 < len(text):
+                          i += 2
+                          continue
+                      if ch == str_ch:
+                          in_str = False
+                  else:
+                      if ch in ('"', "'"):
+                          in_str = True
+                          str_ch = ch
+                      elif ch == "/" and i + 1 < len(text) and text[i + 1] == "/":
+                          nl = text.find("\n", i)
+                          i = len(text) if nl == -1 else nl
+                      elif ch == "/" and i + 1 < len(text) and text[i + 1] == "*":
+                          end = text.find("*/", i + 2)
+                          i = len(text) if end == -1 else end + 1
+                      elif ch == "{":
+                          depth += 1
+                      elif ch == "}":
+                          depth -= 1
+                          if depth == 0:
+                              return i
+                  i += 1
+              return -1
+
+          extra_slots = [(s, FIRST_EXTRA_ID + (s - 7)) for s in range(7, TARGET_SLOTS + 1)]
+
+          # ====================================================================
+          # TEIL A: WEB-CONFIG MAKROS (NANOPB, ENUMS, C++ INPUT_MACRO, WEB-UI)
+          # ====================================================================
+          print(f"=== [A] Patche Web-Config Makros: {TARGET_SLOTS} Slots x {TARGET_INPUTS} Inputs ===")
+
+          # 1. proto/config.options
+          cfg_opt = os.path.join("proto", "config.options")
+          if os.path.isfile(cfg_opt):
+              txt = read_text(cfg_opt)
+              txt, n1 = re.subn(r'(MacroOptions\.macroList\s+max_count:)\d+', rf'\g<1>{TARGET_SLOTS}', txt)
+              txt, n2 = re.subn(r'(Macro\.macroInputs\s+max_count:)\d+', rf'\g<1>{TARGET_INPUTS}', txt)
+              write_text(cfg_opt, txt)
+              print(f"[OK] {cfg_opt} aktualisiert (macroList-Hits={n1}, macroInputs-Hits={n2}).")
+          else:
+              print(f"::warning::{cfg_opt} nicht gefunden.")
+
+          # 2. proto/enums.proto mit Kollisionspruefung
+          enums_proto = os.path.join("proto", "enums.proto")
+          if extra_slots and os.path.isfile(enums_proto):
+              txt = read_text(enums_proto)
+              m_enum = re.search(r'(enum\s+GpioAction\s*\{)([\s\S]*?)(\n\s*\})', txt)
+              if not m_enum:
+                  print("::error::enum GpioAction in proto/enums.proto nicht gefunden!", file=sys.stderr)
+                  sys.exit(1)
+
+              enum_body = m_enum.group(2)
+              existing_by_name = {}
+              existing_by_id = {}
+              for m_entry in re.finditer(r'([A-Z0-9_]+)\s*=\s*(-?\d+)\s*;', enum_body):
+                  existing_by_name[m_entry.group(1)] = int(m_entry.group(2))
+                  existing_by_id[int(m_entry.group(2))] = m_entry.group(1)
+
+              additions = []
+              for slot, desired_id in extra_slots:
+                  name = f"BUTTON_PRESS_MACRO_{slot}"
+                  if name in existing_by_name:
+                      print(f"[INFO] {name} bereits vorhanden (ID={existing_by_name[name]}).")
+                      continue
+                  if desired_id in existing_by_id:
+                      conflict = existing_by_id[desired_id]
+                      print(
+                          f"::error::Enum-ID-Kollision in proto/enums.proto: ID {desired_id} fuer {name} "
+                          f"ist bereits durch {conflict} belegt!",
+                          file=sys.stderr,
+                      )
+                      sys.exit(1)
+                  additions.append(f"\n    {name} = {desired_id};")
+
+              if additions:
+                  txt = txt[:m_enum.start(3)] + "".join(additions) + txt[m_enum.start(3):]
+                  write_text(enums_proto, txt)
+                  print(f"[OK] {enums_proto}: {len(additions)} neue Makro-Enum-Eintraege ergaenzt.")
+
+          # 3. C++ Konstanten & sicheres Slot-Mapping (input_macro.h / input_macro.cpp)
+          cpp_targets = [
+              os.path.join("headers", "addons", "input_macro.h"),
+              os.path.join("src", "addons", "input_macro.cpp"),
+              os.path.join("headers", "addons", "macro_button.h"),
+              os.path.join("src", "addons", "macro_button.cpp"),
+              os.path.join("headers", "config_utils.h"),
+              os.path.join("src", "config_utils.cpp"),
+              os.path.join("src", "webconfig.cpp"),
+          ]
+
+          limit_patched = False
+          macro_cpp_found = False
+
+          for rel_path in cpp_targets:
+              if not os.path.isfile(rel_path):
+                  continue
+              txt = read_text(rel_path)
+              orig_txt = txt
+
+              txt, c1 = re.subn(r'(#define\s+MAX_MACRO_LIMIT\s+)\d+', rf'\g<1>{TARGET_SLOTS}', txt)
+              txt, c2 = re.subn(r'(#define\s+MAX_MACRO_INPUT_LIMIT\s+)\d+', rf'\g<1>{TARGET_INPUTS}', txt)
+              txt, c3 = re.subn(r'(constexpr\s+\w+\s+MAX_MACRO_LIMIT\s*=\s*)\d+', rf'\g<1>{TARGET_SLOTS}', txt)
+              txt, c4 = re.subn(r'(constexpr\s+\w+\s+MAX_MACRO_INPUT_LIMIT\s*=\s*)\d+', rf'\g<1>{TARGET_INPUTS}', txt)
+              if (c1 + c2 + c3 + c4) > 0:
+                  limit_patched = True
+
+              if rel_path.endswith(("input_macro.cpp", "macro_button.cpp")):
+                  macro_cpp_found = True
+
+                  # Include HardcodedMacros fuer gegenseitigen Schutz (kein Ueberschreiben)
+                  hm_inc = '#include "addons/hardcoded_macros.h"'
+                  if hm_inc not in txt:
+                      m_last_inc = list(re.finditer(r'^#include\s+[^\n]+\n', txt, flags=re.MULTILINE))
+                      if m_last_inc:
+                          pos = m_last_inc[-1].end()
+                          txt = txt[:pos] + hm_inc + "\n" + txt[pos:]
+                      else:
+                          txt = hm_inc + "\n" + txt
+
+                  # Helper fuer nicht-fortlaufende Enum-IDs (z. B. 44..49 + 143/144)
+                  if extra_slots and "gp2040MacroActionToIndex(" not in txt:
+                      extra_cases = "\n".join(
+                          f"    if (action == GpioAction::BUTTON_PRESS_MACRO_{s}) return {s - 1};"
+                          for s, _ in extra_slots
+                      )
+                      helper_fn = (
+                          "\nstatic inline int gp2040MacroActionToIndex(GpioAction action) {\n"
+                          "    if (action >= GpioAction::BUTTON_PRESS_MACRO_1 && action <= GpioAction::BUTTON_PRESS_MACRO_6) {\n"
+                          "        return static_cast<int>(action) - static_cast<int>(GpioAction::BUTTON_PRESS_MACRO_1);\n"
+                          "    }\n"
+                          f"{extra_cases}\n"
+                          "    return -1;\n"
+                          "}\n"
+                      )
+                      pos = txt.find(hm_inc) + len(hm_inc)
+                      nl = txt.find("\n", pos)
+                      insert_pos = len(txt) if nl == -1 else nl + 1
+                      txt = txt[:insert_pos] + helper_fn + txt[insert_pos:]
+
+                  if extra_slots and "BUTTON_PRESS_MACRO_7" not in txt:
+                      # Fall 1: Fallthrough-Switch mit Differenzberechnung (action - BUTTON_PRESS_MACRO_1)
+                      m_ft = re.search(
+                          r'([ \t]*case\s+GpioAction::BUTTON_PRESS_MACRO_6\s*:)(?=[ \t]*\n)',
+                          txt
+                      )
+                      if m_ft and "GpioAction::BUTTON_PRESS_MACRO_1" in txt[m_ft.end():m_ft.end() + 400]:
+                          indent = re.match(r'[ \t]*', m_ft.group(1)).group(0)
+                          extra_case_lines = "".join(
+                              f"\n{indent}case GpioAction::BUTTON_PRESS_MACRO_{s}:"
+                              for s, _ in extra_slots
+                          )
+                          txt = txt[:m_ft.end()] + extra_case_lines + txt[m_ft.end():]
+                          txt = re.sub(
+                              r'([A-Za-z_]\w*(?:\[[^\]]+\])?(?:\.\w+|->\w+)*)\s*-\s*GpioAction::BUTTON_PRESS_MACRO_1\b',
+                              r'gp2040MacroActionToIndex(\1)',
+                              txt
+                          )
+                          print(f"[OK] {rel_path}: Fallthrough-Cases + gp2040MacroActionToIndex() gepatcht.")
+                      else:
+                          # Fall 2: Separater switch-case Block fuer MACRO_6
+                          m_case = re.search(
+                              r'([ \t]*case\s+GpioAction::BUTTON_PRESS_MACRO_6\s*:[\s\S]*?break;)',
+                              txt
+                          )
+                          if m_case:
+                              case6 = m_case.group(1)
+                              extra_blocks = []
+                              for s, _ in extra_slots:
+                                  blk = case6.replace("BUTTON_PRESS_MACRO_6", f"BUTTON_PRESS_MACRO_{s}")
+                                  blk = re.sub(r'(?<![0-9A-Za-z_])5(?![0-9A-Za-z_])', str(s - 1), blk)
+                                  extra_blocks.append(blk)
+                              txt = txt[:m_case.end()] + "\n" + "\n".join(extra_blocks) + txt[m_case.end():]
+                              print(f"[OK] {rel_path}: Einzel-Cases fuer Makro 7..{TARGET_SLOTS} ergaenzt.")
+                          else:
+                              # Fall 3: Array/Liste mit BUTTON_PRESS_MACRO_6
+                              m_arr = re.search(r'(GpioAction::BUTTON_PRESS_MACRO_6)(\s*,?)', txt)
+                              if m_arr:
+                                  items = ["GpioAction::BUTTON_PRESS_MACRO_6"] + [
+                                      f"GpioAction::BUTTON_PRESS_MACRO_{s}" for s, _ in extra_slots
+                                  ]
+                                  rep = ",\n    ".join(items) + ("," if m_arr.group(2).strip() == "," else "")
+                                  txt = txt[:m_arr.start()] + rep + txt[m_arr.end():]
+                                  print(f"[OK] {rel_path}: Array-Eintraege fuer Makro 7..{TARGET_SLOTS} ergaenzt.")
+
+                      # Bereichspruefungen (action >= MACRO_1 && action <= MACRO_6) absichern
+                      txt = re.sub(
+                          r'([A-Za-z_]\w*)\s*>=\s*GpioAction::BUTTON_PRESS_MACRO_1\s*&&\s*\1\s*<=\s*GpioAction::BUTTON_PRESS_MACRO_6',
+                          r'gp2040MacroActionToIndex(\1) >= 0',
+                          txt
+                      )
+                      txt = re.sub(
+                          r'([A-Za-z_]\w*)\s*-\s*GpioAction::BUTTON_PRESS_MACRO_1\b',
+                          r'gp2040MacroActionToIndex(\1)',
+                          txt
+                      )
+
+                  # Koordination mit HardcodedMacros in InputMacro::process()
+                  m_proc = re.search(r'void\s+InputMacro::process\s*\(\s*\)\s*\{', txt)
+                  if m_proc and "HardcodedMacros::isPlaying()" not in txt:
+                      guard = (
+                          "\n    if (HardcodedMacros::isPlaying()) {\n"
+                          "        HardcodedMacros::setWebMacroActive(false);\n"
+                          "        return;\n"
+                          "    }\n"
+                      )
+                      txt = txt[:m_proc.end()] + guard + txt[m_proc.end():]
+
+                      # Status nach Ende von process() melden (Member dynamisch erkennen)
+                      end_brace = find_matching_brace(txt, m_proc.end() - 1)
+                      if end_brace != -1:
+                          body = txt[m_proc.end():end_brace]
+                          status_expr = None
+                          if "isMacroRunning" in body:
+                              status_expr = "isMacroRunning"
+                          elif "pressedMacro" in body:
+                              status_expr = "(pressedMacro != -1)"
+                          if status_expr:
+                              report_line = f"\n    HardcodedMacros::setWebMacroActive({status_expr});\n"
+                              txt = txt[:end_brace] + report_line + txt[end_brace:]
+                              print(f"[OK] {rel_path}: Koordination mit HardcodedMacros ({status_expr}) aktiv.")
+
+              if txt != orig_txt:
+                  write_text(rel_path, txt)
+                  print(f"[OK] {rel_path} gepatcht.")
+
+          if not macro_cpp_found:
+              print("::error::Weder src/addons/input_macro.cpp noch src/addons/macro_button.cpp gefunden!", file=sys.stderr)
+              sys.exit(1)
+          if not limit_patched:
+              print("::warning::MAX_MACRO_LIMIT wurde in keiner C++-Datei gefunden - bitte Repo-Struktur pruefen.")
+
+          # 4. Web-UI (www/src) fuer dynamische Slots & IDs patchen
+          www_pins = os.path.join("www", "src", "Data", "Pins.ts")
+          if extra_slots and os.path.isfile(www_pins):
+              txt = read_text(www_pins)
+              if "BUTTON_PRESS_MACRO_7" not in txt:
+                  m_p6 = re.search(r'([ \t]*BUTTON_PRESS_MACRO_6\s*:\s*\d+)(,?)', txt)
+                  if m_p6:
+                      indent = re.match(r'[ \t]*', m_p6.group(1)).group(0)
+                      add_lines = "".join(
+                          f"\n{indent}BUTTON_PRESS_MACRO_{s}: {eid},"
+                          for s, eid in extra_slots
+                      )
+                      # Immer ein Komma nach BUTTON_PRESS_MACRO_6 erzwingen
+                      txt = txt[:m_p6.start()] + m_p6.group(1) + "," + add_lines + txt[m_p6.end():]
+                      write_text(www_pins, txt)
+                      print(f"[OK] {www_pins}: {len(extra_slots)} Makro-Pin-IDs ergaenzt.")
+
+          www_src = os.path.join("www", "src")
+          if os.path.isdir(www_src):
+              for root_dir, _, files in os.walk(www_src):
+                  for fn in files:
+                      if not fn.endswith((".ts", ".tsx", ".js", ".jsx", ".json")):
+                          continue
+                      fp = os.path.join(root_dir, fn)
+                      txt = read_text(fp)
+                      orig_txt = txt
+
+                      txt = re.sub(r'(MAX_MACRO_SLOTS\s*=\s*)\d+', rf'\g<1>{TARGET_SLOTS}', txt)
+                      txt = re.sub(r'(MAX_MACRO_INPUTS\s*=\s*)\d+', rf'\g<1>{TARGET_INPUTS}', txt)
+
+                      is_pinmap = "pinmapping" in fn.lower()
+                      if extra_slots and is_pinmap and "BUTTON_PRESS_MACRO_6" in txt and "BUTTON_PRESS_MACRO_7" not in txt:
+                          m_loc = re.search(r'([ \t]*"?BUTTON_PRESS_MACRO_6"?\s*:\s*[^\n]+)', txt)
+                          if m_loc:
+                              line6 = m_loc.group(1).rstrip()
+                              had_comma = line6.endswith(",")
+                              base6 = line6 if had_comma else (line6 + ",")
+                              new_lines = [base6]
+                              for idx_i, (s, _) in enumerate(extra_slots):
+                                  ln = base6.replace("BUTTON_PRESS_MACRO_6", f"BUTTON_PRESS_MACRO_{s}")
+                                  ln = re.sub(r'(?<![0-9A-Za-z_])6(?![0-9A-Za-z_])', str(s), ln)
+                                  if not had_comma and idx_i == len(extra_slots) - 1 and ln.endswith(","):
+                                      ln = ln[:-1]
+                                  new_lines.append(ln)
+                              txt = txt[:m_loc.start()] + "\n".join(new_lines) + txt[m_loc.end():]
+
+                      if txt != orig_txt:
+                          write_text(fp, txt)
+                          print(f"[OK] Web-UI gepatcht: {fp}")
+
+          # ====================================================================
+          # TEIL B: HARDCODED MACRO BANKS (BANK 1-3, 50ms, 0 BYTES EEPROM)
+          # ====================================================================
+          print("=== [B] Injiziere Hardcoded Macro Banks (Bank 1-3, 0 Bytes EEPROM) ===")
+
+          header_path = os.path.join("headers", "addons", "hardcoded_macros.h")
+          header_code = textwrap.dedent(r'''
+          #ifndef _HARDCODED_MACROS_H_
+          #define _HARDCODED_MACROS_H_
+
+          #include <cstddef>
+          #include <cstdint>
+          #include "gamepad.h"
+          #include "pico/time.h"
+
+          namespace HardcodedMacros {
+
+          // ============================================================================
+          // KONFIGURATION: TRIGGER & VERHALTEN
+          // ============================================================================
+          constexpr uint32_t BANK_SWITCH_MODIFIER = GAMEPAD_MASK_S1; // Select / Share
+          constexpr uint32_t COMBO_1_BUTTON       = GAMEPAD_MASK_L1; // L1
+          constexpr uint32_t COMBO_2_BUTTON       = GAMEPAD_MASK_R1; // R1
+          constexpr bool SUPPRESS_SELECT_OUTPUT   = true;
+
+          // ============================================================================
+          // DATENSTRUKTUREN (Flash-ROM, 0 Bytes EEPROM)
+          // ============================================================================
+          struct MacroStep {
+              uint32_t buttonMask;     // Bits 0..15 = Buttons, Bits 16..19 = D-Pad (U/D/L/R)
+              uint32_t durationUs;     // Haltezeit in Mikrosekunden (50 ms = 50000)
+              uint32_t waitDurationUs; // Pause danach in Mikrosekunden (50 ms = 50000)
+          };
+
+          struct MacroSequence {
+              const char* name;
+              const MacroStep* steps;
+              size_t stepCount;
+          };
+
+          struct MacroBank {
+              const char* name;
+              MacroSequence combo1; // Select + L1
+              MacroSequence combo2; // Select + R1
+          };
+
+          // ============================================================================
+          // BANK 1: SCORPION (50 ms Raster)
+          // ============================================================================
+          static constexpr MacroStep BANK1_COMBO1_STEPS[] = {
+              { 262144U, 50000U, 50000U }, // Left
+              { 131072U, 50000U, 50000U }, // Down
+              { 131072U, 50000U, 50000U }, // Down
+              {      4U, 50000U,     0U }, // B3 (Square)
+          };
+
+          static constexpr MacroStep BANK1_COMBO2_STEPS[] = {
+              { 131072U, 50000U, 50000U }, // Down
+              { 524288U, 50000U, 50000U }, // Right
+              { 262144U, 50000U, 50000U }, // Left
+              {      8U, 50000U,     0U }, // B4 (Triangle)
+          };
+
+          // ============================================================================
+          // BANK 2: SUB-ZERO (50 ms Raster)
+          // ============================================================================
+          static constexpr MacroStep BANK2_COMBO1_STEPS[] = {
+              { 262144U, 50000U, 50000U }, // Left
+              { 524288U, 50000U, 50000U }, // Right
+              { 262144U, 50000U, 50000U }, // Left
+              {      8U, 50000U,     0U }, // B4 (Triangle)
+          };
+
+          static constexpr MacroStep BANK2_COMBO2_STEPS[] = {
+              { 524288U, 50000U, 50000U }, // Right
+              { 131072U, 50000U, 50000U }, // Down
+              { 524288U, 50000U, 50000U }, // Right
+              {      2U, 50000U,     0U }, // B2 (Circle)
+          };
+
+          // ============================================================================
+          // BANK 3: LIU KANG (50 ms Raster)
+          // ============================================================================
+          static constexpr MacroStep BANK3_COMBO1_STEPS[] = {
+              { 131072U, 50000U, 50000U }, // Down
+              { 262144U, 50000U, 50000U }, // Left
+              { 131072U, 50000U, 50000U }, // Down
+              { 524288U, 50000U, 50000U }, // Right
+              {      4U, 50000U,     0U }, // B3 (Square)
+          };
+
+          static constexpr MacroStep BANK3_COMBO2_STEPS[] = {
+              { 262144U, 50000U, 50000U }, // Left
+              { 131072U, 50000U, 50000U }, // Down
+              { 262144U, 50000U, 50000U }, // Left
+              { 524288U, 50000U, 50000U }, // Right
+              {      8U, 50000U,     0U }, // B4 (Triangle)
+          };
+
+          static constexpr MacroBank BANKS[] = {
+              {
+                  "Bank 1: Scorpion",
+                  { "Fatality 1: You're Next",        BANK1_COMBO1_STEPS, sizeof(BANK1_COMBO1_STEPS) / sizeof(MacroStep) },
+                  { "Fatality 2: Chain Reaction",     BANK1_COMBO2_STEPS, sizeof(BANK1_COMBO2_STEPS) / sizeof(MacroStep) }
+              },
+              {
+                  "Bank 2: Sub-Zero",
+                  { "Fatality 1: Ice-Cutioner",       BANK2_COMBO1_STEPS, sizeof(BANK2_COMBO1_STEPS) / sizeof(MacroStep) },
+                  { "Fatality 2: Frozen in Time",     BANK2_COMBO2_STEPS, sizeof(BANK2_COMBO2_STEPS) / sizeof(MacroStep) }
+              },
+              {
+                  "Bank 3: Liu Kang",
+                  { "Fatality 1: Burn Out",           BANK3_COMBO1_STEPS, sizeof(BANK3_COMBO1_STEPS) / sizeof(MacroStep) },
+                  { "Fatality 2: Belly of the Beast", BANK3_COMBO2_STEPS, sizeof(BANK3_COMBO2_STEPS) / sizeof(MacroStep) }
+              }
+          };
+
+          static constexpr size_t NUM_BANKS = sizeof(BANKS) / sizeof(MacroBank);
+
+          // ============================================================================
+          // RUNTIME-STATUS & PLAYBACK-ENGINE
+          // ============================================================================
+          struct RuntimeState {
+              size_t currentBank = 0;
+              bool prevSelect = false;
+              bool prevL1 = false;
+              bool prevR1 = false;
+              bool selectConsumed = false;
+              bool suppressL1UntilRelease = false;
+              bool suppressR1UntilRelease = false;
+              bool webMacroActive = false;
+
+              bool isPlaying = false;
+              const MacroSequence* activeSeq = nullptr;
+              size_t stepIndex = 0;
+              uint64_t stepStartUs = 0;
+          };
+
+          inline RuntimeState& state() {
+              static RuntimeState instance;
+              return instance;
+          }
+
+          inline size_t getCurrentBankIndex() {
+              return state().currentBank;
+          }
+
+          inline const char* getCurrentBankName() {
+              return BANKS[state().currentBank].name;
+          }
+
+          inline bool isPlaying() {
+              return state().isPlaying;
+          }
+
+          inline void setWebMacroActive(bool active) {
+              state().webMacroActive = active;
+          }
+
+          inline void startSequence(const MacroSequence* seq, uint64_t nowUs) {
+              if (seq == nullptr || seq->stepCount == 0) {
+                  return;
+              }
+              RuntimeState& s = state();
+              s.isPlaying = true;
+              s.activeSeq = seq;
+              s.stepIndex = 0;
+              s.stepStartUs = nowUs;
+          }
+
+          inline void process(Gamepad* gamepad) {
+              if (gamepad == nullptr) {
+                  return;
+              }
+
+              RuntimeState& s = state();
+              const uint64_t nowUs = time_us_64();
+              const uint32_t rawButtons = gamepad->state.buttons;
+
+              const bool selectNow = (rawButtons & BANK_SWITCH_MODIFIER) != 0;
+              const bool l1Now     = (rawButtons & COMBO_1_BUTTON) != 0;
+              const bool r1Now     = (rawButtons & COMBO_2_BUTTON) != 0;
+              const bool startNow  = (rawButtons & GAMEPAD_MASK_S2) != 0;
+
+              const bool selectPressed  = selectNow && !s.prevSelect;
+              const bool selectReleased = !selectNow && s.prevSelect;
+              const bool l1Pressed      = l1Now && !s.prevL1;
+              const bool r1Pressed      = r1Now && !s.prevR1;
+
+              if (!l1Now) {
+                  s.suppressL1UntilRelease = false;
+              }
+              if (!r1Now) {
+                  s.suppressR1UntilRelease = false;
+              }
+
+              // 1. Select gedrueckt
+              if (selectPressed) {
+                  s.selectConsumed = false;
+                  if (startNow) {
+                      s.selectConsumed = true;
+                  } else if (l1Now) {
+                      s.selectConsumed = true;
+                      s.suppressL1UntilRelease = true;
+                      if (!s.isPlaying && !s.webMacroActive) {
+                          startSequence(&BANKS[s.currentBank].combo1, nowUs);
+                      }
+                  } else if (r1Now) {
+                      s.selectConsumed = true;
+                      s.suppressR1UntilRelease = true;
+                      if (!s.isPlaying && !s.webMacroActive) {
+                          startSequence(&BANKS[s.currentBank].combo2, nowUs);
+                      }
+                  }
+              }
+
+              // 2. Waehrend Select gehalten wird: L1/R1 konsumiert Select IMMER (auch waehrend Makro laeuft)
+              if (selectNow) {
+                  if (startNow) {
+                      s.selectConsumed = true;
+                  } else {
+                      if (l1Pressed || l1Now) {
+                          s.selectConsumed = true;
+                          s.suppressL1UntilRelease = true;
+                          if (l1Pressed && !s.isPlaying && !s.webMacroActive) {
+                              startSequence(&BANKS[s.currentBank].combo1, nowUs);
+                          }
+                      }
+                      if (r1Pressed || r1Now) {
+                          s.selectConsumed = true;
+                          s.suppressR1UntilRelease = true;
+                          if (r1Pressed && !s.isPlaying && !s.webMacroActive) {
+                              startSequence(&BANKS[s.currentBank].combo2, nowUs);
+                          }
+                      }
+                  }
+              }
+
+              // 3. On-Release-Logik: Select ohne Combo/Hotkey losgelassen -> naechste Bank
+              if (selectReleased && !s.selectConsumed) {
+                  s.currentBank = (s.currentBank + 1U) % NUM_BANKS;
+              }
+
+              s.prevSelect = selectNow;
+              s.prevL1     = l1Now;
+              s.prevR1     = r1Now;
+
+              // 4. Web-Makro hat Vorrang, falls gerade aktiv
+              if (s.webMacroActive) {
+                  if (SUPPRESS_SELECT_OUTPUT) {
+                      gamepad->state.buttons &= ~BANK_SWITCH_MODIFIER;
+                  }
+                  return;
+              }
+
+              // 5. Trigger-Tasten unterdruecken (kein PS4-Share- oder L1/R1-Leak am Ende)
+              if (SUPPRESS_SELECT_OUTPUT) {
+                  gamepad->state.buttons &= ~BANK_SWITCH_MODIFIER;
+              }
+              if (selectNow || s.suppressL1UntilRelease) {
+                  gamepad->state.buttons &= ~COMBO_1_BUTTON;
+              }
+              if (selectNow || s.suppressR1UntilRelease) {
+                  gamepad->state.buttons &= ~COMBO_2_BUTTON;
+              }
+
+              // 6. Aktives Makro abspielen
+              if (s.isPlaying && s.activeSeq != nullptr) {
+                  uint64_t elapsedUs = nowUs - s.stepStartUs;
+
+                  while (s.isPlaying) {
+                      const MacroStep& step = s.activeSeq->steps[s.stepIndex];
+                      const uint64_t totalStepUs =
+                          static_cast<uint64_t>(step.durationUs) + static_cast<uint64_t>(step.waitDurationUs);
+
+                      if (elapsedUs >= totalStepUs) {
+                          elapsedUs -= totalStepUs;
+                          s.stepStartUs += totalStepUs;
+                          s.stepIndex++;
+                          if (s.stepIndex >= s.activeSeq->stepCount) {
+                              s.isPlaying = false;
+                              s.activeSeq = nullptr;
+                              break;
+                          }
+                      } else {
+                          break;
+                      }
+                  }
+
+                  if (s.isPlaying && s.activeSeq != nullptr) {
+                      const MacroStep& step = s.activeSeq->steps[s.stepIndex];
+                      gamepad->state.dpad    = 0;
+                      gamepad->state.buttons = 0;
+
+                      if (elapsedUs < step.durationUs) {
+                          gamepad->state.buttons = static_cast<uint32_t>(step.buttonMask & 0xFFFFU);
+                          gamepad->state.dpad    = static_cast<uint8_t>((step.buttonMask >> 16) & 0x0FU);
+                      }
+                  }
+              }
+          }
+
+          } // namespace HardcodedMacros
+
+          #endif // _HARDCODED_MACROS_H_
+          ''').lstrip("\n")
+
+          write_text(header_path, header_code)
+          print(f"[OK] Geschrieben: {header_path}")
+
+          # ====================================================================
+          # TEIL C: SICHERE INJECTION IN src/gp2040.cpp (NACH hotkey() & Addons)
+          # ====================================================================
+          gp2040_cpp = os.path.join("src", "gp2040.cpp")
+          if not os.path.isfile(gp2040_cpp):
+              print(f"::error::{gp2040_cpp} nicht gefunden!", file=sys.stderr)
+              sys.exit(1)
+
+          src = read_text(gp2040_cpp)
+          include_line = '#include "addons/hardcoded_macros.h"'
+          if include_line not in src:
+              m_inc = re.search(r'(#include\s+"gp2040\.h"\s*\n)', src)
+              if m_inc:
+                  src = src[:m_inc.end()] + include_line + "\n" + src[m_inc.end():]
+              else:
+                  src = include_line + "\n" + src
+              print("[OK] #include in src/gp2040.cpp eingefuegt.")
+
+          if "HardcodedMacros::process(" not in src:
+              # Gamepad-Variablennamen aus ->hotkey() ermitteln (matcht auch Zuweisungen)
+              m_hk = re.search(r'^([ \t]*)[^\n]*\b(\w+)->hotkey\(\)[^\n]*$', src, flags=re.MULTILINE)
+              gp_var = m_hk.group(2) if m_hk else "gamepad"
+              hk_end = m_hk.end() if m_hk else 0
+
+              # Bevorzugt direkt NACH Core0 addons.processAddons() (nach hotkey() & Web-Makros)
+              m_addons = re.search(
+                  r'^([ \t]*)addons\.processAddons\(\s*(?:ADDON_PROCESS::CORE0_INPUT)?\s*\);',
+                  src[hk_end:],
+                  flags=re.MULTILINE
+              )
+              if m_addons:
+                  indent = m_addons.group(1)
+                  ins_pos = hk_end + m_addons.end()
+                  src = src[:ins_pos] + f"\n{indent}HardcodedMacros::process({gp_var});" + src[ins_pos:]
+                  print(f"[OK] HardcodedMacros::process({gp_var}) nach Core0 addons.processAddons() eingefuegt.")
+              elif m_hk:
+                  indent = m_hk.group(1)
+                  src = src[:m_hk.end()] + f"\n{indent}HardcodedMacros::process({gp_var});" + src[m_hk.end():]
+                  print(f"[OK] HardcodedMacros::process({gp_var}) direkt nach hotkey() eingefuegt.")
+              else:
+                  print("::error::Konnte keinen sicheren Hook-Punkt in src/gp2040.cpp finden!", file=sys.stderr)
+                  sys.exit(1)
+
+          write_text(gp2040_cpp, src)
+
+          # ====================================================================
+          # TEIL D: OLED-ANZEIGE FUER AKTIVE MAKRO-BANK PATCHEN
+          # ====================================================================
+          print("=== [D] Patche OLED-Statusanzeige fuer aktive Bank ===")
+          oled_patched = False
+
+          # Modernes GP2040-CE (v0.7.8+): src/display/ui/screens/ButtonLayoutScreen.cpp
+          btn_screen = os.path.join("src", "display", "ui", "screens", "ButtonLayoutScreen.cpp")
+          if os.path.isfile(btn_screen):
+              txt = read_text(btn_screen)
+              if "HardcodedMacros::getCurrentBankName()" not in txt and "getRenderer()->drawText(" in txt:
+                  if include_line not in txt:
+                      m_last = list(re.finditer(r'^#include\s+[^\n]+\n', txt, flags=re.MULTILINE))
+                      pos = m_last[-1].end() if m_last else 0
+                      txt = txt[:pos] + include_line + "\n" + txt[pos:]
+                  m_draw = re.search(r'void\s+ButtonLayoutScreen::drawScreen\s*\(\s*\)\s*\{', txt)
+                  if m_draw:
+                      end_idx = find_matching_brace(txt, m_draw.end() - 1)
+                      if end_idx != -1:
+                          inject = "\n    getRenderer()->drawText(0, 7, HardcodedMacros::getCurrentBankName());\n"
+                          txt = txt[:end_idx] + inject + txt[end_idx:]
+                          write_text(btn_screen, txt)
+                          oled_patched = True
+                          print(f"[OK] OLED-Bankanzeige in {btn_screen} eingefuegt.")
+
+          # Aelteres GP2040-CE: src/addons/i2cdisplay.cpp
+          if not oled_patched:
+              i2c_disp = os.path.join("src", "addons", "i2cdisplay.cpp")
+              if os.path.isfile(i2c_disp):
+                  txt = read_text(i2c_disp)
+                  if "HardcodedMacros::getCurrentBankName()" not in txt and "pDisplay->drawText(" in txt:
+                      if include_line not in txt:
+                          m_last = list(re.finditer(r'^#include\s+[^\n]+\n', txt, flags=re.MULTILINE))
+                          pos = m_last[-1].end() if m_last else 0
+                          txt = txt[:pos] + include_line + "\n" + txt[pos:]
+                      m_show = re.search(r'^([ \t]*)pDisplay->display\(\);', txt, flags=re.MULTILINE)
+                      if m_show:
+                          indent = m_show.group(1)
+                          inject = f"{indent}pDisplay->drawText(0, 7, HardcodedMacros::getCurrentBankName());\n"
+                          txt = txt[:m_show.start()] + inject + txt[m_show.start():]
+                          write_text(i2c_disp, txt)
+                          oled_patched = True
+                          print(f"[OK] OLED-Bankanzeige in {i2c_disp} eingefuegt.")
+
+          if not oled_patched:
+              print("[WARN] Kein passender OLED-Screen fuer die Bank-Anzeige gefunden (Build laeuft ohne OLED-Hook weiter).")
+
+          print("=== Alle Patches abgeschlossen! ===")
+
+      - name: Node.js einrichten (fuer Web-Configurator)
+        if: ${{ inputs.build_webui }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Web-Configurator bauen (www)
+        if: ${{ inputs.build_webui }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f "www/package.json" ]; then
+            cd www
+            npm ci
+            npm run build
+          else
+            echo "::warning::Kein www/package.json vorhanden - ueberspringe Web-UI Build."
+          fi
+
+      - name: Firmware mit CMake kompilieren
+        shell: bash
+        run: |
+          set -euo pipefail
+          CMAKE_ARGS=(
+            -B build
+            -G Ninja
+            -DGP2040_BOARDCONFIG="$TARGET_BOARD"
+            -DCMAKE_BUILD_TYPE=Release
+          )
+
+          # Pico SDK: Tag pinnen falls angegeben, sonst lokales Submodule bevorzugen
+          PICO_TAG="${{ inputs.pico_sdk_tag }}"
+          if [ -n "$PICO_TAG" ]; then
+            CMAKE_ARGS+=(-DPICO_SDK_FETCH_FROM_GIT=ON -DPICO_SDK_FETCH_FROM_GIT_TAG="$PICO_TAG")
+          elif [ ! -f "lib/pico-sdk/CMakeLists.txt" ]; then
+            CMAKE_ARGS+=(-DPICO_SDK_FETCH_FROM_GIT=ON)
+          fi
+
+          # Falls Web-UI bewusst deaktiviert wurde und kein www/build existiert
+          if [ "${{ inputs.build_webui }}" != "true" ] && [ ! -d "www/build" ]; then
+            echo "::warning::build_webui=false und kein www/build vorhanden - uebergebe SKIP_WEBCONFIG Flag falls unterstuetzt."
+            mkdir -p www/build
+          fi
+
+          cmake "${CMAKE_ARGS[@]}"
+          cmake --build build -j"$(nproc)"
+
+      - name: 32-KB-EEPROM-Groesse (Config_size) pruefen
+        shell: python3 {0}
+        run: |
+          import glob
+          import os
+          import re
+          import sys
+
+          pb_candidates = glob.glob("build/**/config.pb.h", recursive=True)
+          if not pb_candidates:
+              print("::warning::Generierte config.pb.h unter build/ nicht gefunden - ueberspringe Groessenpruefung.")
+              sys.exit(0)
+
+          pb_path = pb_candidates[0]
+          with open(pb_path, "r", encoding="utf-8") as f:
+              pb_txt = f.read()
+
+          m_size = re.search(r'#define\s+Config_size\s+(\d+)', pb_txt)
+          if not m_size:
+              print(f"::warning::Config_size nicht in {pb_path} gefunden.")
+              sys.exit(0)
+
+          config_size = int(m_size.group(1))
+          eeprom_limit = 32768
+
+          sm_h = os.path.join("headers", "storagemanager.h")
+          if os.path.isfile(sm_h):
+              with open(sm_h, "r", encoding="utf-8") as f:
+                  m_lim = re.search(r'EEPROM_SIZE_BYTES\s*=\s*(\d+)|#define\s+EEPROM_SIZE_BYTES\s+(\d+)', f.read())
+                  if m_lim:
+                      eeprom_limit = int(m_lim.group(1) or m_lim.group(2))
+
+          safe_limit = eeprom_limit - 64
+          pct = (config_size / eeprom_limit) * 100.0
+          print(f"[EEPROM-CHECK] Config_size = {config_size} Bytes / {eeprom_limit} Bytes ({pct:.1f}% belegt)")
+
+          if config_size > safe_limit:
+              print(
+                  f"::error::Config_size ({config_size} Bytes) ueberschreitet das sichere EEPROM-Limit ({safe_limit} Bytes)! "
+                  "Reduziere web_macro_slots oder web_macro_inputs.",
+                  file=sys.stderr,
+              )
+              sys.exit(1)
+
+      - name: Fertige .uf2 Datei sammeln
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release_out
+          find build -maxdepth 2 -name "*.uf2" -exec cp -v {} release_out/ \;
+          ls -la release_out/
+
+      - name: Firmware-Artifact hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: GP2040-CE-${{ env.TARGET_BOARD }}-${{ env.WEB_MACRO_SLOTS }}Slots-HardcodedBanks-MK11
+          path: release_out/*.uf2
+          if-no-files-found: error
