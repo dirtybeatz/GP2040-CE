@@ -49,22 +49,33 @@ jobs:
         with:
           node-version: "20"
 
-      - name: ARM-Toolchain, Protobuf & Build-Abhaengigkeiten installieren
+      - name: ARM-Toolchain cachen
+        uses: actions/cache@v4
+        with:
+          path: ~/arm-gnu-toolchain
+          key: arm-gnu-toolchain-13.2.rel1-x86_64
+
+      - name: ARM-Toolchain & leichte Build-Tools einrichten
         shell: bash
         run: |
+          if [ ! -x "$HOME/arm-gnu-toolchain/bin/arm-none-eabi-gcc" ]; then
+            mkdir -p "$HOME/arm-gnu-toolchain"
+            curl -fSL --retry 3 \
+              "https://developer.arm.com/-/media/Files/downloads/gnu/13.2.rel1/binrel/arm-gnu-toolchain-13.2.rel1-x86_64-arm-none-eabi.tar.xz" \
+              -o /tmp/arm-toolchain.tar.xz
+            tar -xf /tmp/arm-toolchain.tar.xz -C "$HOME/arm-gnu-toolchain" --strip-components=1
+            rm -f /tmp/arm-toolchain.tar.xz
+          fi
+          echo "$HOME/arm-gnu-toolchain/bin" >> "$GITHUB_PATH"
+          "$HOME/arm-gnu-toolchain/bin/arm-none-eabi-gcc" --version
+
           sudo apt-get update
-          sudo apt-get install -y \
-            cmake \
+          sudo apt-get install -y --no-install-recommends \
             ninja-build \
-            build-essential \
-            gcc-arm-none-eabi \
-            libnewlib-arm-none-eabi \
-            libstdc++-arm-none-eabi-newlib \
             protobuf-compiler \
-            python3 \
-            python3-pip \
             python3-protobuf
-          pip3 install --break-system-packages protobuf grpcio-tools
+          command -v cmake >/dev/null || sudo apt-get install -y --no-install-recommends cmake
+          python3 -c "import google.protobuf; print('Protobuf OK:', google.protobuf.__version__)"
 
       - name: Ziel-Board pruefen
         shell: bash
