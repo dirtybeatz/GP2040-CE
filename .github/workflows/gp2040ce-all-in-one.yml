@@ -1,4 +1,4 @@
-name: GP2040-CE All-in-One (8 Web-Macros + Hardcoded Banks + Full Web-UI)
+name: GP2040-CE All-in-One (8 Web-Macros + Hardcoded Banks + OLED + Full Web-UI)
 
 on:
   workflow_dispatch:
@@ -30,6 +30,11 @@ on:
         type: string
       suppress_select_output:
         description: "Select/Share-Signal auf PS4 unterdruecken (verhindert Share-Menue bei Bank-Wechsel)"
+        required: false
+        default: true
+        type: boolean
+      enable_oled_bank_status:
+        description: "OLED-Statusanzeige (Banner + dauerhaftes Bank-Badge) aktivieren"
         required: false
         default: true
         type: boolean
@@ -565,10 +570,11 @@ jobs:
           echo "--- Kontrolle src/addons/input_macro.cpp ---"
           grep -n -C 4 "BUTTON_PRESS_MACRO_6\|BUTTON_PRESS_MACRO_7\|BUTTON_PRESS_MACRO_8" src/addons/input_macro.cpp || true
 
-      - name: Hardcoded Macro Banks (Bank 1-3, Flash-ROM) injizieren & gp2040.cpp patchen
+      - name: Hardcoded Macro Banks (Bank 1-3, Flash-ROM) + OLED-Anzeige injizieren
         shell: bash
         env:
           SUPPRESS_SELECT_OUTPUT: ${{ inputs.suppress_select_output }}
+          ENABLE_OLED_BANK_STATUS: ${{ inputs.enable_oled_bank_status }}
         run: |
           python3 - << 'EOF'
           import os
@@ -577,6 +583,7 @@ jobs:
           import textwrap
 
           suppress_select = "true" if os.environ.get("SUPPRESS_SELECT_OUTPUT", "true").lower() == "true" else "false"
+          enable_oled = os.environ.get("ENABLE_OLED_BANK_STATUS", "true").lower() == "true"
 
           header_path = os.path.join("headers", "addons", "hardcoded_macros.h")
           os.makedirs(os.path.dirname(header_path), exist_ok=True)
@@ -601,6 +608,9 @@ jobs:
           constexpr uint32_t COMBO_1_BUTTON         = GAMEPAD_MASK_L1; // L1
           constexpr uint32_t COMBO_2_BUTTON         = GAMEPAD_MASK_R1; // R1
 
+          // Anzeigedauer des OLED-Popups beim Bankwechsel in Millisekunden
+          constexpr uint32_t OLED_BANNER_DURATION_MS = 2000U;
+
           // Verhindert auf PS4, dass Select (Share) das Share-Menue oeffnet.
           // GP2040-CE System-Hotkeys (Start+Select+...) funktionieren weiterhin normal,
           // da gamepad->hotkey() VOR diesem Modul ausgefuehrt wird.
@@ -617,14 +627,17 @@ jobs:
 
           struct MacroSequence {{
               const char* name;
+              const char* oledBanner;  // Exakt 21 Zeichen fuer 128x64 OLED Zeile 0
               const MacroStep* steps;
               size_t stepCount;
           }};
 
           struct MacroBank {{
               const char* name;
-              MacroSequence combo1; // Select + L1
-              MacroSequence combo2; // Select + R1
+              const char* oledShortTag; // 9 Zeichen fuer dauerhafte Anzeige unten rechts (Spalte 12..20)
+              const char* oledBanner;   // Exakt 21 Zeichen fuer Bankwechsel-Popup (Zeile 0)
+              MacroSequence combo1;     // Select + L1
+              MacroSequence combo2;     // Select + R1
           }};
 
           // ============================================================================
@@ -692,59 +705,108 @@ jobs:
           static constexpr MacroBank BANKS[] = {{
               {{
                   "Bank 1: Scorpion",
-                  {{ "Fatality 1: You're Next",        BANK1_COMBO1_STEPS, sizeof(BANK1_COMBO1_STEPS) / sizeof(MacroStep) }},
-                  {{ "Fatality 2: Chain Reaction",     BANK1_COMBO2_STEPS, sizeof(BANK1_COMBO2_STEPS) / sizeof(MacroStep) }}
+                  " B1:SCORP",
+                  " BANK 1: SCORPION    ",
+                  {{ "Fatality 1: You're Next",        " > F1: YOU'RE NEXT   ", BANK1_COMBO1_STEPS, sizeof(BANK1_COMBO1_STEPS) / sizeof(MacroStep) }},
+                  {{ "Fatality 2: Chain Reaction",     " > F2: CHAIN REACT.  ", BANK1_COMBO2_STEPS, sizeof(BANK1_COMBO2_STEPS) / sizeof(MacroStep) }}
               }},
               {{
                   "Bank 2: Sub-Zero",
-                  {{ "Fatality 1: Ice-Cutioner",       BANK2_COMBO1_STEPS, sizeof(BANK2_COMBO1_STEPS) / sizeof(MacroStep) }},
-                  {{ "Fatality 2: Frozen in Time",     BANK2_COMBO2_STEPS, sizeof(BANK2_COMBO2_STEPS) / sizeof(MacroStep) }}
+                  " B2:SUB-Z",
+                  " BANK 2: SUB-ZERO    ",
+                  {{ "Fatality 1: Ice-Cutioner",       " > F1: ICE-CUTIONER  ", BANK2_COMBO1_STEPS, sizeof(BANK2_COMBO1_STEPS) / sizeof(MacroStep) }},
+                  {{ "Fatality 2: Frozen in Time",     " > F2: FROZEN IN TIME", BANK2_COMBO2_STEPS, sizeof(BANK2_COMBO2_STEPS) / sizeof(MacroStep) }}
               }},
               {{
                   "Bank 3: Liu Kang",
-                  {{ "Fatality 1: Burn Out",           BANK3_COMBO1_STEPS, sizeof(BANK3_COMBO1_STEPS) / sizeof(MacroStep) }},
-                  {{ "Fatality 2: Belly of the Beast", BANK3_COMBO2_STEPS, sizeof(BANK3_COMBO2_STEPS) / sizeof(MacroStep) }}
+                  " B3:LIU K",
+                  " BANK 3: LIU KANG    ",
+                  {{ "Fatality 1: Burn Out",           " > F1: BURN OUT      ", BANK3_COMBO1_STEPS, sizeof(BANK3_COMBO1_STEPS) / sizeof(MacroStep) }},
+                  {{ "Fatality 2: Belly of the Beast", " > F2: BELLY O. BEAST", BANK3_COMBO2_STEPS, sizeof(BANK3_COMBO2_STEPS) / sizeof(MacroStep) }}
               }}
           }};
 
           static constexpr size_t NUM_BANKS = sizeof(BANKS) / sizeof(MacroBank);
 
           // ============================================================================
-          // RUNTIME-STATUS & PLAYBACK-ENGINE
+          // RUNTIME-STATUS (statisch in .bss -> Dual-Core-sicher ohne __cxa_guard!)
           // ============================================================================
           struct RuntimeState {{
-              size_t currentBank = 0;               // Startet auf Bank 1 (Index 0 = Scorpion)
-              bool prevSelect = false;
-              bool prevL1 = false;
-              bool prevR1 = false;
-              bool selectConsumed = false;          // true sobald Combo, Hotkey oder andere Taste genutzt wurde
+              // Core 0 schreibt, Core 1 (OLED) liest (32-Bit atomar auf Cortex-M0+)
+              volatile uint32_t currentBank;      // 0 = Bank 1 (Scorpion)
+              volatile uint32_t activeComboSlot;  // 0 = inaktiv, 1 = Combo 1, 2 = Combo 2
+              volatile uint32_t bannerUntilMs;    // Ablaufzeitpunkt fuer Bankwechsel-Banner
+              volatile bool bannerActive;
 
-              bool isPlaying = false;
-              const MacroSequence* activeSeq = nullptr;
-              size_t stepIndex = 0;
-              uint64_t stepStartUs = 0;
+              // Nur Core 0
+              bool prevSelect;
+              bool prevL1;
+              bool prevR1;
+              bool selectConsumed;
+
+              bool isPlaying;
+              const MacroSequence* activeSeq;
+              size_t stepIndex;
+              uint64_t stepStartUs;
           }};
 
-          inline RuntimeState& state() {{
+          template <typename T = void>
+          struct StateHolder {{
               static RuntimeState instance;
-              return instance;
+          }};
+
+          template <typename T>
+          RuntimeState StateHolder<T>::instance{{}};
+
+          inline RuntimeState& state() {{
+              return StateHolder<>::instance;
+          }}
+
+          inline uint32_t nowMs() {{
+              return static_cast<uint32_t>(time_us_64() / 1000ULL);
           }}
 
           inline size_t getCurrentBankIndex() {{
-              return state().currentBank;
+              return static_cast<size_t>(state().currentBank % NUM_BANKS);
           }}
 
           inline const char* getCurrentBankName() {{
-              return BANKS[state().currentBank].name;
+              return BANKS[getCurrentBankIndex()].name;
           }}
 
-          inline void startSequence(const MacroSequence* seq, uint64_t nowUs) {{
+          inline const char* getCurrentBankShortTag() {{
+              return BANKS[getCurrentBankIndex()].oledShortTag;
+          }}
+
+          // Wird von Core 1 (ButtonLayoutScreen::drawScreen) abgefragt
+          inline const char* getOledBanner() {{
+              const RuntimeState& s = state();
+              const size_t bankIdx = static_cast<size_t>(s.currentBank % NUM_BANKS);
+              const uint32_t comboSlot = s.activeComboSlot;
+
+              if (comboSlot == 1U) {{
+                  return BANKS[bankIdx].combo1.oledBanner;
+              }}
+              if (comboSlot == 2U) {{
+                  return BANKS[bankIdx].combo2.oledBanner;
+              }}
+              if (s.bannerActive) {{
+                  const uint32_t curMs = nowMs();
+                  if (static_cast<int32_t>(s.bannerUntilMs - curMs) > 0) {{
+                      return BANKS[bankIdx].oledBanner;
+                  }}
+              }}
+              return nullptr;
+          }}
+
+          inline void startSequence(const MacroSequence* seq, uint32_t comboSlot, uint64_t nowUs) {{
               if (seq == nullptr || seq->stepCount == 0) {{
                   return;
               }}
               RuntimeState& s = state();
               s.isPlaying = true;
               s.activeSeq = seq;
+              s.activeComboSlot = comboSlot;
               s.stepIndex = 0;
               s.stepStartUs = nowUs;
           }}
@@ -756,7 +818,13 @@ jobs:
 
               RuntimeState& s = state();
               const uint64_t nowUs = time_us_64();
+              const uint32_t curMs = static_cast<uint32_t>(nowUs / 1000ULL);
               const uint32_t rawButtons = gamepad->state.buttons;
+
+              // Abgelaufenes Bankwechsel-Banner auf Core 0 sauber zuruecksetzen
+              if (s.bannerActive && static_cast<int32_t>(s.bannerUntilMs - curMs) <= 0) {{
+                  s.bannerActive = false;
+              }}
 
               const bool selectNow = (rawButtons & BANK_SWITCH_MODIFIER) != 0;
               const bool l1Now     = (rawButtons & COMBO_1_BUTTON) != 0;
@@ -768,6 +836,8 @@ jobs:
               const bool l1Pressed      = l1Now && !s.prevL1;
               const bool r1Pressed      = r1Now && !s.prevR1;
 
+              const size_t bankIdx = static_cast<size_t>(s.currentBank % NUM_BANKS);
+
               // 1. Select gedrueckt: Bank-Wechsel vorbereiten oder gleichzeitigen Combo-Trigger erkennen
               if (selectPressed) {{
                   s.selectConsumed = false;
@@ -775,10 +845,10 @@ jobs:
                       s.selectConsumed = true;
                   }} else if (!s.isPlaying && l1Now) {{
                       s.selectConsumed = true;
-                      startSequence(&BANKS[s.currentBank].combo1, nowUs);
+                      startSequence(&BANKS[bankIdx].combo1, 1U, nowUs);
                   }} else if (!s.isPlaying && r1Now) {{
                       s.selectConsumed = true;
-                      startSequence(&BANKS[s.currentBank].combo2, nowUs);
+                      startSequence(&BANKS[bankIdx].combo2, 2U, nowUs);
                   }}
               }}
 
@@ -788,16 +858,18 @@ jobs:
                       s.selectConsumed = true;
                   }} else if (!s.isPlaying && l1Pressed) {{
                       s.selectConsumed = true;
-                      startSequence(&BANKS[s.currentBank].combo1, nowUs);
+                      startSequence(&BANKS[bankIdx].combo1, 1U, nowUs);
                   }} else if (!s.isPlaying && r1Pressed) {{
                       s.selectConsumed = true;
-                      startSequence(&BANKS[s.currentBank].combo2, nowUs);
+                      startSequence(&BANKS[bankIdx].combo2, 2U, nowUs);
                   }}
               }}
 
-              // 3. On-Release-Logik: Select ohne Combo/Hotkey losgelassen -> naechste Bank
+              // 3. On-Release-Logik: Select ohne Combo/Hotkey losgelassen -> naechste Bank + OLED-Popup
               if (selectReleased && !s.selectConsumed) {{
-                  s.currentBank = (s.currentBank + 1U) % NUM_BANKS;
+                  s.currentBank = static_cast<uint32_t>((bankIdx + 1U) % NUM_BANKS);
+                  s.bannerUntilMs = curMs + OLED_BANNER_DURATION_MS;
+                  s.bannerActive = true;
               }}
 
               s.prevSelect = selectNow;
@@ -828,6 +900,7 @@ jobs:
                           if (s.stepIndex >= s.activeSeq->stepCount) {{
                               s.isPlaying = false;
                               s.activeSeq = nullptr;
+                              s.activeComboSlot = 0U;
                               break;
                           }}
                       }} else {{
@@ -857,6 +930,7 @@ jobs:
               f.write(header_code)
           print(f"[OK] Geschrieben: {header_path} (SUPPRESS_SELECT_OUTPUT={suppress_select})")
 
+          # --- 1) src/gp2040.cpp patchen ---
           gp2040_cpp = os.path.join("src", "gp2040.cpp")
           if not os.path.isfile(gp2040_cpp):
               print(f"[FEHLER] {gp2040_cpp} nicht gefunden!", file=sys.stderr)
@@ -874,7 +948,7 @@ jobs:
                   src = include_line + "\n" + src
               print("[OK] #include in src/gp2040.cpp eingefuegt.")
           else:
-              print("[INFO] #include bereits vorhanden.")
+              print("[INFO] #include in src/gp2040.cpp bereits vorhanden.")
 
           if "HardcodedMacros::process(" not in src:
               m_hk = re.search(r'^([ \t]*)(\w+)->hotkey\(\);', src, flags=re.MULTILINE)
@@ -897,7 +971,102 @@ jobs:
 
           with open(gp2040_cpp, "w", encoding="utf-8", newline="\n") as f:
               f.write(src)
+
+          # --- 2) OLED-Statusanzeige in ButtonLayoutScreen.cpp patchen ---
+          if enable_oled:
+              bls_path = os.path.join("src", "display", "ui", "screens", "ButtonLayoutScreen.cpp")
+              gfx_h_path = os.path.join("headers", "display", "GPGFX.h")
+
+              if not os.path.isfile(bls_path):
+                  print(f"[FEHLER] {bls_path} nicht gefunden – OLED-Patch abgebrochen!", file=sys.stderr)
+                  sys.exit(1)
+
+              # Pruefen ob GPGFX::drawText das 4. Argument (invert) unterstuetzt
+              invert_arg = ", 1"
+              if os.path.isfile(gfx_h_path):
+                  with open(gfx_h_path, "r", encoding="utf-8") as f:
+                      gfx_h = f.read()
+                  m_dt = re.search(r'drawText\s*\(([^)]*)\)', gfx_h)
+                  if m_dt and m_dt.group(1).count(",") < 3:
+                      invert_arg = ""
+              print(f"[INFO] GPGFX::drawText Invert-Parameter: {'aktiv (, 1)' if invert_arg else 'deaktiviert'}")
+
+              with open(bls_path, "r", encoding="utf-8") as f:
+                  bls = f.read()
+
+              if include_line not in bls:
+                  m_bls_inc = re.search(r'(#include\s+"ButtonLayoutScreen\.h"\s*\n)', bls)
+                  if m_bls_inc:
+                      bls = bls[:m_bls_inc.end()] + include_line + "\n" + bls[m_bls_inc.end():]
+                  else:
+                      bls = include_line + "\n" + bls
+                  print(f"[OK] #include in {bls_path} eingefuegt.")
+
+              if "HardcodedMacros::getOledBanner" not in bls:
+                  m_draw = re.search(r'void\s+ButtonLayoutScreen::drawScreen\s*\([^)]*\)\s*\{', bls)
+                  if not m_draw:
+                      print(f"[FEHLER] ButtonLayoutScreen::drawScreen() in {bls_path} nicht gefunden!", file=sys.stderr)
+                      sys.exit(1)
+
+                  # Klammer-sichere Suche nach dem schliessenden '}' von drawScreen()
+                  i = m_draw.end()
+                  depth = 1
+                  n = len(bls)
+                  while i < n and depth > 0:
+                      ch = bls[i]
+                      nxt = bls[i + 1] if i + 1 < n else ""
+                      if ch == "/" and nxt == "/":
+                          i += 2
+                          while i < n and bls[i] != "\n":
+                              i += 1
+                          continue
+                      if ch == "/" and nxt == "*":
+                          i += 2
+                          while i + 1 < n and not (bls[i] == "*" and bls[i + 1] == "/"):
+                              i += 1
+                          i += 2
+                          continue
+                      if ch in ('"', "'"):
+                          q = ch
+                          i += 1
+                          while i < n and bls[i] != q:
+                              if bls[i] == "\\":
+                                  i += 1
+                              i += 1
+                          i += 1
+                          continue
+                      if ch == "{":
+                          depth += 1
+                      elif ch == "}":
+                          depth -= 1
+                          if depth == 0:
+                              break
+                      i += 1
+
+                  if depth != 0:
+                      print(f"[FEHLER] Konnte Ende von drawScreen() in {bls_path} nicht bestimmen!", file=sys.stderr)
+                      sys.exit(1)
+
+                  oled_snippet = (
+                      "\n"
+                      "    // Hardcoded Macro Banks OLED-Status (Banner Zeile 0 + Badge unten rechts)\n"
+                      "    if (const char* hcBanner = HardcodedMacros::getOledBanner()) {\n"
+                      f"        getRenderer()->drawText(0, 0, std::string(hcBanner){invert_arg});\n"
+                      "    }\n"
+                      f"    getRenderer()->drawText(12, 7, std::string(HardcodedMacros::getCurrentBankShortTag()){invert_arg});\n"
+                  )
+
+                  bls = bls[:i] + oled_snippet + bls[i:]
+                  with open(bls_path, "w", encoding="utf-8", newline="\n") as f:
+                      f.write(bls)
+                  print(f"[OK] OLED-Statusanzeige in {bls_path} eingefuegt.")
+              else:
+                  print(f"[INFO] OLED-Statusanzeige in {bls_path} bereits vorhanden.")
+          else:
+              print("[INFO] OLED-Statusanzeige per Input deaktiviert.")
           EOF
+          echo "--- Kontrolle ButtonLayoutScreen.cpp ---"
+          grep -n -C 4 "HardcodedMacros" src/display/ui/screens/ButtonLayoutScreen.cpp || true
 
       - name: Firmware inkl. voller Web-UI kompilieren (CMake, Vite, makefsdata & Ninja)
         shell: bash
@@ -922,6 +1091,6 @@ jobs:
       - name: Firmware-Artifact hochladen (.uf2)
         uses: actions/upload-artifact@v4
         with:
-          name: GP2040-CE-${{ env.TARGET_BOARD }}-AllInOne-8Macros-Banks
+          name: GP2040-CE-${{ env.TARGET_BOARD }}-AllInOne-8Macros-Banks-OLED
           path: release_out/*.uf2
           if-no-files-found: error
