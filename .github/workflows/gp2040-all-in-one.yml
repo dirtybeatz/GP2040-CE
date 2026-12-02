@@ -631,15 +631,15 @@ jobs:
                       print(f"  [BUMP] {wc_path} DynamicJsonDocument(LWIP_HTTPD_POST_MAX_PAYLOAD_LEN) -> {JSON_BUF_SIZE} ({h_mac}x)")
                       total_hits += h_mac
 
+              static_hits = [0]
               def _static_to_dyn(m):
-                  nonlocal total_hits
                   indent, sz_expr, var_name = m.group(1), m.group(2), m.group(3)
                   try:
                       cur = parse_int_mul(sz_expr)
                   except ValueError:
                       return m.group(0)
                   if cur >= 1024 and cur < JSON_BUF_SIZE:
-                      total_hits += 1
+                      static_hits[0] += 1
                       print(f"  [HEAP] {wc_path}: StaticJsonDocument<{sz_expr}> {var_name} -> DynamicJsonDocument {var_name}({JSON_BUF_SIZE})")
                       return f"{indent}DynamicJsonDocument {var_name}({JSON_BUF_SIZE});"
                   return m.group(0)
@@ -650,6 +650,7 @@ jobs:
                   txt,
                   flags=re.MULTILINE
               )
+              total_hits += static_hits[0]
 
               if wc_path.endswith("webconfig.cpp") and "DynamicJsonDocument" not in txt and "StaticJsonDocument" not in txt:
                   if re.search(r'\bJsonDocument\s+\w+\s*;', txt):
@@ -1058,7 +1059,6 @@ jobs:
           print("=== [F] Pruefe Stufe-2 Addon-Ausschlussliste in src/gp2040.cpp ===")
           requested_tokens = [tok.strip() for tok in DISABLED_RAW.split(",") if tok.strip()]
 
-          # Kurzformen -> moegliche C++-Klassennamen ueber verschiedene GP2040-CE-Versionen
           ADDON_ALIASES = {
               "analoginput":   {"analoginput"},
               "analog1256":    {"analog1256", "analogads1256input", "analogads1219input"},
@@ -1079,7 +1079,6 @@ jobs:
               "hetrigger":     {"hetrigger", "hetriggeraddon"},
           }
 
-          # Geschuetzte Kern-Addons (werden niemals versehentlich entfernt)
           PROTECTED_ADDONS = {
               "inputmacro",
               "ps4mode",
