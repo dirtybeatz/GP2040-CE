@@ -1,0 +1,868 @@
+name: GP2040-CE All-in-One (8 Web-Macros + Hardcoded Banks + Full Web-UI)
+
+on:
+  workflow_dispatch:
+    inputs:
+      board:
+        description: "Board auswaehlen (oder unten custom_board fuer eigenen Ordnernamen nutzen)"
+        required: true
+        default: "FlatboxRev4"
+        type: choice
+        options:
+          - FlatboxRev4
+          - FlatboxRev5
+          - FlatboxRev5Southpaw
+          - FlatboxRev5RGB
+          - Haute42
+          - Pico
+          - PicoFightingBoard
+          - RP2040AdvancedBreakoutBoard
+          - GP2040
+      custom_board:
+        description: "Optional: Eigener Board-Ordnername aus configs/ (z. B. FlatboxUltra, Haute42COSMOX, Haute42S16)"
+        required: false
+        default: ""
+        type: string
+      max_macro_inputs:
+        description: "Optional: MAX_MACRO_INPUT_LIMIT fuer die 8 Web-UI-Makros (z. B. 20, 22 oder 25; leer = Standard)"
+        required: false
+        default: "20"
+        type: string
+      suppress_select_output:
+        description: "Select/Share-Signal auf PS4 unterdruecken (verhindert Share-Menue bei Bank-Wechsel)"
+        required: false
+        default: true
+        type: boolean
+
+jobs:
+  build-all-in-one:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Repository auschecken (inkl. Submodules)
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Node.js einrichten (fuer Patch-Skript & Web-UI)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: ARM-Toolchain, Protobuf & Build-Abhaengigkeiten installieren
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            cmake \
+            ninja-build \
+            build-essential \
+            gcc-arm-none-eabi \
+            libnewlib-arm-none-eabi \
+            libstdc++-arm-none-eabi-newlib \
+            protobuf-compiler \
+            python3 \
+            python3-pip \
+            python3-protobuf
+          pip3 install --break-system-packages protobuf grpcio-tools
+
+      - name: Ziel-Board pruefen
+        shell: bash
+        env:
+          BOARD_CHOICE: ${{ inputs.board }}
+          CUSTOM_BOARD: ${{ inputs.custom_board }}
+        run: |
+          TARGET_BOARD="${CUSTOM_BOARD:-$BOARD_CHOICE}"
+          echo "TARGET_BOARD=$TARGET_BOARD" >> "$GITHUB_ENV"
+          echo "Gewaehltes Board: $TARGET_BOARD"
+          if [ ! -d "configs/$TARGET_BOARD" ]; then
+            echo "::error::Board-Ordner 'configs/$TARGET_BOARD' nicht gefunden! Verfuegbare Boards:"
+            ls -1 configs/
+            exit 1
+          fi
+
+      - name: 8-Macro Patch anwenden (Firmware, Protobuf & Web-UI)
+        shell: bash
+        env:
+          MAX_MACRO_INPUTS: ${{ inputs.max_macro_inputs }}
+        run: |
+          cat << 'EOF' > patch_8_macros.mjs
+          import fs from 'fs';
+          import path from 'path';
+
+          const TARGET_MACROS = 8;
+          const TARGET_INPUTS = process.env.MAX_MACRO_INPUTS
+            ? Number(process.env.MAX_MACRO_INPUTS)
+            : null;
+
+          function walk(dir, files = []) {
+            if (!fs.existsSync(dir)) return files;
+            for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+              const full = path.join(dir, entry.name);
+              if (entry.isDirectory()) {
+                if (['node_modules', 'dist', 'build', '.git'].includes(entry.name)) continue;
+                walk(full, files);
+              } else {
+                files.push(full);
+              }
+            }
+            return files;
+          }
+
+          function patchFile(filePath, replacer, { required = false, verify = null } = {}) {
+            if (!fs.existsSync(filePath)) {
+              if (required) throw new Error(`Pflichtdatei nicht gefunden: ${filePath}`);
+              console.warn(`Uebersprungen (nicht gefunden): ${filePath}`);
+              return false;
+            }
+            const original = fs.readFileSync(filePath, 'utf8');
+            const updated = replacer(original);
+            if (original !== updated) {
+              fs.writeFileSync(filePath, updated, 'utf8');
+              console.log(`[OK] Gepatcht: ${filePath}`);
+              return true;
+            }
+            if (verify && verify(original)) {
+              console.log(`[INFO] Bereits im Zielzustand: ${filePath}`);
+              return true;
+            }
+            if (required) {
+              throw new Error(`Patch hat in Pflichtdatei nicht gegriffen: ${filePath}`);
+            }
+            return false;
+          }
+
+          // 1. C++ Makro-Limit (und optional Input-Limit)
+          patchFile(
+            'headers/addons/input_macro.h',
+            (content) => {
+              let out = content.replace(
+                /#define\s+MAX_MACRO_LIMIT\s+\d+/,
+                `#define MAX_MACRO_LIMIT ${TARGET_MACROS}`
+              );
+              if (TARGET_INPUTS && Number.isInteger(TARGET_INPUTS) && TARGET_INPUTS > 0) {
+                out = out.replace(
+                  /#define\s+MAX_MACRO_INPUT_LIMIT\s+\d+/,
+                  `#define MAX_MACRO_INPUT_LIMIT ${TARGET_INPUTS}`
+                );
+              }
+              return out;
+            },
+            {
+              required: true,
+              verify: (c) => new RegExp(`#define\\s+MAX_MACRO_LIMIT\\s+${TARGET_MACROS}\\b`).test(c),
+            }
+          );
+
+          // 2. Protobuf Nanopb max_count (config.options ODER inline in config.proto)
+          let patchedProtoLimit = false;
+
+          if (fs.existsSync('proto/config.options')) {
+            patchedProtoLimit = patchFile(
+              'proto/config.options',
+              (content) => {
+                let out = content.replace(
+                  /(MacroOptions\.macroList\s+max_count\s*:\s*)\d+/,
+                  (_, p1) => `${p1}${TARGET_MACROS}`
+                );
+                if (TARGET_INPUTS && Number.isInteger(TARGET_INPUTS) && TARGET_INPUTS > 0) {
+                  out = out.replace(
+                    /(Macro\.macroInputs\s+max_count\s*:\s*)\d+/,
+                    (_, p1) => `${p1}${TARGET_INPUTS}`
+                  );
+                }
+                return out;
+              },
+              {
+                required: false,
+                verify: (c) =>
+                  new RegExp(`MacroOptions\\.macroList\\s+max_count\\s*:\\s*${TARGET_MACROS}\\b`).test(c),
+              }
+            );
+          }
+
+          if (!patchedProtoLimit && fs.existsSync('proto/config.proto')) {
+            patchedProtoLimit = patchFile(
+              'proto/config.proto',
+              (content) => {
+                let out = content.replace(
+                  /(macroList\s*=\s*\d+\s*\[[^\]]*max_count\s*=\s*)\d+/,
+                  (_, p1) => `${p1}${TARGET_MACROS}`
+                );
+                if (TARGET_INPUTS && Number.isInteger(TARGET_INPUTS) && TARGET_INPUTS > 0) {
+                  out = out.replace(
+                    /(macroInputs\s*=\s*\d+\s*\[[^\]]*max_count\s*=\s*)\d+/,
+                    (_, p1) => `${p1}${TARGET_INPUTS}`
+                  );
+                }
+                return out;
+              },
+              {
+                required: false,
+                verify: (c) =>
+                  new RegExp(`macroList\\s*=\\s*\\d+\\s*\\[[^\\]]*max_count\\s*=\\s*${TARGET_MACROS}\\b`).test(c),
+              }
+            );
+          }
+
+          if (!patchedProtoLimit) {
+            throw new Error(
+              'Konnte macroList max_count weder in proto/config.options noch in proto/config.proto patchen!'
+            );
+          }
+
+          // 3. GpioAction Enum erweitern
+          let macro7Id = null;
+          let macro8Id = null;
+
+          patchFile(
+            'proto/enums.proto',
+            (content) => {
+              const enumMatch = content.match(/enum\s+GpioAction\s*\{([\s\S]*?)\}/);
+              if (!enumMatch) throw new Error('enum GpioAction in proto/enums.proto nicht gefunden!');
+
+              const enumBlock = enumMatch[0];
+              const enumBody = enumMatch[1];
+
+              if (enumBody.includes('BUTTON_PRESS_MACRO_7') && enumBody.includes('BUTTON_PRESS_MACRO_8')) {
+                const m7 = enumBody.match(/BUTTON_PRESS_MACRO_7\s*=\s*(\d+)/);
+                const m8 = enumBody.match(/BUTTON_PRESS_MACRO_8\s*=\s*(\d+)/);
+                macro7Id = Number(m7[1]);
+                macro8Id = Number(m8[1]);
+                return content;
+              }
+
+              const ids = [...enumBody.matchAll(/=\s*(\d+)\s*(?:\[[^\]]*\]\s*)?;/g)].map((m) =>
+                Number(m[1])
+              );
+              const maxId = Math.max(...ids);
+              macro7Id = maxId + 1;
+              macro8Id = maxId + 2;
+
+              console.log(`[INFO] Ermittelte GpioAction IDs -> MACRO_7=${macro7Id}, MACRO_8=${macro8Id}`);
+
+              const updatedBlock = enumBlock.replace(
+                /\}\s*$/,
+                `    BUTTON_PRESS_MACRO_7 = ${macro7Id};\n    BUTTON_PRESS_MACRO_8 = ${macro8Id};\n}`
+              );
+
+              return content.replace(enumBlock, updatedBlock);
+            },
+            {
+              required: true,
+              verify: (c) => c.includes('BUTTON_PRESS_MACRO_7') && c.includes('BUTTON_PRESS_MACRO_8'),
+            }
+          );
+
+          // 4. src/addons/input_macro.cpp sicher erweitern (ohne default-Duplizierung)
+          patchFile(
+            'src/addons/input_macro.cpp',
+            (content) => {
+              if (content.includes('BUTTON_PRESS_MACRO_7') && content.includes('BUTTON_PRESS_MACRO_8')) {
+                return content;
+              }
+
+              let updated = content.replace(
+                /(\bGpioAction\s+\w+\s*)\[\s*6\s*\]/g,
+                (_, p1) => `${p1}[${TARGET_MACROS}]`
+              );
+
+              // 4a) Fallthrough-Listen
+              updated = updated.replace(
+                /(case\s+GpioAction::BUTTON_PRESS_MACRO_5\s*:[ \t]*\r?\n([ \t]*)case\s+GpioAction::BUTTON_PRESS_MACRO_6\s*:)/g,
+                (_, full, indent) =>
+                  `${full}\n${indent}case GpioAction::BUTTON_PRESS_MACRO_7:\n${indent}case GpioAction::BUTTON_PRESS_MACRO_8:`
+              );
+
+              // 4b) Eigenstaendige case-Bloecke fuer MACRO_6 (stoppt vor case / default / })
+              const dedicatedCaseRegex =
+                /([ \t]*case\s+GpioAction::BUTTON_PRESS_MACRO_6\s*:(?!\s*case\s+GpioAction::BUTTON_PRESS_MACRO_7)(?:(?!\b(?:case|default)\b|\})[\s\S])*)/g;
+
+              updated = updated.replace(dedicatedCaseRegex, (rawBlock) => {
+                const trailingWsMatch = rawBlock.match(/(\s*)$/);
+                const trailingWs = trailingWsMatch ? trailingWsMatch[1] : '\n';
+                const block = rawBlock.slice(0, rawBlock.length - trailingWs.length);
+
+                const afterColon = block
+                  .replace(/^[ \t]*case\s+GpioAction::BUTTON_PRESS_MACRO_6\s*:/, '')
+                  .trim();
+
+                if (!afterColon) {
+                  const indent = (block.match(/^([ \t]*)/) || ['', ''])[1];
+                  return `${block}\n${indent}case GpioAction::BUTTON_PRESS_MACRO_7:\n${indent}case GpioAction::BUTTON_PRESS_MACRO_8:${trailingWs}`;
+                }
+
+                const block7 = block
+                  .replace(/BUTTON_PRESS_MACRO_6/g, 'BUTTON_PRESS_MACRO_7')
+                  .replace(/\[5\]/g, '[6]')
+                  .replace(/\(\s*5\s*\)/g, '(6)')
+                  .replace(/=\s*5\s*;/g, '= 6;')
+                  .replace(/(<<\s*)5\b/g, (_, p1) => `${p1}6`)
+                  .replace(/(return\s+)5\s*;/g, (_, p1) => `${p1}6;`);
+                const block8 = block
+                  .replace(/BUTTON_PRESS_MACRO_6/g, 'BUTTON_PRESS_MACRO_8')
+                  .replace(/\[5\]/g, '[7]')
+                  .replace(/\(\s*5\s*\)/g, '(7)')
+                  .replace(/=\s*5\s*;/g, '= 7;')
+                  .replace(/(<<\s*)5\b/g, (_, p1) => `${p1}7`)
+                  .replace(/(return\s+)5\s*;/g, (_, p1) => `${p1}7;`);
+                return `${block}\n${block7}\n${block8}${trailingWs}`;
+              });
+
+              // 4c) Fallback falls kein switch/case vorhanden ist
+              if (!updated.includes('BUTTON_PRESS_MACRO_7')) {
+                if (/<=\s*GpioAction::BUTTON_PRESS_MACRO_6\b/.test(updated)) {
+                  updated = updated.replace(
+                    /(<=\s*GpioAction::BUTTON_PRESS_MACRO_)6\b/g,
+                    (_, p1) => `${p1}${TARGET_MACROS}`
+                  );
+                } else {
+                  updated = updated.replace(
+                    /(GpioAction::BUTTON_PRESS_MACRO_6)/g,
+                    '$1,\n        GpioAction::BUTTON_PRESS_MACRO_7,\n        GpioAction::BUTTON_PRESS_MACRO_8'
+                  );
+                }
+              }
+
+              return updated;
+            },
+            {
+              required: true,
+              verify: (c) => c.includes('BUTTON_PRESS_MACRO_7') && c.includes('BUTTON_PRESS_MACRO_8'),
+            }
+          );
+
+          // 5. Weitere C++-Fundstellen in src/ und headers/
+          for (const file of [...walk('src'), ...walk('headers')]) {
+            if (file.endsWith('input_macro.cpp') || file.endsWith('input_macro.h')) continue;
+            const text = fs.readFileSync(file, 'utf8');
+            if (!text.includes('BUTTON_PRESS_MACRO_6')) continue;
+
+            patchFile(file, (content) => {
+              if (content.includes('BUTTON_PRESS_MACRO_7') || content.includes('BUTTON_PRESS_MACRO_8')) {
+                return content;
+              }
+              let out = content;
+
+              out = out.replace(
+                /(\bGpioAction\s+\w+\s*)\[\s*6\s*\]/g,
+                (_, p1) => `${p1}[${TARGET_MACROS}]`
+              );
+
+              out = out.replace(
+                /([ \t]*case\s+GpioAction::BUTTON_PRESS_MACRO_6\s*:)/g,
+                (match) => {
+                  const indent = match.match(/^([ \t]*)/)[1];
+                  return `${match}\n${indent}case GpioAction::BUTTON_PRESS_MACRO_7:\n${indent}case GpioAction::BUTTON_PRESS_MACRO_8:`;
+                }
+              );
+
+              out = out.replace(
+                /([ \t]*\{\s*GpioAction::BUTTON_PRESS_MACRO_6\s*,\s*([^}\n]*?)\s*\})(,?)/g,
+                (_, entry, secondArg, comma) => {
+                  const entry7 = entry
+                    .replace(/BUTTON_PRESS_MACRO_6/g, 'BUTTON_PRESS_MACRO_7')
+                    .replace(secondArg, secondArg.replace(/6/g, '7'));
+                  const entry8 = entry
+                    .replace(/BUTTON_PRESS_MACRO_6/g, 'BUTTON_PRESS_MACRO_8')
+                    .replace(secondArg, secondArg.replace(/6/g, '8'));
+                  return `${entry},\n${entry7},\n${entry8}${comma}`;
+                }
+              );
+
+              out = out.replace(
+                /(<=\s*GpioAction::BUTTON_PRESS_MACRO_)6\b/g,
+                (_, p1) => `${p1}${TARGET_MACROS}`
+              );
+
+              if (!out.includes('BUTTON_PRESS_MACRO_7') && !out.includes('BUTTON_PRESS_MACRO_8')) {
+                out = out.replace(
+                  /([ \t]*)(GpioAction::BUTTON_PRESS_MACRO_6)(,?)/g,
+                  (_, indent, ref, comma) =>
+                    `${indent}${ref},\n${indent}GpioAction::BUTTON_PRESS_MACRO_7,\n${indent}GpioAction::BUTTON_PRESS_MACRO_8${comma}`
+                );
+              }
+
+              return out;
+            });
+          }
+
+          // 6. Web-UI patchen (Locales, TS-Enums, Makro-Limits)
+          const webFiles = walk('www/src');
+          let patchedMacroLimitCount = 0;
+          let patchedGpioActionFiles = 0;
+
+          for (const file of webFiles) {
+            if (!/\.(ts|tsx|js|jsx|json)$/.test(file)) continue;
+            const original = fs.readFileSync(file, 'utf8');
+            let updated = original;
+
+            const isMacroFile =
+              /macro/i.test(file) ||
+              /MAX_MACRO_|MACRO_LIMIT|macroList|macroInputs/.test(updated);
+
+            if (isMacroFile) {
+              const before = updated;
+              updated = updated
+                .replace(/((?:MAX_MACRO_LIMIT|MAX_MACROS|MACRO_LIMIT)\s*=\s*)\d+/g, (_, p1) => `${p1}${TARGET_MACROS}`)
+                .replace(/(macroList\.length\s*<\s*)6\b/g, (_, p1) => `${p1}${TARGET_MACROS}`)
+                .replace(/(macroList\.length\s*>=\s*)6\b/g, (_, p1) => `${p1}${TARGET_MACROS}`)
+                .replace(/(macroList\.length\s*===?\s*)6\b/g, (_, p1) => `${p1}${TARGET_MACROS}`);
+
+              if (TARGET_INPUTS && Number.isInteger(TARGET_INPUTS) && TARGET_INPUTS > 0) {
+                updated = updated
+                  .replace(/((?:MAX_MACRO_INPUT_LIMIT|MAX_MACRO_INPUTS|MACRO_INPUT_LIMIT)\s*=\s*)\d+/g, (_, p1) => `${p1}${TARGET_INPUTS}`)
+                  .replace(/(macroInputs\.length\s*<\s*)30\b/g, (_, p1) => `${p1}${TARGET_INPUTS}`)
+                  .replace(/(macroInputs\.length\s*>=\s*)30\b/g, (_, p1) => `${p1}${TARGET_INPUTS}`)
+                  .replace(/(macroInputs\.length\s*===?\s*)30\b/g, (_, p1) => `${p1}${TARGET_INPUTS}`);
+              }
+
+              if (updated !== before) patchedMacroLimitCount++;
+            }
+
+            if (
+              updated.includes('BUTTON_PRESS_MACRO_6') &&
+              !updated.includes('BUTTON_PRESS_MACRO_7')
+            ) {
+              const before = updated;
+
+              if (/BUTTON_PRESS_MACRO_6\s*=\s*\d+/.test(updated)) {
+                updated = updated.replace(
+                  /([ \t]*)BUTTON_PRESS_MACRO_6(\s*=\s*\d+)(,?)/g,
+                  (_, indent, val, comma) =>
+                    `${indent}BUTTON_PRESS_MACRO_6${val},\n${indent}BUTTON_PRESS_MACRO_7 = ${macro7Id},\n${indent}BUTTON_PRESS_MACRO_8 = ${macro8Id}${comma}`
+                );
+              }
+
+              if (updated === before && /BUTTON_PRESS_MACRO_6['"]?\s*:\s*\d+/.test(updated)) {
+                updated = updated.replace(
+                  /([ \t]*)(['"]?)BUTTON_PRESS_MACRO_6\2(\s*:\s*\d+)(,?)/g,
+                  (_, indent, q, val, comma) =>
+                    `${indent}${q}BUTTON_PRESS_MACRO_6${q}${val},\n${indent}${q}BUTTON_PRESS_MACRO_7${q}: ${macro7Id},\n${indent}${q}BUTTON_PRESS_MACRO_8${q}: ${macro8Id}${comma}`
+                );
+              }
+
+              if (/BUTTON_PRESS_MACRO_6['"]?\s*:\s*['"][^'"]+['"]/.test(updated)) {
+                updated = updated.replace(
+                  /([ \t]*)(['"]?)BUTTON_PRESS_MACRO_6\2(\s*:\s*)(['"])([^'"]*?)6([^'"]*?)\4(,?)/g,
+                  (_, indent, kq, colon, vq, prefix, suffix, comma) =>
+                    `${indent}${kq}BUTTON_PRESS_MACRO_6${kq}${colon}${vq}${prefix}6${suffix}${vq},\n${indent}${kq}BUTTON_PRESS_MACRO_7${kq}${colon}${vq}${prefix}7${suffix}${vq},\n${indent}${kq}BUTTON_PRESS_MACRO_8${kq}${colon}${vq}${prefix}8${suffix}${vq}${comma}`
+                );
+              }
+
+              if (
+                updated === before &&
+                /BUTTON_PRESS_MACRO_6(?![\w'":=])/.test(updated) &&
+                !updated.includes('BUTTON_PRESS_MACRO_7')
+              ) {
+                updated = updated.replace(
+                  /([ \t]*)([\w.]*BUTTON_PRESS_MACRO_6)(,?)/g,
+                  (_, indent, ref, comma) => {
+                    const ref7 = ref.replace('MACRO_6', 'MACRO_7');
+                    const ref8 = ref.replace('MACRO_6', 'MACRO_8');
+                    return `${indent}${ref},\n${indent}${ref7},\n${indent}${ref8}${comma}`;
+                  }
+                );
+              }
+
+              if (updated !== before) patchedGpioActionFiles++;
+            }
+
+            if (updated !== original) {
+              fs.writeFileSync(file, updated, 'utf8');
+              console.log(`[OK] Web-UI gepatcht: ${file}`);
+            }
+          }
+
+          console.log(
+            `[FERTIG] 8 Makro-Slots eingepatcht (IDs ${macro7Id} & ${macro8Id}, ${patchedMacroLimitCount} Limit-Dateien, ${patchedGpioActionFiles} GpioAction-Dateien).`
+          );
+          EOF
+          node patch_8_macros.mjs
+          rm -f patch_8_macros.mjs
+          echo "--- Kontrolle src/addons/input_macro.cpp ---"
+          grep -n -C 2 "BUTTON_PRESS_MACRO_6\|BUTTON_PRESS_MACRO_7\|BUTTON_PRESS_MACRO_8" src/addons/input_macro.cpp || true
+
+      - name: Hardcoded Macro Banks (Bank 1-3, Flash-ROM) injizieren & gp2040.cpp patchen
+        shell: bash
+        env:
+          SUPPRESS_SELECT_OUTPUT: ${{ inputs.suppress_select_output }}
+        run: |
+          python3 - << 'EOF'
+          import os
+          import re
+          import sys
+          import textwrap
+
+          suppress_select = "true" if os.environ.get("SUPPRESS_SELECT_OUTPUT", "true").lower() == "true" else "false"
+
+          header_path = os.path.join("headers", "addons", "hardcoded_macros.h")
+          os.makedirs(os.path.dirname(header_path), exist_ok=True)
+
+          header_code = textwrap.dedent(f'''\
+          #ifndef _HARDCODED_MACROS_H_
+          #define _HARDCODED_MACROS_H_
+
+          #include <cstddef>
+          #include <cstdint>
+          #include "gamepad.h"
+          #include "pico/time.h"
+
+          namespace HardcodedMacros {{
+
+          // ============================================================================
+          // KONFIGURATION: TRIGGER & VERHALTEN
+          // ============================================================================
+          // Select (S1) dient als Bank-Wechsel-Taste (On-Release) UND als Modifier.
+          // Combo 1 = Select + L1 | Combo 2 = Select + R1
+          constexpr uint32_t BANK_SWITCH_MODIFIER   = GAMEPAD_MASK_S1; // Select / Share
+          constexpr uint32_t COMBO_1_BUTTON         = GAMEPAD_MASK_L1; // L1
+          constexpr uint32_t COMBO_2_BUTTON         = GAMEPAD_MASK_R1; // R1
+
+          // Verhindert auf PS4, dass Select (Share) das Share-Menue oeffnet.
+          // GP2040-CE System-Hotkeys (Start+Select+...) funktionieren weiterhin normal,
+          // da gamepad->hotkey() VOR diesem Modul ausgefuehrt wird.
+          constexpr bool SUPPRESS_SELECT_OUTPUT     = {suppress_select};
+
+          // ============================================================================
+          // DATENSTRUKTUREN (liegen komplett im Flash-ROM, 0 Bytes EEPROM!)
+          // ============================================================================
+          struct MacroStep {{
+              uint32_t buttonMask;     // Bits 0..15 = Buttons, Bits 16..19 = D-Pad (U/D/L/R)
+              uint32_t durationUs;     // Haltezeit in Mikrosekunden (50 ms = 50000)
+              uint32_t waitDurationUs; // Pause danach in Mikrosekunden (50 ms = 50000)
+          }};
+
+          struct MacroSequence {{
+              const char* name;
+              const MacroStep* steps;
+              size_t stepCount;
+          }};
+
+          struct MacroBank {{
+              const char* name;
+              MacroSequence combo1; // Select + L1
+              MacroSequence combo2; // Select + R1
+          }};
+
+          // ============================================================================
+          // BANK 1: SCORPION (alle Timings auf runde 50 ms / 50000 us)
+          // ============================================================================
+          // Fatality 1 - You're Next (Left, Down, Down, B3)
+          static constexpr MacroStep BANK1_COMBO1_STEPS[] = {{
+              {{ 262144U, 50000U, 50000U }}, // Left
+              {{ 131072U, 50000U, 50000U }}, // Down
+              {{ 131072U, 50000U, 50000U }}, // Down
+              {{      4U, 50000U,     0U }}, // B3 (Square)
+          }};
+
+          // Fatality 2 - Chain Reaction (Down, Right, Left, B4)
+          static constexpr MacroStep BANK1_COMBO2_STEPS[] = {{
+              {{ 131072U, 50000U, 50000U }}, // Down
+              {{ 524288U, 50000U, 50000U }}, // Right
+              {{ 262144U, 50000U, 50000U }}, // Left
+              {{      8U, 50000U,     0U }}, // B4 (Triangle)
+          }};
+
+          // ============================================================================
+          // BANK 2: SUB-ZERO (alle Timings auf runde 50 ms / 50000 us)
+          // ============================================================================
+          // Fatality 1 - Ice-Cutioner (Left, Right, Left, B4)
+          static constexpr MacroStep BANK2_COMBO1_STEPS[] = {{
+              {{ 262144U, 50000U, 50000U }}, // Left
+              {{ 524288U, 50000U, 50000U }}, // Right
+              {{ 262144U, 50000U, 50000U }}, // Left
+              {{      8U, 50000U,     0U }}, // B4 (Triangle)
+          }};
+
+          // Fatality 2 - Frozen in Time (Right, Down, Right, B2)
+          static constexpr MacroStep BANK2_COMBO2_STEPS[] = {{
+              {{ 524288U, 50000U, 50000U }}, // Right
+              {{ 131072U, 50000U, 50000U }}, // Down
+              {{ 524288U, 50000U, 50000U }}, // Right
+              {{      2U, 50000U,     0U }}, // B2 (Circle)
+          }};
+
+          // ============================================================================
+          // BANK 3: LIU KANG (alle Timings auf runde 50 ms / 50000 us)
+          // ============================================================================
+          // Fatality 1 - Burn Out (Close, P1: Down, Left, Down, Right, B3)
+          static constexpr MacroStep BANK3_COMBO1_STEPS[] = {{
+              {{ 131072U, 50000U, 50000U }}, // Down
+              {{ 262144U, 50000U, 50000U }}, // Left
+              {{ 131072U, 50000U, 50000U }}, // Down
+              {{ 524288U, 50000U, 50000U }}, // Right
+              {{      4U, 50000U,     0U }}, // B3 (Square)
+          }};
+
+          // Fatality 2 - Belly of the Beast (Mid, P1: Left, Down, Left, Right, B4)
+          static constexpr MacroStep BANK3_COMBO2_STEPS[] = {{
+              {{ 262144U, 50000U, 50000U }}, // Left
+              {{ 131072U, 50000U, 50000U }}, // Down
+              {{ 262144U, 50000U, 50000U }}, // Left
+              {{ 524288U, 50000U, 50000U }}, // Right
+              {{      8U, 50000U,     0U }}, // B4 (Triangle)
+          }};
+
+          // ============================================================================
+          // BANKEN-TABELLE
+          // ============================================================================
+          static constexpr MacroBank BANKS[] = {{
+              {{
+                  "Bank 1: Scorpion",
+                  {{ "Fatality 1: You're Next",        BANK1_COMBO1_STEPS, sizeof(BANK1_COMBO1_STEPS) / sizeof(MacroStep) }},
+                  {{ "Fatality 2: Chain Reaction",     BANK1_COMBO2_STEPS, sizeof(BANK1_COMBO2_STEPS) / sizeof(MacroStep) }}
+              }},
+              {{
+                  "Bank 2: Sub-Zero",
+                  {{ "Fatality 1: Ice-Cutioner",       BANK2_COMBO1_STEPS, sizeof(BANK2_COMBO1_STEPS) / sizeof(MacroStep) }},
+                  {{ "Fatality 2: Frozen in Time",     BANK2_COMBO2_STEPS, sizeof(BANK2_COMBO2_STEPS) / sizeof(MacroStep) }}
+              }},
+              {{
+                  "Bank 3: Liu Kang",
+                  {{ "Fatality 1: Burn Out",           BANK3_COMBO1_STEPS, sizeof(BANK3_COMBO1_STEPS) / sizeof(MacroStep) }},
+                  {{ "Fatality 2: Belly of the Beast", BANK3_COMBO2_STEPS, sizeof(BANK3_COMBO2_STEPS) / sizeof(MacroStep) }}
+              }}
+          }};
+
+          static constexpr size_t NUM_BANKS = sizeof(BANKS) / sizeof(MacroBank);
+
+          // ============================================================================
+          // RUNTIME-STATUS & PLAYBACK-ENGINE
+          // ============================================================================
+          struct RuntimeState {{
+              size_t currentBank = 0;               // Startet auf Bank 1 (Index 0 = Scorpion)
+              bool prevSelect = false;
+              bool prevL1 = false;
+              bool prevR1 = false;
+              bool selectConsumed = false;          // true sobald Combo, Hotkey oder andere Taste genutzt wurde
+
+              bool isPlaying = false;
+              const MacroSequence* activeSeq = nullptr;
+              size_t stepIndex = 0;
+              uint64_t stepStartUs = 0;
+          }};
+
+          inline RuntimeState& state() {{
+              static RuntimeState instance;
+              return instance;
+          }}
+
+          inline size_t getCurrentBankIndex() {{
+              return state().currentBank;
+          }}
+
+          inline const char* getCurrentBankName() {{
+              return BANKS[state().currentBank].name;
+          }}
+
+          inline void startSequence(const MacroSequence* seq, uint64_t nowUs) {{
+              if (seq == nullptr || seq->stepCount == 0) {{
+                  return;
+              }}
+              RuntimeState& s = state();
+              s.isPlaying = true;
+              s.activeSeq = seq;
+              s.stepIndex = 0;
+              s.stepStartUs = nowUs;
+          }}
+
+          inline void process(Gamepad* gamepad) {{
+              if (gamepad == nullptr) {{
+                  return;
+              }}
+
+              RuntimeState& s = state();
+              const uint64_t nowUs = time_us_64();
+              const uint32_t rawButtons = gamepad->state.buttons;
+
+              const bool selectNow = (rawButtons & BANK_SWITCH_MODIFIER) != 0;
+              const bool l1Now     = (rawButtons & COMBO_1_BUTTON) != 0;
+              const bool r1Now     = (rawButtons & COMBO_2_BUTTON) != 0;
+              const bool otherNow  = (rawButtons & ~(BANK_SWITCH_MODIFIER | COMBO_1_BUTTON | COMBO_2_BUTTON)) != 0;
+
+              const bool selectPressed  = selectNow && !s.prevSelect;
+              const bool selectReleased = !selectNow && s.prevSelect;
+              const bool l1Pressed      = l1Now && !s.prevL1;
+              const bool r1Pressed      = r1Now && !s.prevR1;
+
+              // 1. Select gedrueckt: Bank-Wechsel vorbereiten oder gleichzeitigen Combo-Trigger erkennen
+              if (selectPressed) {{
+                  s.selectConsumed = false;
+                  if (otherNow) {{
+                      s.selectConsumed = true;
+                  }} else if (!s.isPlaying && l1Now) {{
+                      s.selectConsumed = true;
+                      startSequence(&BANKS[s.currentBank].combo1, nowUs);
+                  }} else if (!s.isPlaying && r1Now) {{
+                      s.selectConsumed = true;
+                      startSequence(&BANKS[s.currentBank].combo2, nowUs);
+                  }}
+              }}
+
+              // 2. Waehrend Select gehalten wird: L1/R1 startet Combo; andere Tasten blockieren Bankwechsel
+              if (selectNow) {{
+                  if (otherNow) {{
+                      s.selectConsumed = true;
+                  }} else if (!s.isPlaying && l1Pressed) {{
+                      s.selectConsumed = true;
+                      startSequence(&BANKS[s.currentBank].combo1, nowUs);
+                  }} else if (!s.isPlaying && r1Pressed) {{
+                      s.selectConsumed = true;
+                      startSequence(&BANKS[s.currentBank].combo2, nowUs);
+                  }}
+              }}
+
+              // 3. On-Release-Logik: Select ohne Combo/Hotkey losgelassen -> naechste Bank
+              if (selectReleased && !s.selectConsumed) {{
+                  s.currentBank = (s.currentBank + 1U) % NUM_BANKS;
+              }}
+
+              s.prevSelect = selectNow;
+              s.prevL1     = l1Now;
+              s.prevR1     = r1Now;
+
+              // 4. Trigger-Tasten unterdruecken, damit PS4 Share / L1 / R1 nicht ins Spiel leaken
+              if (SUPPRESS_SELECT_OUTPUT) {{
+                  gamepad->state.buttons &= ~BANK_SWITCH_MODIFIER;
+              }}
+              if (selectNow) {{
+                  gamepad->state.buttons &= ~(COMBO_1_BUTTON | COMBO_2_BUTTON);
+              }}
+
+              // 5. Aktives Makro zeitgenau abspielen (exklusiv, damit kein Fehleingang stoert)
+              if (s.isPlaying && s.activeSeq != nullptr) {{
+                  uint64_t elapsedUs = nowUs - s.stepStartUs;
+
+                  while (s.isPlaying) {{
+                      const MacroStep& step = s.activeSeq->steps[s.stepIndex];
+                      const uint64_t totalStepUs =
+                          static_cast<uint64_t>(step.durationUs) + static_cast<uint64_t>(step.waitDurationUs);
+
+                      if (elapsedUs >= totalStepUs) {{
+                          elapsedUs -= totalStepUs;
+                          s.stepStartUs += totalStepUs;
+                          s.stepIndex++;
+                          if (s.stepIndex >= s.activeSeq->stepCount) {{
+                              s.isPlaying = false;
+                              s.activeSeq = nullptr;
+                              break;
+                          }}
+                      }} else {{
+                          break;
+                      }}
+                  }}
+
+                  if (s.isPlaying && s.activeSeq != nullptr) {{
+                      const MacroStep& step = s.activeSeq->steps[s.stepIndex];
+                      gamepad->state.dpad    = 0;
+                      gamepad->state.buttons = 0;
+
+                      if (elapsedUs < step.durationUs) {{
+                          gamepad->state.buttons = static_cast<uint32_t>(step.buttonMask & 0xFFFFU);
+                          gamepad->state.dpad    = static_cast<uint8_t>((step.buttonMask >> 16) & 0x0FU);
+                      }}
+                  }}
+              }}
+          }}
+
+          }} // namespace HardcodedMacros
+
+          #endif // _HARDCODED_MACROS_H_
+          ''')
+
+          with open(header_path, "w", encoding="utf-8", newline="\n") as f:
+              f.write(header_code)
+          print(f"[OK] Geschrieben: {header_path} (SUPPRESS_SELECT_OUTPUT={suppress_select})")
+
+          gp2040_cpp = os.path.join("src", "gp2040.cpp")
+          if not os.path.isfile(gp2040_cpp):
+              print(f"[FEHLER] {gp2040_cpp} nicht gefunden!", file=sys.stderr)
+              sys.exit(1)
+
+          with open(gp2040_cpp, "r", encoding="utf-8") as f:
+              src = f.read()
+
+          include_line = '#include "addons/hardcoded_macros.h"'
+          if include_line not in src:
+              m_inc = re.search(r'(#include\s+"gp2040\.h"\s*\n)', src)
+              if m_inc:
+                  src = src[:m_inc.end()] + include_line + "\n" + src[m_inc.end():]
+              else:
+                  src = include_line + "\n" + src
+              print("[OK] #include in src/gp2040.cpp eingefuegt.")
+          else:
+              print("[INFO] #include bereits vorhanden.")
+
+          if "HardcodedMacros::process(" not in src:
+              m_hk = re.search(r'^([ \t]*)(\w+)->hotkey\(\);', src, flags=re.MULTILINE)
+              if m_hk:
+                  indent, var_name = m_hk.group(1), m_hk.group(2)
+                  inject = f"\n{indent}HardcodedMacros::process({var_name});"
+                  src = src[:m_hk.end()] + inject + src[m_hk.end():]
+                  print(f"[OK] HardcodedMacros::process({var_name}) nach hotkey() eingefuegt.")
+              else:
+                  m_proc = re.search(r'^([ \t]*)(\w+)->process\(\);', src, flags=re.MULTILINE)
+                  if not m_proc:
+                      print("[FEHLER] Konnte weder hotkey() noch process() in src/gp2040.cpp finden!", file=sys.stderr)
+                      sys.exit(1)
+                  indent, var_name = m_proc.group(1), m_proc.group(2)
+                  inject = f"{indent}HardcodedMacros::process({var_name});\n"
+                  src = src[:m_proc.start()] + inject + src[m_proc.start():]
+                  print(f"[OK] HardcodedMacros::process({var_name}) vor process() eingefuegt.")
+          else:
+              print("[INFO] HardcodedMacros::process(...) bereits vorhanden.")
+
+          with open(gp2040_cpp, "w", encoding="utf-8", newline="\n") as f:
+              f.write(src)
+          EOF
+
+      - name: Web-Configurator (Web-UI www) vollstaendig & frisch bauen
+        shell: bash
+        run: |
+          if [ ! -f "www/package.json" ]; then
+            echo "::error::www/package.json nicht gefunden – Web-UI kann nicht gebaut werden!"
+            exit 1
+          fi
+          rm -rf www/build www/dist
+          cd www
+          if [ -f "package-lock.json" ]; then
+            npm ci
+          else
+            npm install
+          fi
+          npm run build
+          cd ..
+          if [ -f "www/build/index.html" ]; then
+            echo "[OK] Web-UI erfolgreich erstellt: www/build/index.html"
+          elif [ -f "www/dist/index.html" ]; then
+            echo "[OK] Web-UI erfolgreich erstellt: www/dist/index.html"
+          else
+            echo "::error::Web-UI Build fehlgeschlagen: index.html nicht gefunden!"
+            exit 1
+          fi
+
+      - name: Firmware inkl. eingebetteter Web-UI kompilieren (CMake & Ninja)
+        shell: bash
+        run: |
+          cmake -B build -G Ninja \
+            -DGP2040_BOARDCONFIG="$TARGET_BOARD" \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DPICO_SDK_FETCH_FROM_GIT=ON
+          cmake --build build --parallel
+          echo "--- Kontrolle eingebettete Web-UI (fsdata) ---"
+          find build src -maxdepth 3 -iname "*fsdata*" -ls || true
+
+      - name: Fertige .uf2 Datei sammeln & pruefen
+        shell: bash
+        run: |
+          mkdir -p release_out
+          find build -maxdepth 3 -name "*.uf2" -exec cp -v {} release_out/ \;
+          ls -lh release_out/
+
+      - name: Firmware-Artifact hochladen (.uf2)
+        uses: actions/upload-artifact@v4
+        with:
+          name: GP2040-CE-${{ env.TARGET_BOARD }}-AllInOne-8Macros-Banks
+          path: release_out/*.uf2
+          if-no-files-found: error
