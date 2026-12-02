@@ -1,0 +1,445 @@
+#!/usr/bin/env python3
+"""
+Patch 05: Echtes EEPROM-Sparen (Config_size Reduktion) für GP2040-CE.
+Steuerung über Umgebungsvariablen aus .github/workflows/gp2040-modular.yml.
+"""
+
+import os
+import re
+from pathlib import Path
+
+ROOT = Path(".")
+PROTO_FILE = ROOT / "proto" / "config.proto"
+OPTIONS_FILE = ROOT / "proto" / "config.options"
+CMAKE_FILE = ROOT / "CMakeLists.txt"
+GP2040_CPP = ROOT / "src" / "gp2040.cpp"
+CONFIG_UTILS_CPP = ROOT / "src" / "config_utils.cpp"
+WEBCONFIG_CPP = ROOT / "src" / "webconfig.cpp"
+
+
+def env_enabled(name: str, default: bool = False) -> bool:
+    val = os.environ.get(name, str(default)).strip().lower()
+    return val in ("1", "true", "yes", "on")
+
+
+def read_text(path: Path) -> str:
+    return path.read_text(encoding="utf-8") if path.exists() else ""
+
+
+def write_text(path: Path, content: str) -> None:
+    path.write_text(content, encoding="utf-8")
+
+
+# ---------------------------------------------------------------------------
+# 1. Build-sicheres Protobuf-Shrinking (proto/config.proto + config.options)
+# ---------------------------------------------------------------------------
+def shrink_proto_field(message: str, field: str, option_key: str, new_val: int) -> bool:
+    """
+    Verkleinert max_count oder max_size sowohl in proto/config.options
+    als auch (falls inline definiert) in proto/config.proto.
+    """
+    changed = False
+
+    # A) Inline in proto/config.proto prüfen
+    if PROTO_FILE.exists():
+        proto = read_text(PROTO_FILE)
+        msg_pattern = re.compile(
+            rf"(message\s+{re.escape(message)}\s*\{{.*?\n\}})",
+            re.DOTALL,
+        )
+
+        def replace_in_msg(match: re.Match) -> str:
+            nonlocal changed
+            block = match.group(1)
+            field_pattern = re.compile(
+                rf"([^\n]*\b{re.escape(field)}\b[^\n]*\(nanopb\)\.{re.escape(option_key)}\s*=\s*)(\d+)"
+            )
+            new_block, count = field_pattern.subn(rf"\g<1>{new_val}", block)
+            if count > 0:
+                changed = True
+            return new_block
+
+        updated_proto = msg_pattern.sub(replace_in_msg, proto)
+        if updated_proto != proto:
+            write_text(PROTO_FILE, updated_proto)
+
+    # B) Extern in proto/config.options prüfen oder ergänzen
+    if OPTIONS_FILE.exists():
+        opts = read_text(OPTIONS_FILE)
+        opt_pattern = re.compile(
+            rf"^({re.escape(message)}\.{re.escape(field)}\s+[^\n]*\b{re.escape(option_key)}\s*:\s*)(\d+)",
+            re.MULTILINE,
+        )
+        new_opts, count = opt_pattern.subn(rf"\g<1>{new_val}", opts)
+        if count > 0:
+            write_text(OPTIONS_FILE, new_opts)
+            changed = True
+        elif not changed:
+            # Falls weder inline noch in config.options vorhanden, sauber anhängen
+            addition = f"\n# Patch 05 EEPROM-Shrink\n{message}.{field} {option_key}:{new_val}\n"
+            write_text(OPTIONS_FILE, opts.rstrip() + "\n" + addition)
+            changed = True
+
+    return changed
+
+
+def clamp_cpp_loops(rel_paths: list[str], replacements: list[tuple[str, str]]) -> None:
+    """Schützt hartcodierte Schleifengrenzen vor Out-of-Bounds nach dem Shrinken."""
+    for rel in rel_paths:
+        p = ROOT / rel
+        if not p.exists():
+            continue
+        text = read_text(p)
+        updated = text
+        for pattern, repl in replacements:
+            updated = re.sub(pattern, repl, updated)
+        if updated != text:
+            write_text(p, updated)
+            print(f"  [Clamp] Loop-/Größen-Guard in {rel} angepasst.")
+
+
+# ---------------------------------------------------------------------------
+# 2. Vollständiges Add-on-Stripping (Proto + CMake + C++ Referenzen)
+# ---------------------------------------------------------------------------
+def comment_out_proto_addon_field(field_name: str) -> bool:
+    if not PROTO_FILE.exists():
+        return False
+    proto = read_text(PROTO_FILE)
+    pattern = re.compile(
+        rf"^(\s*optional\s+\w+\s+{re.escape(field_name)}\s*=\s*\d+\s*;)",
+        re.MULTILINE,
+    )
+    updated, count = pattern.subn(r"// [Patch 05 stripped] \1", proto)
+    if count > 0:
+        write_text(PROTO_FILE, updated)
+        return True
+    return False
+
+
+def remove_from_cmake(cpp_rel_path: str) -> bool:
+    if not CMAKE_FILE.exists():
+        return False
+    cmake = read_text(CMAKE_FILE)
+    pattern = re.compile(rf"^(\s*{re.escape(cpp_rel_path)}\s*)$", re.MULTILINE)
+    updated, count = pattern.subn(r"# [Patch 05 stripped] \1", cmake)
+    if count > 0:
+        write_text(CMAKE_FILE, updated)
+        return True
+    return False
+
+
+def remove_from_gp2040_cpp(header_name: str, class_name: str) -> bool:
+    if not GP2040_CPP.exists():
+        return False
+    text = read_text(GP2040_CPP)
+    updated = re.sub(
+        rf'^(\s*#include\s+"addons/{re.escape(header_name)}".*)$',
+        r"// [Patch 05 stripped] \1",
+        text,
+        flags=re.MULTILINE,
+    )
+    updated = re.sub(
+        rf"^(\s*addons\.LoadAddon\s*\(\s*new\s+{re.escape(class_name)}\s*\(\s*\)\s*\)\s*;.*)$",
+        r"// [Patch 05 stripped] \1",
+        updated,
+        flags=re.MULTILINE,
+    )
+    if updated != text:
+        write_text(GP2040_CPP, updated)
+        return True
+    return False
+
+
+def find_matching_brace(text: str, open_idx: int) -> int:
+    """Findet die schließende geschweifte Klammer unter Berücksichtigung von Strings/Kommentaren."""
+    depth = 0
+    i = open_idx
+    n = len(text)
+    in_str = None
+    in_line_comment = False
+    in_block_comment = False
+
+    while i < n:
+        ch = text[i]
+        nxt = text[i + 1] if i + 1 < n else ""
+
+        if in_line_comment:
+            if ch == "\n":
+                in_line_comment = False
+        elif in_block_comment:
+            if ch == "*" and nxt == "/":
+                in_block_comment = False
+                i += 1
+        elif in_str:
+            if ch == "\\":
+                i += 1
+            elif ch == in_str:
+                in_str = None
+        else:
+            if ch == "/" and nxt == "/":
+                in_line_comment = True
+                i += 1
+            elif ch == "/" and nxt == "*":
+                in_block_comment = True
+                i += 1
+            elif ch in ('"', "'"):
+                in_str = ch
+            elif ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    return i
+        i += 1
+    return -1
+
+
+def strip_cpp_addon_references(path: Path, tokens: list[str], helper_types: list[str]) -> bool:
+    """
+    Entfernt gezielt Funktionsdefinitionen, Kontrollblöcke und Statements,
+    die gestrippte AddonOptions-Member nutzen.
+    """
+    if not path.exists():
+        return False
+
+    original = read_text(path)
+    text = original
+
+    # 1. Ganze Hilfsfunktionen entfernen, die den Add-on-Typ in der Signatur führen
+    for htype in helper_types:
+        fn_re = re.compile(
+            rf"(?:^|\n)[^\n;{{}}]*\b{re.escape(htype)}\b[^\n;{{}}]*\([^;{{}}]*\)\s*\{{",
+            re.MULTILINE,
+        )
+        while True:
+            m = fn_re.search(text)
+            if not m:
+                break
+            brace_open = text.find("{", m.start())
+            brace_close = find_matching_brace(text, brace_open)
+            if brace_close == -1:
+                break
+            text = text[: m.start()] + "\n// [Patch 05 stripped helper]\n" + text[brace_close + 1 :]
+
+    # 2. Kontrollblöcke (if / for / while) mit Referenz auf das Add-on entfernen
+    token_alt = "|".join(re.escape(t) for t in tokens)
+    block_re = re.compile(
+        rf"(?:^|\n)[ \t]*(?:if|for|while)\s*\([^\n{{}}]*\b(?:{token_alt})\b[^\n{{}}]*\)\s*\{{",
+        re.MULTILINE,
+    )
+    while True:
+        m = block_re.search(text)
+        if not m:
+            break
+        brace_open = text.find("{", m.start())
+        brace_close = find_matching_brace(text, brace_open)
+        if brace_close == -1:
+            break
+        text = text[: m.start()] + "\n// [Patch 05 stripped block]\n" + text[brace_close + 1 :]
+
+    # 3. Einzelne Zeilen/Statements (INIT_UNSET_PROPERTY, Zuweisungen, JSON-Keys) auskommentieren
+    lines = text.splitlines(keepends=True)
+    new_lines = []
+    line_token_re = re.compile(rf"\b(?:{token_alt})\b")
+    skip_until_semicolon = False
+
+    for line in lines:
+        stripped = line.lstrip()
+        if skip_until_semicolon:
+            new_lines.append(f"// [Patch 05] {line}")
+            if ";" in line:
+                skip_until_semicolon = False
+            continue
+
+        if not stripped.startswith("//") and line_token_re.search(line):
+            new_lines.append(f"// [Patch 05] {line}")
+            if ";" not in line and "{" not in line and "}" not in line:
+                skip_until_semicolon = True
+        else:
+            new_lines.append(line)
+
+    result = "".join(new_lines)
+    if result != original:
+        write_text(path, result)
+        return True
+    return False
+
+
+def full_strip_addon(cfg: dict) -> None:
+    name = cfg["label"]
+    p_ok = comment_out_proto_addon_field(cfg["proto_field"])
+    c_ok = remove_from_cmake(cfg["cmake_src"])
+    g_ok = remove_from_gp2040_cpp(cfg["header"], cfg["class"])
+    u_ok = strip_cpp_addon_references(CONFIG_UTILS_CPP, cfg["tokens"], cfg["types"])
+    w_ok = strip_cpp_addon_references(WEBCONFIG_CPP, cfg["tokens"], cfg["types"])
+    print(
+        f"[Full-Strip] {name}: proto={p_ok}, cmake={c_ok}, gp2040={g_ok}, "
+        f"config_utils={u_ok}, webconfig={w_ok}"
+    )
+
+
+# ---------------------------------------------------------------------------
+# Hauptprogramm
+# ---------------------------------------------------------------------------
+def main() -> None:
+    print("=== Patch 05: EEPROM-Pruning gestartet ===")
+    any_action = False
+
+    # --- A) Build-sicheres Protobuf-Shrinking ---
+    if env_enabled("PRUNE_SPLASH_IMAGE"):
+        ok = shrink_proto_field("DisplayOptions", "splashImage", "max_size", 16)
+        clamp_cpp_loops(
+            ["src/config_utils.cpp", "src/webconfig.cpp", "src/addons/display.cpp"],
+            [
+                (r"sizeof\s*\(\s*splashImage\s*\)", "sizeof(displayOptions.splashImage.bytes)"),
+                (r"\b1024\b(?=\s*\)\s*;?\s*//.*splash)", "sizeof(displayOptions.splashImage.bytes)"),
+            ],
+        )
+        print(f"[Shrink] DisplayOptions.splashImage -> max_size:16 (changed={ok})")
+        any_action = True
+
+    if env_enabled("PRUNE_EXTRA_PROFILES"):
+        ok = shrink_proto_field("ProfileOptions", "gpioMappingsSets", "max_count", 1)
+        clamp_cpp_loops(
+            ["src/config_utils.cpp", "src/webconfig.cpp", "src/storagemanager.cpp"],
+            [
+                (
+                    r"for\s*\(\s*size_t\s+i\s*=\s*0\s*;\s*i\s*<\s*3\s*;\s*i\+\+\s*\)(?=[^{]*gpioMappingsSets)",
+                    "for (size_t i = 0; i < (sizeof(profileOptions.gpioMappingsSets)/sizeof(profileOptions.gpioMappingsSets[0])); i++)",
+                ),
+            ],
+        )
+        print(f"[Shrink] ProfileOptions.gpioMappingsSets -> max_count:1 (changed={ok})")
+        any_action = True
+
+    if env_enabled("PRUNE_HE_TRIGGER"):
+        ok = shrink_proto_field("HETriggerOptions", "triggers", "max_count", 1)
+        clamp_cpp_loops(
+            ["src/config_utils.cpp", "src/webconfig.cpp", "src/addons/he_trigger.cpp"],
+            [
+                (
+                    r"heTriggerOptions\.triggers_count\s*=\s*32\s*;",
+                    "heTriggerOptions.triggers_count = 1;",
+                ),
+                (
+                    r"for\s*\(\s*(?:int|uint8_t|size_t)\s+(\w+)\s*=\s*0\s*;\s*\1\s*<\s*32\s*;",
+                    r"for (size_t \1 = 0; \1 < (sizeof(heTriggerOptions.triggers)/sizeof(heTriggerOptions.triggers[0]));",
+                ),
+            ],
+        )
+        print(f"[Shrink] HETriggerOptions.triggers -> max_count:1 (changed={ok})")
+        any_action = True
+
+    if env_enabled("PRUNE_PCF8575"):
+        ok = shrink_proto_field("PCF8575Options", "pins", "max_count", 1)
+        clamp_cpp_loops(
+            ["src/config_utils.cpp", "src/webconfig.cpp", "src/addons/pcf8575.cpp"],
+            [
+                (
+                    r"pcf8575Options\.pins_count\s*=\s*16\s*;",
+                    "pcf8575Options.pins_count = 1;",
+                ),
+                (
+                    r"for\s*\(\s*(?:int|uint8_t|size_t)\s+(\w+)\s*=\s*0\s*;\s*\1\s*<\s*16\s*;",
+                    r"for (size_t \1 = 0; \1 < (sizeof(pcf8575Options.pins)/sizeof(pcf8575Options.pins[0]));",
+                ),
+            ],
+        )
+        print(f"[Shrink] PCF8575Options.pins -> max_count:1 (changed={ok})")
+        any_action = True
+
+    if env_enabled("PRUNE_REACTIVE_LED"):
+        ok = shrink_proto_field("ReactiveLEDOptions", "leds", "max_count", 1)
+        clamp_cpp_loops(
+            ["src/config_utils.cpp", "src/webconfig.cpp", "src/addons/reactiveleds.cpp"],
+            [
+                (
+                    r"reactiveLEDOptions\.leds_count\s*=\s*10\s*;",
+                    "reactiveLEDOptions.leds_count = 1;",
+                ),
+                (
+                    r"for\s*\(\s*(?:int|uint8_t|size_t)\s+(\w+)\s*=\s*0\s*;\s*\1\s*<\s*10\s*;",
+                    r"for (size_t \1 = 0; \1 < (sizeof(reactiveLEDOptions.leds)/sizeof(reactiveLEDOptions.leds[0]));",
+                ),
+            ],
+        )
+        print(f"[Shrink] ReactiveLEDOptions.leds -> max_count:1 (changed={ok})")
+        any_action = True
+
+    # --- B) Vollständiges Add-on-Stripping ---
+    strip_targets = [
+        (
+            "PRUNE_WII",
+            {
+                "label": "Wii Extensions",
+                "proto_field": "wiiOptions",
+                "cmake_src": "src/addons/wiiext.cpp",
+                "header": "wiiext.h",
+                "class": "WiiExtensionInput",
+                "tokens": ["wiiOptions", "has_wiiOptions", "WiiExtension"],
+                "types": ["WiiOptions"],
+            },
+        ),
+        (
+            "PRUNE_KEYBOARD_HOST",
+            {
+                "label": "Keyboard Host",
+                "proto_field": "keyboardHostOptions",
+                "cmake_src": "src/addons/keyboard_host.cpp",
+                "header": "keyboard_host.h",
+                "class": "KeyboardHostAddon",
+                "tokens": ["keyboardHostOptions", "has_keyboardHostOptions"],
+                "types": ["KeyboardHostOptions"],
+            },
+        ),
+        (
+            "PRUNE_SNES",
+            {
+                "label": "SNES Extension",
+                "proto_field": "snesOptions",
+                "cmake_src": "src/addons/snes_input.cpp",
+                "header": "snes_input.h",
+                "class": "SNESpadInput",
+                "tokens": ["snesOptions", "has_snesOptions"],
+                "types": ["SNESOptions"],
+            },
+        ),
+        (
+            "PRUNE_ROTARY",
+            {
+                "label": "Rotary Encoder",
+                "proto_field": "rotaryOptions",
+                "cmake_src": "src/addons/rotaryencoder.cpp",
+                "header": "rotaryencoder.h",
+                "class": "RotaryEncoderInput",
+                "tokens": ["rotaryOptions", "has_rotaryOptions"],
+                "types": ["RotaryOptions"],
+            },
+        ),
+        (
+            "PRUNE_BUZZER",
+            {
+                "label": "Buzzer Speaker",
+                "proto_field": "buzzerOptions",
+                "cmake_src": "src/addons/buzzerspeaker.cpp",
+                "header": "buzzerspeaker.h",
+                "class": "BuzzerSpeakerAddon",
+                "tokens": ["buzzerOptions", "has_buzzerOptions"],
+                "types": ["BuzzerOptions"],
+            },
+        ),
+    ]
+
+    for env_key, cfg in strip_targets:
+        if env_enabled(env_key):
+            full_strip_addon(cfg)
+            any_action = True
+
+    if not any_action:
+        print("Keine Patch-05-Optionen aktiviert – Quellen bleiben unverändert.")
+    else:
+        print("=== Patch 05 erfolgreich angewendet ===")
+
+
+if __name__ == "__main__":
+    main()
