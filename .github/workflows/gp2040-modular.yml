@@ -53,6 +53,61 @@ on:
         required: false
         default: true
         type: boolean
+      enable_patch_05:
+        description: "Patch 05: Echtes EEPROM-Sparen aktivieren"
+        required: false
+        default: true
+        type: boolean
+      prune_wii:
+        description: "  └─ [~2.0 KB] Wii-Extensions komplett entfernen"
+        required: false
+        default: true
+        type: boolean
+      prune_he_trigger:
+        description: "  └─ [~1.5 KB] Hall-Effect-Trigger-Array schrumpfen"
+        required: false
+        default: true
+        type: boolean
+      prune_extra_profiles:
+        description: "  └─ [~0.8 KB] Zusatz-Pin-Profile auf 1 reduzieren"
+        required: false
+        default: true
+        type: boolean
+      prune_splash_image:
+        description: "  └─ [~1.0 KB] EEPROM-Splash-Puffer auf 16 B schrumpfen"
+        required: false
+        default: false
+        type: boolean
+      prune_pcf8575:
+        description: "  └─ [~0.4 KB] PCF8575 I2C-Expander-Array schrumpfen"
+        required: false
+        default: false
+        type: boolean
+      prune_reactive_led:
+        description: "  └─ [~0.3 KB] Reactive-LED-Array schrumpfen"
+        required: false
+        default: true
+        type: boolean
+      prune_keyboard_host:
+        description: "  └─ [~0.3 KB] USB Keyboard Host entfernen"
+        required: false
+        default: true
+        type: boolean
+      prune_snes:
+        description: "  └─ [~0.2 KB] SNES-Input entfernen"
+        required: false
+        default: true
+        type: boolean
+      prune_rotary:
+        description: "  └─ [~0.2 KB] Rotary-Encoder entfernen"
+        required: false
+        default: true
+        type: boolean
+      prune_buzzer:
+        description: "  └─ [~0.1 KB] Buzzer-Speaker entfernen"
+        required: false
+        default: true
+        type: boolean
       pico_sdk_tag:
         description: "Optional: Fester Pico-SDK Git-Tag (leer = Standard/master)"
         required: false
@@ -158,6 +213,22 @@ jobs:
           echo "--- Kontrolle ButtonLayoutScreen.cpp ---"
           grep -n -C 4 "HardcodedMacros" src/display/ui/screens/ButtonLayoutScreen.cpp || true
 
+      - name: "Patch 05: EEPROM-Pruning anwenden"
+        if: ${{ inputs.enable_patch_05 }}
+        shell: bash
+        env:
+          PRUNE_WII: ${{ inputs.prune_wii }}
+          PRUNE_HE_TRIGGER: ${{ inputs.prune_he_trigger }}
+          PRUNE_EXTRA_PROFILES: ${{ inputs.prune_extra_profiles }}
+          PRUNE_SPLASH_IMAGE: ${{ inputs.prune_splash_image }}
+          PRUNE_PCF8575: ${{ inputs.prune_pcf8575 }}
+          PRUNE_REACTIVE_LED: ${{ inputs.prune_reactive_led }}
+          PRUNE_KEYBOARD_HOST: ${{ inputs.prune_keyboard_host }}
+          PRUNE_SNES: ${{ inputs.prune_snes }}
+          PRUNE_ROTARY: ${{ inputs.prune_rotary }}
+          PRUNE_BUZZER: ${{ inputs.prune_buzzer }}
+        run: python3 skripte/05_prune_addons.py
+
       - name: Firmware inkl. voller Web-UI kompilieren (CMake, Vite, makefsdata & Ninja)
         shell: bash
         env:
@@ -175,6 +246,30 @@ jobs:
             "${EXTRA_ARGS[@]}"
           test -f www/build/index.html || test -f www/dist/index.html
           cmake --build build --parallel
+
+      - name: "EEPROM Config_size Report"
+        if: always()
+        shell: bash
+        run: |
+          PB_H=$(find build -name "config.pb.h" 2>/dev/null | head -n 1)
+          if [ -n "$PB_H" ]; then
+            SIZE=$(grep -E "#define\s+Config_size\s+" "$PB_H" | awk '{print $3}')
+            if [ -n "$SIZE" ]; then
+              LIMIT=32768
+              FREE=$((LIMIT - SIZE))
+              echo "### EEPROM-Auslastung (nanopb)" >> "$GITHUB_STEP_SUMMARY"
+              echo "| Kennzahl | Wert |" >> "$GITHUB_STEP_SUMMARY"
+              echo "| :--- | :--- |" >> "$GITHUB_STEP_SUMMARY"
+              echo "| **Generierte Config_size** | \`${SIZE} Bytes\` |" >> "$GITHUB_STEP_SUMMARY"
+              echo "| **EEPROM-Limit** | \`${LIMIT} Bytes\` |" >> "$GITHUB_STEP_SUMMARY"
+              echo "| **Freier Puffer** | \`${FREE} Bytes\` |" >> "$GITHUB_STEP_SUMMARY"
+              echo "Config_size: ${SIZE} / ${LIMIT} Bytes (frei: ${FREE} Bytes)"
+            else
+              echo "Config_size konnte aus $PB_H nicht gelesen werden."
+            fi
+          else
+            echo "config.pb.h nicht gefunden (Build moeglicherweise vor nanopb abgebrochen)."
+          fi
           echo "--- Kontrolle eingebettete Web-UI (fsdata) ---"
           find build lib -maxdepth 3 -iname "*fsdata*" -ls || true
 
