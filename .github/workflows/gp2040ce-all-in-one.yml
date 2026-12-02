@@ -1,4 +1,4 @@
-name: GP2040-CE All-in-One (8 Web-Macros + Hardcoded Banks + OLED + Full Web-UI)
+name: GP2040-CE All-in-One (8 Web-Macros + Hardcoded Banks + Full Web-UI)
 
 on:
   workflow_dispatch:
@@ -33,11 +33,6 @@ on:
         required: false
         default: true
         type: boolean
-      enable_oled_bank_status:
-        description: "OLED-Statusanzeige (Banner + dauerhaftes Bank-Badge) aktivieren"
-        required: false
-        default: true
-        type: boolean
 
 jobs:
   build-all-in-one:
@@ -54,33 +49,22 @@ jobs:
         with:
           node-version: "20"
 
-      - name: ARM-Toolchain cachen
-        uses: actions/cache@v4
-        with:
-          path: ~/arm-gnu-toolchain
-          key: arm-gnu-toolchain-13.2.rel1-x86_64
-
-      - name: ARM-Toolchain & leichte Build-Tools einrichten
+      - name: ARM-Toolchain, Protobuf & Build-Abhaengigkeiten installieren
         shell: bash
         run: |
-          if [ ! -x "$HOME/arm-gnu-toolchain/bin/arm-none-eabi-gcc" ]; then
-            mkdir -p "$HOME/arm-gnu-toolchain"
-            curl -fSL --retry 3 \
-              "https://developer.arm.com/-/media/Files/downloads/gnu/13.2.rel1/binrel/arm-gnu-toolchain-13.2.rel1-x86_64-arm-none-eabi.tar.xz" \
-              -o /tmp/arm-toolchain.tar.xz
-            tar -xf /tmp/arm-toolchain.tar.xz -C "$HOME/arm-gnu-toolchain" --strip-components=1
-            rm -f /tmp/arm-toolchain.tar.xz
-          fi
-          echo "$HOME/arm-gnu-toolchain/bin" >> "$GITHUB_PATH"
-          "$HOME/arm-gnu-toolchain/bin/arm-none-eabi-gcc" --version
-
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
+          sudo apt-get install -y \
+            cmake \
             ninja-build \
+            build-essential \
+            gcc-arm-none-eabi \
+            libnewlib-arm-none-eabi \
+            libstdc++-arm-none-eabi-newlib \
             protobuf-compiler \
+            python3 \
+            python3-pip \
             python3-protobuf
-          command -v cmake >/dev/null || sudo apt-get install -y --no-install-recommends cmake
-          python3 -c "import google.protobuf; print('Protobuf OK:', google.protobuf.__version__)"
+          pip3 install --break-system-packages protobuf grpcio-tools
 
       - name: Ziel-Board pruefen
         shell: bash
@@ -146,109 +130,6 @@ jobs:
               throw new Error(`Patch hat in Pflichtdatei nicht gegriffen: ${filePath}`);
             }
             return false;
-          }
-
-          // Klammer-sicherer Parser fuer case GpioAction::BUTTON_PRESS_MACRO_6 (unterstuetzt Mask_t{...})
-          function expandMacro6Cases(src) {
-            const re = /[ \t]*case\s+GpioAction::BUTTON_PRESS_MACRO_6\s*:/g;
-            let out = '';
-            let lastIndex = 0;
-            let match;
-
-            while ((match = re.exec(src)) !== null) {
-              const start = match.index;
-              const afterColonPos = re.lastIndex;
-
-              if (/^\s*case\s+GpioAction::BUTTON_PRESS_MACRO_7\b/.test(src.slice(afterColonPos))) {
-                continue;
-              }
-
-              let i = afterColonPos;
-              let braceDepth = 0;
-              while (i < src.length) {
-                const ch = src[i];
-                const next = src[i + 1];
-
-                if (ch === '/' && next === '/') {
-                  i += 2;
-                  while (i < src.length && src[i] !== '\n') i++;
-                  continue;
-                }
-                if (ch === '/' && next === '*') {
-                  i += 2;
-                  while (i < src.length && !(src[i] === '*' && src[i + 1] === '/')) i++;
-                  i += 2;
-                  continue;
-                }
-                if (ch === '"' || ch === "'") {
-                  const quote = ch;
-                  i++;
-                  while (i < src.length && src[i] !== quote) {
-                    if (src[i] === '\\') i++;
-                    i++;
-                  }
-                  i++;
-                  continue;
-                }
-
-                if (ch === '{') {
-                  braceDepth++;
-                  i++;
-                  continue;
-                }
-                if (ch === '}') {
-                  if (braceDepth === 0) break;
-                  braceDepth--;
-                  i++;
-                  continue;
-                }
-
-                if (braceDepth === 0) {
-                  const rest = src.slice(i);
-                  if (/^(?:case\b|default\s*:)/.test(rest)) {
-                    if (i === 0 || !/[A-Za-z0-9_]/.test(src[i - 1])) {
-                      break;
-                    }
-                  }
-                }
-                i++;
-              }
-
-              const rawBlock = src.slice(start, i);
-              const trailingWsMatch = rawBlock.match(/(\s*)$/);
-              const trailingWs = trailingWsMatch ? trailingWsMatch[1] : '\n';
-              const block = rawBlock.slice(0, rawBlock.length - trailingWs.length);
-              const body = block.slice(afterColonPos - start).trim();
-              const indent = (block.match(/^([ \t]*)/) || ['', ''])[1];
-
-              let replacement;
-              if (!body) {
-                replacement = `${block}\n${indent}case GpioAction::BUTTON_PRESS_MACRO_7:\n${indent}case GpioAction::BUTTON_PRESS_MACRO_8:${trailingWs}`;
-              } else {
-                const block7 = block
-                  .replace(/BUTTON_PRESS_MACRO_6/g, 'BUTTON_PRESS_MACRO_7')
-                  .replace(/\[5\]/g, '[6]')
-                  .replace(/\(\s*5\s*\)/g, '(6)')
-                  .replace(/=\s*5\s*;/g, '= 6;')
-                  .replace(/(<<\s*)5\b/g, (_, p1) => `${p1}6`)
-                  .replace(/(return\s+)5\s*;/g, (_, p1) => `${p1}6;`);
-                const block8 = block
-                  .replace(/BUTTON_PRESS_MACRO_6/g, 'BUTTON_PRESS_MACRO_8')
-                  .replace(/\[5\]/g, '[7]')
-                  .replace(/\(\s*5\s*\)/g, '(7)')
-                  .replace(/=\s*5\s*;/g, '= 7;')
-                  .replace(/(<<\s*)5\b/g, (_, p1) => `${p1}7`)
-                  .replace(/(return\s+)5\s*;/g, (_, p1) => `${p1}7;`);
-                replacement = `${block}\n${block7}\n${block8}${trailingWs}`;
-              }
-
-              out += src.slice(lastIndex, start) + replacement;
-              lastIndex = i;
-              re.lastIndex = i;
-            }
-
-            out += src.slice(lastIndex);
-            return out;
           }
 
           // 1. C++ Makro-Limit (und optional Input-Limit)
@@ -373,7 +254,7 @@ jobs:
             }
           );
 
-          // 4. src/addons/input_macro.cpp sicher erweitern (klammer-sicher)
+          // 4. src/addons/input_macro.cpp sicher erweitern (ohne default-Duplizierung)
           patchFile(
             'src/addons/input_macro.cpp',
             (content) => {
@@ -393,8 +274,40 @@ jobs:
                   `${full}\n${indent}case GpioAction::BUTTON_PRESS_MACRO_7:\n${indent}case GpioAction::BUTTON_PRESS_MACRO_8:`
               );
 
-              // 4b) Eigenstaendige case-Bloecke inkl. Mask_t{...} sauber kopieren
-              updated = expandMacro6Cases(updated);
+              // 4b) Eigenstaendige case-Bloecke fuer MACRO_6 (stoppt vor case / default / })
+              const dedicatedCaseRegex =
+                /([ \t]*case\s+GpioAction::BUTTON_PRESS_MACRO_6\s*:(?!\s*case\s+GpioAction::BUTTON_PRESS_MACRO_7)(?:(?!\b(?:case|default)\b|\})[\s\S])*)/g;
+
+              updated = updated.replace(dedicatedCaseRegex, (rawBlock) => {
+                const trailingWsMatch = rawBlock.match(/(\s*)$/);
+                const trailingWs = trailingWsMatch ? trailingWsMatch[1] : '\n';
+                const block = rawBlock.slice(0, rawBlock.length - trailingWs.length);
+
+                const afterColon = block
+                  .replace(/^[ \t]*case\s+GpioAction::BUTTON_PRESS_MACRO_6\s*:/, '')
+                  .trim();
+
+                if (!afterColon) {
+                  const indent = (block.match(/^([ \t]*)/) || ['', ''])[1];
+                  return `${block}\n${indent}case GpioAction::BUTTON_PRESS_MACRO_7:\n${indent}case GpioAction::BUTTON_PRESS_MACRO_8:${trailingWs}`;
+                }
+
+                const block7 = block
+                  .replace(/BUTTON_PRESS_MACRO_6/g, 'BUTTON_PRESS_MACRO_7')
+                  .replace(/\[5\]/g, '[6]')
+                  .replace(/\(\s*5\s*\)/g, '(6)')
+                  .replace(/=\s*5\s*;/g, '= 6;')
+                  .replace(/(<<\s*)5\b/g, (_, p1) => `${p1}6`)
+                  .replace(/(return\s+)5\s*;/g, (_, p1) => `${p1}6;`);
+                const block8 = block
+                  .replace(/BUTTON_PRESS_MACRO_6/g, 'BUTTON_PRESS_MACRO_8')
+                  .replace(/\[5\]/g, '[7]')
+                  .replace(/\(\s*5\s*\)/g, '(7)')
+                  .replace(/=\s*5\s*;/g, '= 7;')
+                  .replace(/(<<\s*)5\b/g, (_, p1) => `${p1}7`)
+                  .replace(/(return\s+)5\s*;/g, (_, p1) => `${p1}7;`);
+                return `${block}\n${block7}\n${block8}${trailingWs}`;
+              });
 
               // 4c) Fallback falls kein switch/case vorhanden ist
               if (!updated.includes('BUTTON_PRESS_MACRO_7')) {
@@ -568,13 +481,12 @@ jobs:
           node patch_8_macros.mjs
           rm -f patch_8_macros.mjs
           echo "--- Kontrolle src/addons/input_macro.cpp ---"
-          grep -n -C 4 "BUTTON_PRESS_MACRO_6\|BUTTON_PRESS_MACRO_7\|BUTTON_PRESS_MACRO_8" src/addons/input_macro.cpp || true
+          grep -n -C 2 "BUTTON_PRESS_MACRO_6\|BUTTON_PRESS_MACRO_7\|BUTTON_PRESS_MACRO_8" src/addons/input_macro.cpp || true
 
-      - name: Hardcoded Macro Banks (Bank 1-3, Flash-ROM) + OLED-Anzeige injizieren
+      - name: Hardcoded Macro Banks (Bank 1-3, Flash-ROM) injizieren & gp2040.cpp patchen
         shell: bash
         env:
           SUPPRESS_SELECT_OUTPUT: ${{ inputs.suppress_select_output }}
-          ENABLE_OLED_BANK_STATUS: ${{ inputs.enable_oled_bank_status }}
         run: |
           python3 - << 'EOF'
           import os
@@ -583,7 +495,6 @@ jobs:
           import textwrap
 
           suppress_select = "true" if os.environ.get("SUPPRESS_SELECT_OUTPUT", "true").lower() == "true" else "false"
-          enable_oled = os.environ.get("ENABLE_OLED_BANK_STATUS", "true").lower() == "true"
 
           header_path = os.path.join("headers", "addons", "hardcoded_macros.h")
           os.makedirs(os.path.dirname(header_path), exist_ok=True)
@@ -608,9 +519,6 @@ jobs:
           constexpr uint32_t COMBO_1_BUTTON         = GAMEPAD_MASK_L1; // L1
           constexpr uint32_t COMBO_2_BUTTON         = GAMEPAD_MASK_R1; // R1
 
-          // Anzeigedauer des OLED-Popups beim Bankwechsel in Millisekunden
-          constexpr uint32_t OLED_BANNER_DURATION_MS = 2000U;
-
           // Verhindert auf PS4, dass Select (Share) das Share-Menue oeffnet.
           // GP2040-CE System-Hotkeys (Start+Select+...) funktionieren weiterhin normal,
           // da gamepad->hotkey() VOR diesem Modul ausgefuehrt wird.
@@ -627,17 +535,14 @@ jobs:
 
           struct MacroSequence {{
               const char* name;
-              const char* oledBanner;  // Exakt 21 Zeichen fuer 128x64 OLED Zeile 0
               const MacroStep* steps;
               size_t stepCount;
           }};
 
           struct MacroBank {{
               const char* name;
-              const char* oledShortTag; // 9 Zeichen fuer dauerhafte Anzeige unten rechts (Spalte 12..20)
-              const char* oledBanner;   // Exakt 21 Zeichen fuer Bankwechsel-Popup (Zeile 0)
-              MacroSequence combo1;     // Select + L1
-              MacroSequence combo2;     // Select + R1
+              MacroSequence combo1; // Select + L1
+              MacroSequence combo2; // Select + R1
           }};
 
           // ============================================================================
@@ -705,108 +610,59 @@ jobs:
           static constexpr MacroBank BANKS[] = {{
               {{
                   "Bank 1: Scorpion",
-                  " B1:SCORP",
-                  " BANK 1: SCORPION    ",
-                  {{ "Fatality 1: You're Next",        " > F1: YOU'RE NEXT   ", BANK1_COMBO1_STEPS, sizeof(BANK1_COMBO1_STEPS) / sizeof(MacroStep) }},
-                  {{ "Fatality 2: Chain Reaction",     " > F2: CHAIN REACT.  ", BANK1_COMBO2_STEPS, sizeof(BANK1_COMBO2_STEPS) / sizeof(MacroStep) }}
+                  {{ "Fatality 1: You're Next",        BANK1_COMBO1_STEPS, sizeof(BANK1_COMBO1_STEPS) / sizeof(MacroStep) }},
+                  {{ "Fatality 2: Chain Reaction",     BANK1_COMBO2_STEPS, sizeof(BANK1_COMBO2_STEPS) / sizeof(MacroStep) }}
               }},
               {{
                   "Bank 2: Sub-Zero",
-                  " B2:SUB-Z",
-                  " BANK 2: SUB-ZERO    ",
-                  {{ "Fatality 1: Ice-Cutioner",       " > F1: ICE-CUTIONER  ", BANK2_COMBO1_STEPS, sizeof(BANK2_COMBO1_STEPS) / sizeof(MacroStep) }},
-                  {{ "Fatality 2: Frozen in Time",     " > F2: FROZEN IN TIME", BANK2_COMBO2_STEPS, sizeof(BANK2_COMBO2_STEPS) / sizeof(MacroStep) }}
+                  {{ "Fatality 1: Ice-Cutioner",       BANK2_COMBO1_STEPS, sizeof(BANK2_COMBO1_STEPS) / sizeof(MacroStep) }},
+                  {{ "Fatality 2: Frozen in Time",     BANK2_COMBO2_STEPS, sizeof(BANK2_COMBO2_STEPS) / sizeof(MacroStep) }}
               }},
               {{
                   "Bank 3: Liu Kang",
-                  " B3:LIU K",
-                  " BANK 3: LIU KANG    ",
-                  {{ "Fatality 1: Burn Out",           " > F1: BURN OUT      ", BANK3_COMBO1_STEPS, sizeof(BANK3_COMBO1_STEPS) / sizeof(MacroStep) }},
-                  {{ "Fatality 2: Belly of the Beast", " > F2: BELLY O. BEAST", BANK3_COMBO2_STEPS, sizeof(BANK3_COMBO2_STEPS) / sizeof(MacroStep) }}
+                  {{ "Fatality 1: Burn Out",           BANK3_COMBO1_STEPS, sizeof(BANK3_COMBO1_STEPS) / sizeof(MacroStep) }},
+                  {{ "Fatality 2: Belly of the Beast", BANK3_COMBO2_STEPS, sizeof(BANK3_COMBO2_STEPS) / sizeof(MacroStep) }}
               }}
           }};
 
           static constexpr size_t NUM_BANKS = sizeof(BANKS) / sizeof(MacroBank);
 
           // ============================================================================
-          // RUNTIME-STATUS (statisch in .bss -> Dual-Core-sicher ohne __cxa_guard!)
+          // RUNTIME-STATUS & PLAYBACK-ENGINE
           // ============================================================================
           struct RuntimeState {{
-              // Core 0 schreibt, Core 1 (OLED) liest (32-Bit atomar auf Cortex-M0+)
-              volatile uint32_t currentBank;      // 0 = Bank 1 (Scorpion)
-              volatile uint32_t activeComboSlot;  // 0 = inaktiv, 1 = Combo 1, 2 = Combo 2
-              volatile uint32_t bannerUntilMs;    // Ablaufzeitpunkt fuer Bankwechsel-Banner
-              volatile bool bannerActive;
+              size_t currentBank = 0;               // Startet auf Bank 1 (Index 0 = Scorpion)
+              bool prevSelect = false;
+              bool prevL1 = false;
+              bool prevR1 = false;
+              bool selectConsumed = false;          // true sobald Combo, Hotkey oder andere Taste genutzt wurde
 
-              // Nur Core 0
-              bool prevSelect;
-              bool prevL1;
-              bool prevR1;
-              bool selectConsumed;
-
-              bool isPlaying;
-              const MacroSequence* activeSeq;
-              size_t stepIndex;
-              uint64_t stepStartUs;
+              bool isPlaying = false;
+              const MacroSequence* activeSeq = nullptr;
+              size_t stepIndex = 0;
+              uint64_t stepStartUs = 0;
           }};
-
-          template <typename T = void>
-          struct StateHolder {{
-              static RuntimeState instance;
-          }};
-
-          template <typename T>
-          RuntimeState StateHolder<T>::instance{{}};
 
           inline RuntimeState& state() {{
-              return StateHolder<>::instance;
-          }}
-
-          inline uint32_t nowMs() {{
-              return static_cast<uint32_t>(time_us_64() / 1000ULL);
+              static RuntimeState instance;
+              return instance;
           }}
 
           inline size_t getCurrentBankIndex() {{
-              return static_cast<size_t>(state().currentBank % NUM_BANKS);
+              return state().currentBank;
           }}
 
           inline const char* getCurrentBankName() {{
-              return BANKS[getCurrentBankIndex()].name;
+              return BANKS[state().currentBank].name;
           }}
 
-          inline const char* getCurrentBankShortTag() {{
-              return BANKS[getCurrentBankIndex()].oledShortTag;
-          }}
-
-          // Wird von Core 1 (ButtonLayoutScreen::drawScreen) abgefragt
-          inline const char* getOledBanner() {{
-              const RuntimeState& s = state();
-              const size_t bankIdx = static_cast<size_t>(s.currentBank % NUM_BANKS);
-              const uint32_t comboSlot = s.activeComboSlot;
-
-              if (comboSlot == 1U) {{
-                  return BANKS[bankIdx].combo1.oledBanner;
-              }}
-              if (comboSlot == 2U) {{
-                  return BANKS[bankIdx].combo2.oledBanner;
-              }}
-              if (s.bannerActive) {{
-                  const uint32_t curMs = nowMs();
-                  if (static_cast<int32_t>(s.bannerUntilMs - curMs) > 0) {{
-                      return BANKS[bankIdx].oledBanner;
-                  }}
-              }}
-              return nullptr;
-          }}
-
-          inline void startSequence(const MacroSequence* seq, uint32_t comboSlot, uint64_t nowUs) {{
+          inline void startSequence(const MacroSequence* seq, uint64_t nowUs) {{
               if (seq == nullptr || seq->stepCount == 0) {{
                   return;
               }}
               RuntimeState& s = state();
               s.isPlaying = true;
               s.activeSeq = seq;
-              s.activeComboSlot = comboSlot;
               s.stepIndex = 0;
               s.stepStartUs = nowUs;
           }}
@@ -818,13 +674,7 @@ jobs:
 
               RuntimeState& s = state();
               const uint64_t nowUs = time_us_64();
-              const uint32_t curMs = static_cast<uint32_t>(nowUs / 1000ULL);
               const uint32_t rawButtons = gamepad->state.buttons;
-
-              // Abgelaufenes Bankwechsel-Banner auf Core 0 sauber zuruecksetzen
-              if (s.bannerActive && static_cast<int32_t>(s.bannerUntilMs - curMs) <= 0) {{
-                  s.bannerActive = false;
-              }}
 
               const bool selectNow = (rawButtons & BANK_SWITCH_MODIFIER) != 0;
               const bool l1Now     = (rawButtons & COMBO_1_BUTTON) != 0;
@@ -836,8 +686,6 @@ jobs:
               const bool l1Pressed      = l1Now && !s.prevL1;
               const bool r1Pressed      = r1Now && !s.prevR1;
 
-              const size_t bankIdx = static_cast<size_t>(s.currentBank % NUM_BANKS);
-
               // 1. Select gedrueckt: Bank-Wechsel vorbereiten oder gleichzeitigen Combo-Trigger erkennen
               if (selectPressed) {{
                   s.selectConsumed = false;
@@ -845,10 +693,10 @@ jobs:
                       s.selectConsumed = true;
                   }} else if (!s.isPlaying && l1Now) {{
                       s.selectConsumed = true;
-                      startSequence(&BANKS[bankIdx].combo1, 1U, nowUs);
+                      startSequence(&BANKS[s.currentBank].combo1, nowUs);
                   }} else if (!s.isPlaying && r1Now) {{
                       s.selectConsumed = true;
-                      startSequence(&BANKS[bankIdx].combo2, 2U, nowUs);
+                      startSequence(&BANKS[s.currentBank].combo2, nowUs);
                   }}
               }}
 
@@ -858,18 +706,16 @@ jobs:
                       s.selectConsumed = true;
                   }} else if (!s.isPlaying && l1Pressed) {{
                       s.selectConsumed = true;
-                      startSequence(&BANKS[bankIdx].combo1, 1U, nowUs);
+                      startSequence(&BANKS[s.currentBank].combo1, nowUs);
                   }} else if (!s.isPlaying && r1Pressed) {{
                       s.selectConsumed = true;
-                      startSequence(&BANKS[bankIdx].combo2, 2U, nowUs);
+                      startSequence(&BANKS[s.currentBank].combo2, nowUs);
                   }}
               }}
 
-              // 3. On-Release-Logik: Select ohne Combo/Hotkey losgelassen -> naechste Bank + OLED-Popup
+              // 3. On-Release-Logik: Select ohne Combo/Hotkey losgelassen -> naechste Bank
               if (selectReleased && !s.selectConsumed) {{
-                  s.currentBank = static_cast<uint32_t>((bankIdx + 1U) % NUM_BANKS);
-                  s.bannerUntilMs = curMs + OLED_BANNER_DURATION_MS;
-                  s.bannerActive = true;
+                  s.currentBank = (s.currentBank + 1U) % NUM_BANKS;
               }}
 
               s.prevSelect = selectNow;
@@ -900,7 +746,6 @@ jobs:
                           if (s.stepIndex >= s.activeSeq->stepCount) {{
                               s.isPlaying = false;
                               s.activeSeq = nullptr;
-                              s.activeComboSlot = 0U;
                               break;
                           }}
                       }} else {{
@@ -930,7 +775,6 @@ jobs:
               f.write(header_code)
           print(f"[OK] Geschrieben: {header_path} (SUPPRESS_SELECT_OUTPUT={suppress_select})")
 
-          # --- 1) src/gp2040.cpp patchen ---
           gp2040_cpp = os.path.join("src", "gp2040.cpp")
           if not os.path.isfile(gp2040_cpp):
               print(f"[FEHLER] {gp2040_cpp} nicht gefunden!", file=sys.stderr)
@@ -948,7 +792,7 @@ jobs:
                   src = include_line + "\n" + src
               print("[OK] #include in src/gp2040.cpp eingefuegt.")
           else:
-              print("[INFO] #include in src/gp2040.cpp bereits vorhanden.")
+              print("[INFO] #include bereits vorhanden.")
 
           if "HardcodedMacros::process(" not in src:
               m_hk = re.search(r'^([ \t]*)(\w+)->hotkey\(\);', src, flags=re.MULTILINE)
@@ -971,115 +815,43 @@ jobs:
 
           with open(gp2040_cpp, "w", encoding="utf-8", newline="\n") as f:
               f.write(src)
-
-          # --- 2) OLED-Statusanzeige in ButtonLayoutScreen.cpp patchen ---
-          if enable_oled:
-              bls_path = os.path.join("src", "display", "ui", "screens", "ButtonLayoutScreen.cpp")
-              gfx_h_path = os.path.join("headers", "display", "GPGFX.h")
-
-              if not os.path.isfile(bls_path):
-                  print(f"[FEHLER] {bls_path} nicht gefunden – OLED-Patch abgebrochen!", file=sys.stderr)
-                  sys.exit(1)
-
-              # Pruefen ob GPGFX::drawText das 4. Argument (invert) unterstuetzt
-              invert_arg = ", 1"
-              if os.path.isfile(gfx_h_path):
-                  with open(gfx_h_path, "r", encoding="utf-8") as f:
-                      gfx_h = f.read()
-                  m_dt = re.search(r'drawText\s*\(([^)]*)\)', gfx_h)
-                  if m_dt and m_dt.group(1).count(",") < 3:
-                      invert_arg = ""
-              print(f"[INFO] GPGFX::drawText Invert-Parameter: {'aktiv (, 1)' if invert_arg else 'deaktiviert'}")
-
-              with open(bls_path, "r", encoding="utf-8") as f:
-                  bls = f.read()
-
-              if include_line not in bls:
-                  m_bls_inc = re.search(r'(#include\s+"ButtonLayoutScreen\.h"\s*\n)', bls)
-                  if m_bls_inc:
-                      bls = bls[:m_bls_inc.end()] + include_line + "\n" + bls[m_bls_inc.end():]
-                  else:
-                      bls = include_line + "\n" + bls
-                  print(f"[OK] #include in {bls_path} eingefuegt.")
-
-              if "HardcodedMacros::getOledBanner" not in bls:
-                  m_draw = re.search(r'void\s+ButtonLayoutScreen::drawScreen\s*\([^)]*\)\s*\{', bls)
-                  if not m_draw:
-                      print(f"[FEHLER] ButtonLayoutScreen::drawScreen() in {bls_path} nicht gefunden!", file=sys.stderr)
-                      sys.exit(1)
-
-                  # Klammer-sichere Suche nach dem schliessenden '}' von drawScreen()
-                  i = m_draw.end()
-                  depth = 1
-                  n = len(bls)
-                  while i < n and depth > 0:
-                      ch = bls[i]
-                      nxt = bls[i + 1] if i + 1 < n else ""
-                      if ch == "/" and nxt == "/":
-                          i += 2
-                          while i < n and bls[i] != "\n":
-                              i += 1
-                          continue
-                      if ch == "/" and nxt == "*":
-                          i += 2
-                          while i + 1 < n and not (bls[i] == "*" and bls[i + 1] == "/"):
-                              i += 1
-                          i += 2
-                          continue
-                      if ch in ('"', "'"):
-                          q = ch
-                          i += 1
-                          while i < n and bls[i] != q:
-                              if bls[i] == "\\":
-                                  i += 1
-                              i += 1
-                          i += 1
-                          continue
-                      if ch == "{":
-                          depth += 1
-                      elif ch == "}":
-                          depth -= 1
-                          if depth == 0:
-                              break
-                      i += 1
-
-                  if depth != 0:
-                      print(f"[FEHLER] Konnte Ende von drawScreen() in {bls_path} nicht bestimmen!", file=sys.stderr)
-                      sys.exit(1)
-
-                  oled_snippet = (
-                      "\n"
-                      "    // Hardcoded Macro Banks OLED-Status (Banner Zeile 0 + Badge unten rechts)\n"
-                      "    if (const char* hcBanner = HardcodedMacros::getOledBanner()) {\n"
-                      f"        getRenderer()->drawText(0, 0, std::string(hcBanner){invert_arg});\n"
-                      "    }\n"
-                      f"    getRenderer()->drawText(12, 7, std::string(HardcodedMacros::getCurrentBankShortTag()){invert_arg});\n"
-                  )
-
-                  bls = bls[:i] + oled_snippet + bls[i:]
-                  with open(bls_path, "w", encoding="utf-8", newline="\n") as f:
-                      f.write(bls)
-                  print(f"[OK] OLED-Statusanzeige in {bls_path} eingefuegt.")
-              else:
-                  print(f"[INFO] OLED-Statusanzeige in {bls_path} bereits vorhanden.")
-          else:
-              print("[INFO] OLED-Statusanzeige per Input deaktiviert.")
           EOF
-          echo "--- Kontrolle ButtonLayoutScreen.cpp ---"
-          grep -n -C 4 "HardcodedMacros" src/display/ui/screens/ButtonLayoutScreen.cpp || true
 
-      - name: Firmware inkl. voller Web-UI kompilieren (CMake, Vite, makefsdata & Ninja)
+      - name: Web-Configurator (Web-UI www) vollstaendig & frisch bauen
         shell: bash
         run: |
+          if [ ! -f "www/package.json" ]; then
+            echo "::error::www/package.json nicht gefunden – Web-UI kann nicht gebaut werden!"
+            exit 1
+          fi
           rm -rf www/build www/dist
+          cd www
+          if [ -f "package-lock.json" ]; then
+            npm ci
+          else
+            npm install
+          fi
+          npm run build
+          cd ..
+          if [ -f "www/build/index.html" ]; then
+            echo "[OK] Web-UI erfolgreich erstellt: www/build/index.html"
+          elif [ -f "www/dist/index.html" ]; then
+            echo "[OK] Web-UI erfolgreich erstellt: www/dist/index.html"
+          else
+            echo "::error::Web-UI Build fehlgeschlagen: index.html nicht gefunden!"
+            exit 1
+          fi
+
+      - name: Firmware inkl. eingebetteter Web-UI kompilieren (CMake & Ninja)
+        shell: bash
+        run: |
           cmake -B build -G Ninja \
             -DGP2040_BOARDCONFIG="$TARGET_BOARD" \
             -DCMAKE_BUILD_TYPE=Release \
             -DPICO_SDK_FETCH_FROM_GIT=ON
-          test -f www/build/index.html || test -f www/dist/index.html
           cmake --build build --parallel
           echo "--- Kontrolle eingebettete Web-UI (fsdata) ---"
-          find build lib -maxdepth 3 -iname "*fsdata*" -ls || true
+          find build src -maxdepth 3 -iname "*fsdata*" -ls || true
 
       - name: Fertige .uf2 Datei sammeln & pruefen
         shell: bash
@@ -1091,6 +863,6 @@ jobs:
       - name: Firmware-Artifact hochladen (.uf2)
         uses: actions/upload-artifact@v4
         with:
-          name: GP2040-CE-${{ env.TARGET_BOARD }}-AllInOne-8Macros-Banks-OLED
+          name: GP2040-CE-${{ env.TARGET_BOARD }}-AllInOne-8Macros-Banks
           path: release_out/*.uf2
           if-no-files-found: error
