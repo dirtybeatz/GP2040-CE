@@ -114,7 +114,7 @@ jobs:
           fi
           arm-none-eabi-gcc --version
 
-      - name: Web-Slots, Hardcoded Banks (Bank 1-3) & OLED-Anzeige patchen
+      - name: Web-Slots, Web-UI, Hardcoded Banks (Bank 1-3) & OLED-Anzeige patchen
         shell: python3 {0}
         run: |
           import os
@@ -122,8 +122,8 @@ jobs:
           import sys
           import textwrap
 
-          TARGET_SLOTS  = int(os.environ.get("WEB_MACRO_SLOTS", "8"))
-          TARGET_INPUTS = int(os.environ.get("WEB_MACRO_INPUTS", "24"))
+          TARGET_SLOTS   = int(os.environ.get("WEB_MACRO_SLOTS", "8"))
+          TARGET_INPUTS  = int(os.environ.get("WEB_MACRO_INPUTS", "24"))
           FIRST_EXTRA_ID = 143  # Slot 7 = 143, Slot 8 = 144, ...
 
           def read_text(path):
@@ -264,7 +264,7 @@ jobs:
                       else:
                           txt = hm_inc + "\n" + txt
 
-                  # Helper fuer nicht-fortlaufende Enum-IDs (z. B. 44..49 + 143/144)
+                  # Helper fuer nicht-fortlaufende Enum-IDs (44..49 + 143/144)
                   if extra_slots and "gp2040MacroActionToIndex(" not in txt:
                       extra_cases = "\n".join(
                           f"    if (action == GpioAction::BUTTON_PRESS_MACRO_{s}) return {s - 1};"
@@ -352,7 +352,6 @@ jobs:
                       )
                       txt = txt[:m_proc.end()] + guard + txt[m_proc.end():]
 
-                      # Status nach Ende von process() melden (Member dynamisch erkennen)
                       end_brace = find_matching_brace(txt, m_proc.end() - 1)
                       if end_brace != -1:
                           body = txt[m_proc.end():end_brace]
@@ -376,51 +375,143 @@ jobs:
           if not limit_patched:
               print("::warning::MAX_MACRO_LIMIT wurde in keiner C++-Datei gefunden - bitte Repo-Struktur pruefen.")
 
-          # 4. Web-UI (www/src) fuer dynamische Slots & IDs patchen
+          # 4. Erweiterter Web-UI Patch (Pins.ts, InputMacroAddonPage, Aktionslisten & alle Locales)
+          def expand_key_value_entry(text, slots_list, is_json_file=False):
+              """Dupliziert eine BUTTON_PRESS_MACRO_6-Zeile (JS/TS/JSON) sauber fuer Slots 7..N."""
+              m = re.search(
+                  r'^([ \t]*)((?:"|\')?BUTTON_PRESS_MACRO_6(?:"|\')?)(\s*:\s*)([^\n]+)$',
+                  text,
+                  flags=re.MULTILINE,
+              )
+              if not m:
+                  return text, False
+              indent, key_part, sep, val_part = m.group(1), m.group(2), m.group(3), m.group(4).rstrip()
+              had_comma = val_part.endswith(",")
+              val_core = val_part[:-1] if had_comma else val_part
+
+              lines = [f"{indent}{key_part}{sep}{val_core},"]
+              for idx_i, (s, _) in enumerate(slots_list):
+                  new_key = key_part.replace("BUTTON_PRESS_MACRO_6", f"BUTTON_PRESS_MACRO_{s}")
+                  new_val = re.sub(r'(?<![0-9A-Za-z_])6(?![0-9A-Za-z_])', str(s), val_core)
+                  is_last = (idx_i == len(slots_list) - 1)
+                  comma = "" if (is_last and (not had_comma or is_json_file)) else ","
+                  lines.append(f"{indent}{new_key}{sep}{new_val}{comma}")
+
+              updated = text[:m.start()] + "\n".join(lines) + text[m.end():]
+              return updated, True
+
+          def expand_array_action_lines(text, slots_list):
+              """Erweitert Array-/Listen-Eintraege wie BUTTON_ACTIONS.BUTTON_PRESS_MACRO_6."""
+              pat = re.compile(
+                  r'^([ \t]*)((?:[A-Za-z_]\w*\.)?BUTTON_PRESS_MACRO_6|["\']BUTTON_PRESS_MACRO_6["\'])(,?[ \t]*)$',
+                  flags=re.MULTILINE,
+              )
+              changed = False
+              def _repl(m):
+                  nonlocal changed
+                  changed = True
+                  indent, token, tail = m.group(1), m.group(2), m.group(3)
+                  had_comma = "," in tail
+                  out = [f"{indent}{token},"]
+                  for idx_i, (s, _) in enumerate(slots_list):
+                      new_tok = token.replace("BUTTON_PRESS_MACRO_6", f"BUTTON_PRESS_MACRO_{s}")
+                      is_last = (idx_i == len(slots_list) - 1)
+                      comma = "" if (is_last and not had_comma) else ","
+                      out.append(f"{indent}{new_tok}{comma}")
+                  return "\n".join(out)
+              return pat.sub(_repl, text), changed
+
           www_pins = os.path.join("www", "src", "Data", "Pins.ts")
           if extra_slots and os.path.isfile(www_pins):
               txt = read_text(www_pins)
+              orig_pins = txt
               if "BUTTON_PRESS_MACRO_7" not in txt:
-                  m_p6 = re.search(r'([ \t]*BUTTON_PRESS_MACRO_6\s*:\s*\d+)(,?)', txt)
+                  # 4a. Numerische ID-Definitionen (BUTTON_PRESS_MACRO_6: 49 -> _7: 143, _8: 144)
+                  m_p6 = re.search(r'^([ \t]*BUTTON_PRESS_MACRO_6\s*:\s*\d+)(,?)', txt, flags=re.MULTILINE)
                   if m_p6:
                       indent = re.match(r'[ \t]*', m_p6.group(1)).group(0)
                       add_lines = "".join(
                           f"\n{indent}BUTTON_PRESS_MACRO_{s}: {eid},"
                           for s, eid in extra_slots
                       )
-                      # Immer ein Komma nach BUTTON_PRESS_MACRO_6 erzwingen
                       txt = txt[:m_p6.start()] + m_p6.group(1) + "," + add_lines + txt[m_p6.end():]
-                      write_text(www_pins, txt)
-                      print(f"[OK] {www_pins}: {len(extra_slots)} Makro-Pin-IDs ergaenzt.")
+                  # 4b. Eventuelle Gruppen-/Array-Listen in derselben Datei (z. B. Pin-Kategorien)
+                  txt, _ = expand_array_action_lines(txt, extra_slots)
+              if txt != orig_pins:
+                  write_text(www_pins, txt)
+                  print(f"[OK] {www_pins}: IDs & Gruppen fuer Makro 7..{TARGET_SLOTS} ergaenzt.")
 
           www_src = os.path.join("www", "src")
           if os.path.isdir(www_src):
               for root_dir, _, files in os.walk(www_src):
+                  rel_dir = os.path.relpath(root_dir, www_src).replace("\\", "/").lower()
+                  in_locales = rel_dir.startswith("locales")
+
                   for fn in files:
                       if not fn.endswith((".ts", ".tsx", ".js", ".jsx", ".json")):
                           continue
                       fp = os.path.join(root_dir, fn)
+                      if os.path.normpath(fp) == os.path.normpath(www_pins):
+                          continue
+
                       txt = read_text(fp)
                       orig_txt = txt
+                      fn_low = fn.lower()
+                      is_json = fn_low.endswith(".json")
+                      is_macro_file = "macro" in fn_low or "macro" in rel_dir
 
-                      txt = re.sub(r'(MAX_MACRO_SLOTS\s*=\s*)\d+', rf'\g<1>{TARGET_SLOTS}', txt)
-                      txt = re.sub(r'(MAX_MACRO_INPUTS\s*=\s*)\d+', rf'\g<1>{TARGET_INPUTS}', txt)
+                      # 4c. Globale Web-UI Konstanten
+                      txt = re.sub(r'(\bMAX_MACRO_SLOTS\s*=\s*)\d+', rf'\g<1>{TARGET_SLOTS}', txt)
+                      txt = re.sub(r'(\bMAX_MACRO_INPUTS\s*=\s*)\d+', rf'\g<1>{TARGET_INPUTS}', txt)
+                      txt = re.sub(r'(\bMAX_MACRO_LIMIT\s*=\s*)\d+', rf'\g<1>{TARGET_SLOTS}', txt)
+                      txt = re.sub(r'(\bMAX_MACRO_INPUT_LIMIT\s*=\s*)\d+', rf'\g<1>{TARGET_INPUTS}', txt)
 
-                      is_pinmap = "pinmapping" in fn.lower()
-                      if extra_slots and is_pinmap and "BUTTON_PRESS_MACRO_6" in txt and "BUTTON_PRESS_MACRO_7" not in txt:
-                          m_loc = re.search(r'([ \t]*"?BUTTON_PRESS_MACRO_6"?\s*:\s*[^\n]+)', txt)
-                          if m_loc:
-                              line6 = m_loc.group(1).rstrip()
-                              had_comma = line6.endswith(",")
-                              base6 = line6 if had_comma else (line6 + ",")
-                              new_lines = [base6]
-                              for idx_i, (s, _) in enumerate(extra_slots):
-                                  ln = base6.replace("BUTTON_PRESS_MACRO_6", f"BUTTON_PRESS_MACRO_{s}")
-                                  ln = re.sub(r'(?<![0-9A-Za-z_])6(?![0-9A-Za-z_])', str(s), ln)
-                                  if not had_comma and idx_i == len(extra_slots) - 1 and ln.endswith(","):
-                                      ln = ln[:-1]
-                                  new_lines.append(ln)
-                              txt = txt[:m_loc.start()] + "\n".join(new_lines) + txt[m_loc.end():]
+                      # 4d. Spezifische Patches fuer InputMacroAddonPage / Macro-Komponenten
+                      if is_macro_file:
+                          txt = re.sub(r'(\bMACRO_LIMIT\s*=\s*)\d+', rf'\g<1>{TARGET_SLOTS}', txt)
+                          txt = re.sub(r'(\bMACRO_INPUT_LIMIT\s*=\s*)\d+', rf'\g<1>{TARGET_INPUTS}', txt)
+                          txt = re.sub(r'(\bMAX_MACROS\s*=\s*)\d+', rf'\g<1>{TARGET_SLOTS}', txt)
+                          txt = re.sub(
+                              r'(\bmacroList\.length\s*(?:<|<=|>=|===|==)\s*)6\b',
+                              rf'\g<1>{TARGET_SLOTS}',
+                              txt
+                          )
+                          txt = re.sub(
+                              r'(\bmacroInputs\.length\s*(?:<|<=|>=|===|==)\s*)30\b',
+                              rf'\g<1>{TARGET_INPUTS}',
+                              txt
+                          )
+                          txt = re.sub(
+                              r'(Array\s*\(\s*)6(\s*\))',
+                              rf'\g<1>{TARGET_SLOTS}\g<2>',
+                              txt
+                          )
+                          txt = re.sub(
+                              r'(Array\.from\s*\(\s*\{\s*length\s*:\s*)6(\s*\})',
+                              rf'\g<1>{TARGET_SLOTS}\g<2>',
+                              txt
+                          )
+                          # Yup / Schema-Limits in Macro-Seiten
+                          txt = re.sub(
+                              r'(macroList\s*:\s*yup\.array\([\s\S]{0,120}?\.max\s*\(\s*)6(\s*\))',
+                              rf'\g<1>{TARGET_SLOTS}\g<2>',
+                              txt
+                          )
+                          txt = re.sub(
+                              r'(macroInputs\s*:\s*yup\.array\([\s\S]{0,120}?\.max\s*\(\s*)30(\s*\))',
+                              rf'\g<1>{TARGET_INPUTS}\g<2>',
+                              txt
+                          )
+
+                      # 4e. Alle Sprachdateien unter www/src/Locales (en, de-DE, etc.)
+                      if extra_slots and in_locales and "BUTTON_PRESS_MACRO_6" in txt and "BUTTON_PRESS_MACRO_7" not in txt:
+                          txt, _ = expand_key_value_entry(txt, extra_slots, is_json_file=is_json)
+
+                      # 4f. Pin-Mapping UI-Dateien & Dropdown-Gruppen ausserhalb Locales
+                      if extra_slots and not in_locales and "BUTTON_PRESS_MACRO_6" in txt and "BUTTON_PRESS_MACRO_7" not in txt:
+                          txt, arr_ok = expand_array_action_lines(txt, extra_slots)
+                          if not arr_ok and "pinmapping" in fn_low:
+                              txt, _ = expand_key_value_entry(txt, extra_slots, is_json_file=is_json)
 
                       if txt != orig_txt:
                           write_text(fp, txt)
@@ -557,6 +648,7 @@ jobs:
               bool suppressL1UntilRelease = false;
               bool suppressR1UntilRelease = false;
               bool webMacroActive = false;
+              bool prevWebMacroActive = false;
 
               bool isPlaying = false;
               const MacroSequence* activeSeq = nullptr;
@@ -604,11 +696,17 @@ jobs:
               RuntimeState& s = state();
               const uint64_t nowUs = time_us_64();
               const uint32_t rawButtons = gamepad->state.buttons;
+              const uint8_t  rawDpad    = gamepad->state.dpad;
 
               const bool selectNow = (rawButtons & BANK_SWITCH_MODIFIER) != 0;
               const bool l1Now     = (rawButtons & COMBO_1_BUTTON) != 0;
               const bool r1Now     = (rawButtons & COMBO_2_BUTTON) != 0;
               const bool startNow  = (rawButtons & GAMEPAD_MASK_S2) != 0;
+
+              // Jede andere Taste oder Richtung ausser Select/L1/R1 (z. B. Web-Makro-Kombi)
+              const uint32_t otherNonComboButtons =
+                  rawButtons & ~(BANK_SWITCH_MODIFIER | COMBO_1_BUTTON | COMBO_2_BUTTON);
+              const bool anyOtherInput = (otherNonComboButtons != 0) || (rawDpad != 0);
 
               const bool selectPressed  = selectNow && !s.prevSelect;
               const bool selectReleased = !selectNow && s.prevSelect;
@@ -622,51 +720,69 @@ jobs:
                   s.suppressR1UntilRelease = false;
               }
 
+              // 0. Web-Makro-Schutz: Verhindert Bankwechsel, wenn Select fuer ein Web-Makro
+              //    (inkl. exklusiver Makros, die gamepad->state leeren) genutzt wurde.
+              if (s.webMacroActive) {
+                  s.selectConsumed = true;
+                  s.prevWebMacroActive = true;
+              } else if (s.prevWebMacroActive) {
+                  if (selectNow) {
+                      s.selectConsumed = true;
+                  }
+                  s.prevWebMacroActive = false;
+              }
+
               // 1. Select gedrueckt
               if (selectPressed) {
-                  s.selectConsumed = false;
-                  if (startNow) {
+                  if (!s.webMacroActive && !s.prevWebMacroActive && !s.selectConsumed) {
+                      s.selectConsumed = false;
+                  }
+                  if (s.webMacroActive || startNow || anyOtherInput) {
                       s.selectConsumed = true;
                   } else if (l1Now) {
                       s.selectConsumed = true;
                       s.suppressL1UntilRelease = true;
-                      if (!s.isPlaying && !s.webMacroActive) {
+                      if (!s.isPlaying) {
                           startSequence(&BANKS[s.currentBank].combo1, nowUs);
                       }
                   } else if (r1Now) {
                       s.selectConsumed = true;
                       s.suppressR1UntilRelease = true;
-                      if (!s.isPlaying && !s.webMacroActive) {
+                      if (!s.isPlaying) {
                           startSequence(&BANKS[s.currentBank].combo2, nowUs);
                       }
                   }
               }
 
-              // 2. Waehrend Select gehalten wird: L1/R1 konsumiert Select IMMER (auch waehrend Makro laeuft)
+              // 2. Waehrend Select gehalten wird: jede weitere Eingabe (L1, R1, Start,
+              //    Web-Makro-Taste, D-Pad) blockiert den Bankwechsel beim Loslassen.
               if (selectNow) {
-                  if (startNow) {
+                  if (s.webMacroActive || startNow || anyOtherInput) {
                       s.selectConsumed = true;
                   } else {
                       if (l1Pressed || l1Now) {
                           s.selectConsumed = true;
                           s.suppressL1UntilRelease = true;
-                          if (l1Pressed && !s.isPlaying && !s.webMacroActive) {
+                          if (l1Pressed && !s.isPlaying) {
                               startSequence(&BANKS[s.currentBank].combo1, nowUs);
                           }
                       }
                       if (r1Pressed || r1Now) {
                           s.selectConsumed = true;
                           s.suppressR1UntilRelease = true;
-                          if (r1Pressed && !s.isPlaying && !s.webMacroActive) {
+                          if (r1Pressed && !s.isPlaying) {
                               startSequence(&BANKS[s.currentBank].combo2, nowUs);
                           }
                       }
                   }
               }
 
-              // 3. On-Release-Logik: Select ohne Combo/Hotkey losgelassen -> naechste Bank
-              if (selectReleased && !s.selectConsumed) {
-                  s.currentBank = (s.currentBank + 1U) % NUM_BANKS;
+              // 3. On-Release-Logik: Nur reines Select-Antippen schaltet die Bank weiter
+              if (selectReleased) {
+                  if (!s.selectConsumed && !s.webMacroActive) {
+                      s.currentBank = (s.currentBank + 1U) % NUM_BANKS;
+                  }
+                  s.selectConsumed = false;
               }
 
               s.prevSelect = selectNow;
@@ -681,7 +797,7 @@ jobs:
                   return;
               }
 
-              // 5. Trigger-Tasten unterdruecken (kein PS4-Share- oder L1/R1-Leak am Ende)
+              // 5. Trigger-Tasten unterdruecken (kein PS4-Share- oder L1/R1-Leak)
               if (SUPPRESS_SELECT_OUTPUT) {
                   gamepad->state.buttons &= ~BANK_SWITCH_MODIFIER;
               }
@@ -755,12 +871,10 @@ jobs:
               print("[OK] #include in src/gp2040.cpp eingefuegt.")
 
           if "HardcodedMacros::process(" not in src:
-              # Gamepad-Variablennamen aus ->hotkey() ermitteln (matcht auch Zuweisungen)
               m_hk = re.search(r'^([ \t]*)[^\n]*\b(\w+)->hotkey\(\)[^\n]*$', src, flags=re.MULTILINE)
               gp_var = m_hk.group(2) if m_hk else "gamepad"
               hk_end = m_hk.end() if m_hk else 0
 
-              # Bevorzugt direkt NACH Core0 addons.processAddons() (nach hotkey() & Web-Makros)
               m_addons = re.search(
                   r'^([ \t]*)addons\.processAddons\(\s*(?:ADDON_PROCESS::CORE0_INPUT)?\s*\);',
                   src[hk_end:],
@@ -787,7 +901,6 @@ jobs:
           print("=== [D] Patche OLED-Statusanzeige fuer aktive Bank ===")
           oled_patched = False
 
-          # Modernes GP2040-CE (v0.7.8+): src/display/ui/screens/ButtonLayoutScreen.cpp
           btn_screen = os.path.join("src", "display", "ui", "screens", "ButtonLayoutScreen.cpp")
           if os.path.isfile(btn_screen):
               txt = read_text(btn_screen)
@@ -806,7 +919,6 @@ jobs:
                           oled_patched = True
                           print(f"[OK] OLED-Bankanzeige in {btn_screen} eingefuegt.")
 
-          # Aelteres GP2040-CE: src/addons/i2cdisplay.cpp
           if not oled_patched:
               i2c_disp = os.path.join("src", "addons", "i2cdisplay.cpp")
               if os.path.isfile(i2c_disp):
@@ -860,7 +972,6 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release
           )
 
-          # Pico SDK: Tag pinnen falls angegeben, sonst lokales Submodule bevorzugen
           PICO_TAG="${{ inputs.pico_sdk_tag }}"
           if [ -n "$PICO_TAG" ]; then
             CMAKE_ARGS+=(-DPICO_SDK_FETCH_FROM_GIT=ON -DPICO_SDK_FETCH_FROM_GIT_TAG="$PICO_TAG")
@@ -868,9 +979,8 @@ jobs:
             CMAKE_ARGS+=(-DPICO_SDK_FETCH_FROM_GIT=ON)
           fi
 
-          # Falls Web-UI bewusst deaktiviert wurde und kein www/build existiert
           if [ "${{ inputs.build_webui }}" != "true" ] && [ ! -d "www/build" ]; then
-            echo "::warning::build_webui=false und kein www/build vorhanden - uebergebe SKIP_WEBCONFIG Flag falls unterstuetzt."
+            echo "::warning::build_webui=false und kein www/build vorhanden - lege leeres www/build an."
             mkdir -p www/build
           fi
 
