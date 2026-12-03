@@ -15,11 +15,21 @@ on:
         description: "CMake Build-Typ"
         required: false
         default: "Release"
+      patch_split_mode:
+        description: "Aufteilung der Einzel-Patches"
+        required: false
+        default: "per_file"
+        type: choice
+        options:
+          - per_file
+          - by_layer
 
 env:
   BUILD_TYPE: ${{ github.event.inputs.build_type || 'Release' }}
   BOARD_CONFIG: ${{ github.event.inputs.board_config || 'Pico2W' }}
   BASE_BOARD_FALLBACK: ${{ github.event.inputs.base_board_fallback || 'Pico' }}
+  PATCH_SPLIT_MODE: ${{ github.event.inputs.patch_split_mode || 'per_file' }}
+  PATCH_DIR: "patches/16-macros"
   PICO_SDK_VERSION: "2.3.1"
   ARM_TOOLCHAIN_VERSION: "15.3.rel1"
   CMAKE_VERSION: "3.31.6"
@@ -65,7 +75,7 @@ jobs:
 
           URLS=(
             "https://developer.arm.com/-/media/Files/downloads/gnu/15.3.Rel1/binrel/arm-gnu-toolchain-15.3.Rel1-x86_64-arm-none-eabi.tar.xz"
-            "https://developer.arm.com/-/media/Files/downloads/gnu/15.3.rel1/binrel/arm-gnu-toolchain-15.3.Rel1-x86_64-arm-none-eabi.tar.xz"
+            "https://developer.arm.com/-/media/Files/downloads/gnu/15.3.rel1/binrel/arm-gnu-toolchain-15.3.rel1-x86_64-arm-none-eabi.tar.xz"
             "https://developer.arm.com/-/media/Files/downloads/gnu/15.2.rel1/binrel/arm-gnu-toolchain-15.2.rel1-x86_64-arm-none-eabi.tar.xz"
             "https://developer.arm.com/-/media/Files/downloads/gnu/14.3.rel1/binrel/arm-gnu-toolchain-14.3.rel1-x86_64-arm-none-eabi.tar.xz"
             "https://developer.arm.com/-/media/Files/downloads/gnu/14.2.rel1/binrel/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi.tar.xz"
@@ -92,7 +102,7 @@ jobs:
           rm -f /tmp/arm-toolchain.tar.xz
           echo "$HOME/arm-toolchain/bin" >> "$GITHUB_PATH"
           "$HOME/arm-toolchain/bin/arm-none-eabi-gcc" --version
-          
+
       - name: Setup Node.js for Web-UI
         uses: actions/setup-node@v4
         with:
@@ -106,27 +116,36 @@ jobs:
             https://github.com/raspberrypi/pico-sdk.git pico-sdk
           echo "PICO_SDK_PATH=${GITHUB_WORKSPACE}/pico-sdk" >> "$GITHUB_ENV"
 
-      - name: Apply the repository's 16-macro Option A patch
+      - name: Prepare and split 16-macro patch into individual files
         run: |
           set -euo pipefail
-          if grep -q '^#define MAX_MACRO_LIMIT 16$' headers/addons/input_macro.h; then
-            echo "16-macro patch is already applied, skipping."
+          shopt -s nullglob
+          EXISTING_PATCHES=("${PATCH_DIR}"/*.patch)
+
+          if [ "${#EXISTING_PATCHES[@]}" -gt 0 ]; then
+            echo "Verwende vorhandene Einzel-Patches aus ${PATCH_DIR}:"
+            printf '  - %s\n' "${EXISTING_PATCHES[@]}"
             exit 0
           fi
 
           python3 - <<'PY'
           from pathlib import Path
           import base64
+          import os
           import re
 
-          workflow = Path(".github/workflows/gp2040ce_16_macros_optionA_v2.yml").read_text(encoding="utf-8")
+          out_dir = Path(os.environ["PATCH_DIR"])
+          out_dir.mkdir(parents=True, exist_ok=True)
+          split_mode = os.environ.get("PATCH_SPLIT_MODE", "per_file")
+
+          workflow_path = Path(".github/workflows/gp2040ce_16_macros_optionA_v2.yml")
+          workflow = workflow_path.read_text(encoding="utf-8")
           begin = "base64 -d << 'EOF_PATCH_B64'"
           end = "EOF_PATCH_B64"
           if begin not in workflow:
               raise SystemExit("Could not find the embedded Option A patch in the source workflow")
 
           after_begin = workflow.split(begin, 1)[1]
-          # Rest der Startzeile (z. B. Umleitung "> 16_macros_optionA.patch") überspringen
           body = after_begin.split("\n", 1)[1]
 
           lines = []
@@ -145,12 +164,92 @@ jobs:
           if not found_end:
               raise SystemExit(f"End-Marker {end!r} wurde nicht gefunden")
 
-          patch = base64.b64decode("".join(lines), validate=True)
-          Path("16_macros_optionA.patch").write_bytes(patch)
+          patch_bytes = base64.b64decode("".join(lines), validate=True)
+          patch_text = patch_bytes.decode("utf-8")
+
+          chunks = re.split(r"(?m)(?=^diff --git )", patch_text)
+          file_patches = []
+          for chunk in chunks:
+              if not chunk.startswith("diff --git "):
+                  continue
+              first_line = chunk.splitlines()[0]
+              m = re.match(r'^diff --git "?a/(.+?)"? "?b/(.+?)"?$', first_line)
+              rel_path = m.group(2) if m else f"unknown_{len(file_patches) + 1}"
+              if not chunk.endswith("\n"):
+                  chunk += "\n"
+              file_patches.append((rel_path, chunk))
+
+          if not file_patches:
+              raise SystemExit("Keine 'diff --git'-Blöcke im dekodierten Patch gefunden.")
+
+          created = []
+          if split_mode == "by_layer":
+              layers = [
+                  ("01_proto", lambda p: p.startswith("proto/")),
+                  ("02_headers", lambda p: p.startswith("headers/")),
+                  ("03_src", lambda p: p.startswith("src/")),
+                  ("04_configs", lambda p: p.startswith("configs/")),
+                  ("05_webui", lambda p: p.startswith("www/")),
+                  ("06_other", lambda p: True),
+              ]
+              buckets = {name: [] for name, _ in layers}
+              for rel_path, chunk in file_patches:
+                  for name, matcher in layers:
+                      if matcher(rel_path):
+                          buckets[name].append(chunk)
+                          break
+
+              for name, _ in layers:
+                  if buckets[name]:
+                      fname = f"{name}.patch"
+                      (out_dir / fname).write_bytes("".join(buckets[name]).encode("utf-8"))
+                      created.append(fname)
+          else:
+              for idx, (rel_path, chunk) in enumerate(file_patches, start=1):
+                  safe_name = re.sub(r"[^A-Za-z0-9._-]+", "__", rel_path).strip("_")
+                  fname = f"{idx:02d}_{safe_name}.patch"
+                  (out_dir / fname).write_bytes(chunk.encode("utf-8"))
+                  created.append(fname)
+
+          (out_dir / "series").write_text("\n".join(created) + "\n", encoding="utf-8")
+          print(f"{len(created)} Einzel-Patches erstellt (Modus: {split_mode}):")
+          for fname in created:
+              print(f"  - {out_dir / fname}")
           PY
 
-          git apply --check 16_macros_optionA.patch
-          git apply --verbose 16_macros_optionA.patch
+      - name: Upload split 16-macro patches
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: GP2040-CE-16macros-patches-${{ env.PATCH_SPLIT_MODE }}
+          path: ${{ env.PATCH_DIR }}/*
+          if-no-files-found: ignore
+
+      - name: Apply individual 16-macro patches
+        run: |
+          set -euo pipefail
+          if [ -f "${PATCH_DIR}/series" ]; then
+            mapfile -t PATCH_FILES < <(sed "/^[[:space:]]*$/d; /^[[:space:]]*#/d; s|^|${PATCH_DIR}/|" "${PATCH_DIR}/series")
+          else
+            shopt -s nullglob
+            PATCH_FILES=("${PATCH_DIR}"/*.patch)
+          fi
+
+          if [ "${#PATCH_FILES[@]}" -eq 0 ]; then
+            echo "Keine Patch-Dateien in ${PATCH_DIR} gefunden." >&2
+            exit 1
+          fi
+
+          for patch_file in "${PATCH_FILES[@]}"; do
+            echo "=== Patch: ${patch_file} ==="
+            if git apply --reverse --check "$patch_file" 2>/dev/null; then
+              echo "Bereits angewendet, überspringe: ${patch_file}"
+            else
+              git apply --check "$patch_file"
+              git apply --verbose "$patch_file"
+            fi
+          done
+
           grep -q '^#define MAX_MACRO_LIMIT 16$' headers/addons/input_macro.h
 
       - name: Ensure Pico2W board config and RP2350 env.cmake exist
