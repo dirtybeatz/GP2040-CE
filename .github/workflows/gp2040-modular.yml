@@ -114,6 +114,9 @@ on:
         default: ""
         type: string
 
+permissions:
+  contents: read
+
 jobs:
   build-modular:
     runs-on: ubuntu-24.04
@@ -153,7 +156,9 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             ninja-build \
             protobuf-compiler \
-            python3-protobuf
+            python3-protobuf \
+            pkg-config \
+            libusb-1.0-0-dev
           command -v cmake >/dev/null || sudo apt-get install -y --no-install-recommends cmake
           python3 -c "import google.protobuf; print('Protobuf OK:', google.protobuf.__version__)"
 
@@ -163,8 +168,13 @@ jobs:
           BOARD_CHOICE: ${{ inputs.board }}
           CUSTOM_BOARD: ${{ inputs.custom_board }}
         run: |
+          CUSTOM_BOARD="$(printf '%s' "$CUSTOM_BOARD" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
           TARGET_BOARD="${CUSTOM_BOARD:-$BOARD_CHOICE}"
+          TARGET_BOARD="${TARGET_BOARD%/}"
+          ARTIFACT_BOARD="${TARGET_BOARD//\//-}"
+
           echo "TARGET_BOARD=$TARGET_BOARD" >> "$GITHUB_ENV"
+          echo "ARTIFACT_BOARD=$ARTIFACT_BOARD" >> "$GITHUB_ENV"
           echo "Gewaehltes Board: $TARGET_BOARD"
 
           if [ ! -d "configs/$TARGET_BOARD" ]; then
@@ -244,17 +254,20 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release \
             -DPICO_SDK_FETCH_FROM_GIT=ON \
             "${EXTRA_ARGS[@]}"
-          test -f www/build/index.html || test -f www/dist/index.html
           cmake --build build --parallel
+          test -f www/build/index.html || test -f www/dist/index.html
 
       - name: "EEPROM Config_size Report"
         if: always()
         shell: bash
         run: |
-          PB_H=$(find build -name "config.pb.h" 2>/dev/null | head -n 1)
+          PB_H=""
+          if [ -d build ]; then
+            PB_H=$(find build -name "config.pb.h" 2>/dev/null | head -n 1 || true)
+          fi
           if [ -n "$PB_H" ]; then
-            SIZE=$(grep -E "#define\s+Config_size\s+" "$PB_H" | awk '{print $3}')
-            if [ -n "$SIZE" ]; then
+            SIZE=$(grep -E "#define[[:space:]]+Config_size[[:space:]]+" "$PB_H" | head -n 1 | awk '{print $3}' | tr -dc '0-9' || true)
+            if [[ "$SIZE" =~ ^[0-9]+$ ]]; then
               LIMIT=32768
               FREE=$((LIMIT - SIZE))
               echo "### EEPROM-Auslastung (nanopb)" >> "$GITHUB_STEP_SUMMARY"
@@ -271,7 +284,7 @@ jobs:
             echo "config.pb.h nicht gefunden (Build moeglicherweise vor nanopb abgebrochen)."
           fi
           echo "--- Kontrolle eingebettete Web-UI (fsdata) ---"
-          find build lib -maxdepth 3 -iname "*fsdata*" -ls || true
+          find build lib -maxdepth 3 -iname "*fsdata*" -ls 2>/dev/null || true
 
       - name: Fertige .uf2 Datei sammeln & pruefen
         shell: bash
@@ -283,6 +296,6 @@ jobs:
       - name: Firmware-Artifact hochladen (.uf2)
         uses: actions/upload-artifact@v4
         with:
-          name: GP2040-CE-${{ env.TARGET_BOARD }}-Modular
+          name: GP2040-CE-${{ env.ARTIFACT_BOARD }}-Modular
           path: release_out/*.uf2
           if-no-files-found: error
