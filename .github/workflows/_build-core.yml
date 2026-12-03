@@ -681,7 +681,14 @@ jobs:
           CUSTOM_PATCH_COMMAND: ${{ fromJSON(needs.prepare-matrix.outputs.config).custom_patch_command }}
           WIFI_SSID: ${{ secrets.WIFI_SSID }}
           WIFI_PASSWORD: ${{ secrets.WIFI_PASSWORD }}
-        run: bash -euo pipefail -c "$CUSTOM_PATCH_COMMAND"
+        run: |
+          CMD="$CUSTOM_PATCH_COMMAND"
+          if [ ! -d skripte ] && [ -d scripts ] && [[ "$CMD" == *"skripte/"* ]]; then
+            echo "::warning::Pfad 'skripte/' im Custom Patch-Hook automatisch auf 'scripts/' umgeschrieben."
+            CMD="$(printf '%s' "$CMD" | sed 's|skripte/|scripts/|g')"
+          fi
+          echo "Fuehre aus: $CMD"
+          bash -euo pipefail -c "$CMD"
 
       - name: Firmware inkl. voller Web-UI kompilieren (CMake, Vite, makefsdata & Ninja)
         shell: bash
