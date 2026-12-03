@@ -1,0 +1,67 @@
+--- a/www/src/Pages/InputMacroAddonPage.tsx
++++ b/www/src/Pages/InputMacroAddonPage.tsx
+@@ -34,7 +34,7 @@
+ 	{ label: 'InputMacroAddon:input-macro-type.toggle', value: 3 },
+ ];
+ const MACRO_INPUTS_MAX = 30;
+-const MACRO_LIMIT = 6;
++const MACRO_LIMIT = 16;
+ 
+ const schema = yup.object().shape({
+ 	macroList: yup.array().of(
+--- a/www/src/Locales/de-DE/PinMapping.jsx
++++ b/www/src/Locales/de-DE/PinMapping.jsx
+@@ -46,5 +46,15 @@
+ 		BUTTON_PRESS_MACRO_4: 'Makro 4',
+ 		BUTTON_PRESS_MACRO_5: 'Makro 5',
+ 		BUTTON_PRESS_MACRO_6: 'Makro 6',
++		BUTTON_PRESS_MACRO_7: 'Makro 7',
++		BUTTON_PRESS_MACRO_8: 'Makro 8',
++		BUTTON_PRESS_MACRO_9: 'Makro 9',
++		BUTTON_PRESS_MACRO_10: 'Makro 10',
++		BUTTON_PRESS_MACRO_11: 'Makro 11',
++		BUTTON_PRESS_MACRO_12: 'Makro 12',
++		BUTTON_PRESS_MACRO_13: 'Makro 13',
++		BUTTON_PRESS_MACRO_14: 'Makro 14',
++		BUTTON_PRESS_MACRO_15: 'Makro 15',
++		BUTTON_PRESS_MACRO_16: 'Makro 16',
+ 	},
+ };
+--- a/www/src/Locales/en/PinMapping.jsx
++++ b/www/src/Locales/en/PinMapping.jsx
+@@ -75,6 +75,16 @@
+ 		BUTTON_PRESS_MACRO_4: 'Macro 4',
+ 		BUTTON_PRESS_MACRO_5: 'Macro 5',
+ 		BUTTON_PRESS_MACRO_6: 'Macro 6',
++		BUTTON_PRESS_MACRO_7: 'Macro 7',
++		BUTTON_PRESS_MACRO_8: 'Macro 8',
++		BUTTON_PRESS_MACRO_9: 'Macro 9',
++		BUTTON_PRESS_MACRO_10: 'Macro 10',
++		BUTTON_PRESS_MACRO_11: 'Macro 11',
++		BUTTON_PRESS_MACRO_12: 'Macro 12',
++		BUTTON_PRESS_MACRO_13: 'Macro 13',
++		BUTTON_PRESS_MACRO_14: 'Macro 14',
++		BUTTON_PRESS_MACRO_15: 'Macro 15',
++		BUTTON_PRESS_MACRO_16: 'Macro 16',
+ 		CUSTOM_BUTTON_COMBO: 'Assigned to multi mapping',
+ 		BUTTON_PRESS_E1: 'Extra 1',
+ 		BUTTON_PRESS_E2: 'Extra 2',
+--- a/www/src/Locales/en/Proto/GpioAction.jsx
++++ b/www/src/Locales/en/Proto/GpioAction.jsx
+@@ -47,6 +47,16 @@
+ 	BUTTON_PRESS_MACRO_4: 'Macro 4',
+ 	BUTTON_PRESS_MACRO_5: 'Macro 5',
+ 	BUTTON_PRESS_MACRO_6: 'Macro 6',
++	BUTTON_PRESS_MACRO_7: 'Macro 7',
++	BUTTON_PRESS_MACRO_8: 'Macro 8',
++	BUTTON_PRESS_MACRO_9: 'Macro 9',
++	BUTTON_PRESS_MACRO_10: 'Macro 10',
++	BUTTON_PRESS_MACRO_11: 'Macro 11',
++	BUTTON_PRESS_MACRO_12: 'Macro 12',
++	BUTTON_PRESS_MACRO_13: 'Macro 13',
++	BUTTON_PRESS_MACRO_14: 'Macro 14',
++	BUTTON_PRESS_MACRO_15: 'Macro 15',
++	BUTTON_PRESS_MACRO_16: 'Macro 16',
+ 	CUSTOM_BUTTON_COMBO: 'Assigned to multi mapping',
+ 	BUTTON_PRESS_E1: 'Extra 1',
+ 	BUTTON_PRESS_E2: 'Extra 2',
