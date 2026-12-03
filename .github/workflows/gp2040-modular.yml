@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       board:
-        description: "Board auswaehlen (oder unten custom_board fuer eigenen Ordnernamen nutzen)"
+        description: "Einzelnes Preset-Board (wird ignoriert, wenn custom_boards oder build_all_presets aktiv ist)"
         required: true
         default: "FlatboxRev4"
         type: choice
@@ -18,11 +18,16 @@ on:
           - PicoFightingBoard
           - RP2040AdvancedBreakoutBoard
           - GP2040
-      custom_board:
-        description: "Optional: Eigener Board-Ordnername aus configs/ (z. B. FlatboxUltra, Haute42COSMOX, Haute42S16)"
+      custom_boards:
+        description: "Optional: Ein oder mehrere Board-Ordner aus configs/, kommagetrennt (z. B. FlatboxRev4, Haute42, Pico)"
         required: false
         default: ""
         type: string
+      build_all_presets:
+        description: "Alle Preset-Boards aus der Auswahl oben parallel bauen"
+        required: false
+        default: false
+        type: boolean
       enable_8_macros:
         description: "Patch 01: 8 Web-UI-Makro-Slots aktivieren (alle Profile + Web-UI)"
         required: false
@@ -118,8 +123,105 @@ permissions:
   contents: read
 
 jobs:
-  build-modular:
+  prepare-matrix:
+    name: Boards validieren & Matrix erstellen
     runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.set-matrix.outputs.matrix }}
+
+    steps:
+      - name: Repository auschecken (ohne Submodules fuer schnelle Pruefung)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Ziel-Boards & Skript-Ordner pruefen
+        id: set-matrix
+        shell: bash
+        env:
+          BOARD_CHOICE: ${{ inputs.board }}
+          CUSTOM_BOARDS: ${{ inputs.custom_boards }}
+          BUILD_ALL_PRESETS: ${{ inputs.build_all_presets }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import sys
+          from pathlib import Path
+
+          presets = [
+              "FlatboxRev4",
+              "FlatboxRev5",
+              "FlatboxRev5Southpaw",
+              "FlatboxRev5RGB",
+              "Haute42",
+              "Pico",
+              "PicoFightingBoard",
+              "RP2040AdvancedBreakoutBoard",
+              "GP2040",
+          ]
+
+          build_all = os.environ.get("BUILD_ALL_PRESETS", "").strip().lower() == "true"
+          custom_raw = os.environ.get("CUSTOM_BOARDS", "").strip()
+          board_choice = os.environ.get("BOARD_CHOICE", "").strip()
+
+          if build_all:
+              raw_boards = presets
+          elif custom_raw:
+              raw_boards = [b.strip().rstrip("/") for b in custom_raw.split(",") if b.strip()]
+          else:
+              raw_boards = [board_choice.rstrip("/")] if board_choice else []
+
+          boards = list(dict.fromkeys(b for b in raw_boards if b))
+
+          if not boards:
+              print("::error::Keine gueltigen Boards angegeben!", file=sys.stderr)
+              sys.exit(1)
+
+          if not Path("skripte").is_dir():
+              print("::error::Ordner 'skripte/' im Repository nicht gefunden (Gross-/Kleinschreibung pruefen)!", file=sys.stderr)
+              sys.exit(1)
+
+          configs_root = Path("configs").resolve()
+          missing = []
+          for b in boards:
+              candidate = (configs_root / b).resolve()
+              if not candidate.is_relative_to(configs_root) or not candidate.is_dir():
+                  missing.append(b)
+
+          if missing:
+              available = sorted(p.name for p in configs_root.iterdir() if p.is_dir()) if configs_root.is_dir() else []
+              print(f"::error::Folgende Board-Ordner wurden in configs/ nicht gefunden: {', '.join(missing)}", file=sys.stderr)
+              print("Verfuegbare Boards:\n" + "\n".join(available), file=sys.stderr)
+              sys.exit(1)
+
+          matrix_obj = {
+              "include": [
+                  {
+                      "board": b,
+                      "artifact": b.replace("/", "-").replace(" ", "_"),
+                  }
+                  for b in boards
+              ]
+          }
+
+          matrix_json = json.dumps(matrix_obj, separators=(",", ":"))
+          print(f"Geplante Boards ({len(boards)}): {', '.join(boards)}")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"matrix={matrix_json}\n")
+          PY
+
+  build-modular:
+    name: Build (${{ matrix.board }})
+    needs: prepare-matrix
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.prepare-matrix.outputs.matrix) }}
+    env:
+      TARGET_BOARD: ${{ matrix.board }}
+      ARTIFACT_BOARD: ${{ matrix.artifact }}
 
     steps:
       - name: Repository auschecken (inkl. Submodules)
@@ -161,33 +263,6 @@ jobs:
             libusb-1.0-0-dev
           command -v cmake >/dev/null || sudo apt-get install -y --no-install-recommends cmake
           python3 -c "import google.protobuf; print('Protobuf OK:', google.protobuf.__version__)"
-
-      - name: Ziel-Board & Skript-Ordner pruefen
-        shell: bash
-        env:
-          BOARD_CHOICE: ${{ inputs.board }}
-          CUSTOM_BOARD: ${{ inputs.custom_board }}
-        run: |
-          CUSTOM_BOARD="$(printf '%s' "$CUSTOM_BOARD" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
-          TARGET_BOARD="${CUSTOM_BOARD:-$BOARD_CHOICE}"
-          TARGET_BOARD="${TARGET_BOARD%/}"
-          ARTIFACT_BOARD="${TARGET_BOARD//\//-}"
-
-          echo "TARGET_BOARD=$TARGET_BOARD" >> "$GITHUB_ENV"
-          echo "ARTIFACT_BOARD=$ARTIFACT_BOARD" >> "$GITHUB_ENV"
-          echo "Gewaehltes Board: $TARGET_BOARD"
-
-          if [ ! -d "configs/$TARGET_BOARD" ]; then
-            echo "::error::Board-Ordner 'configs/$TARGET_BOARD' nicht gefunden! Verfuegbare Boards:"
-            ls -1 configs/
-            exit 1
-          fi
-
-          if [ ! -d "skripte" ]; then
-            echo "::error::Ordner 'skripte/' im Repository nicht gefunden (Gross-/Kleinschreibung pruefen)!"
-            exit 1
-          fi
-          ls -1 skripte/
 
       - name: "Patch 01: 8 Web-UI-Makros (Firmware, Protobuf, Web-UI)"
         if: ${{ inputs.enable_8_macros }}
@@ -270,13 +345,14 @@ jobs:
             if [[ "$SIZE" =~ ^[0-9]+$ ]]; then
               LIMIT=32768
               FREE=$((LIMIT - SIZE))
-              echo "### EEPROM-Auslastung (nanopb)" >> "$GITHUB_STEP_SUMMARY"
+              echo "### EEPROM-Auslastung – ${TARGET_BOARD} (nanopb)" >> "$GITHUB_STEP_SUMMARY"
               echo "| Kennzahl | Wert |" >> "$GITHUB_STEP_SUMMARY"
               echo "| :--- | :--- |" >> "$GITHUB_STEP_SUMMARY"
+              echo "| **Board** | \`${TARGET_BOARD}\` |" >> "$GITHUB_STEP_SUMMARY"
               echo "| **Generierte Config_size** | \`${SIZE} Bytes\` |" >> "$GITHUB_STEP_SUMMARY"
               echo "| **EEPROM-Limit** | \`${LIMIT} Bytes\` |" >> "$GITHUB_STEP_SUMMARY"
               echo "| **Freier Puffer** | \`${FREE} Bytes\` |" >> "$GITHUB_STEP_SUMMARY"
-              echo "Config_size: ${SIZE} / ${LIMIT} Bytes (frei: ${FREE} Bytes)"
+              echo "[${TARGET_BOARD}] Config_size: ${SIZE} / ${LIMIT} Bytes (frei: ${FREE} Bytes)"
             else
               echo "Config_size konnte aus $PB_H nicht gelesen werden."
             fi
