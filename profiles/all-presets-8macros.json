@@ -1,0 +1,33 @@
+{
+  "name": "All Preset Boards (8 Web-Macros + Banks + OLED)",
+  "release_prefix": "all-presets-8macros",
+  "boards": [],
+  "build_all_presets": true,
+  "pico_sdk_tag": "",
+  "arm_toolchain_version": "13.2.rel1",
+  "eeprom_limit_bytes": 32768,
+  "extra_cmake_args": "",
+  "custom_patch_command": "",
+  "patches": {
+    "enable_8_macros": true,
+    "max_macro_inputs": 20,
+    "enable_webconfig_buffers": true,
+    "min_webconfig_buffer": 32768,
+    "enable_hardcoded_banks": true,
+    "suppress_select_output": true,
+    "enable_oled_bank_status": true,
+    "enable_patch_05": true
+  },
+  "prune": {
+    "wii": true,
+    "he_trigger": true,
+    "extra_profiles": true,
+    "splash_image": false,
+    "pcf8575": false,
+    "reactive_led": true,
+    "keyboard_host": true,
+    "snes": true,
+    "rotary": true,
+    "buzzer": true
+  }
+}
