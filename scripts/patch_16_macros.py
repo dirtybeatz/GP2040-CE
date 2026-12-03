@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """
-Patch: 16 Web-UI-Makros fuer GP2040-CE (Firmware, Protobuf, Pin-Mapping & Web-UI).
+Patch: 16 Web-UI-Makros + 64-KB-FlashPROM fuer GP2040-CE (Pico 2 W / RP2350).
 Optional steuerbar ueber Umgebungsvariablen:
-  - MAX_MACROS        (Standard: 16)
-  - MAX_MACRO_INPUTS  (optional, z. B. 20 fuer 32-KB-EEPROM)
+  - MAX_MACROS         (Standard: 16)
+  - MAX_MACRO_INPUTS   (optional, z. B. 20; leer = Standard 30)
+  - EEPROM_SIZE_BYTES  (Standard: 65536 = 64 KB; muss durch 4096 teilbar sein)
 """
 
 import os
@@ -15,6 +16,7 @@ ROOT = Path(".")
 TARGET_MACROS = int(os.environ.get("MAX_MACROS", "16").strip() or "16")
 _raw_inputs = os.environ.get("MAX_MACRO_INPUTS", "").strip()
 TARGET_INPUTS = int(_raw_inputs) if _raw_inputs.isdigit() and int(_raw_inputs) > 0 else None
+TARGET_EEPROM_BYTES = int(os.environ.get("EEPROM_SIZE_BYTES", "65536").strip() or "65536")
 
 SKIP_DIRS = {"node_modules", "dist", "build", ".git"}
 
@@ -61,8 +63,7 @@ def find_highest_macro_n(text: str) -> int:
 def expand_macro_cases(src: str, target_macros: int) -> str:
     """
     Klammer-sicherer Parser fuer `case GpioAction::BUTTON_PRESS_MACRO_N:`.
-    Erkennt automatisch Fallthrough-Gruppen (z. B. `return true;`) sowie
-    einzelne Case-Bloecke mit Index-Zuweisungen (`macroPinMasks[5] = ...`).
+    Erkennt automatisch Fallthrough-Gruppen sowie einzelne Case-Bloecke mit Indizes.
     """
     case_re = re.compile(r"[ \t]*case\s+GpioAction::BUTTON_PRESS_MACRO_(\d+)\s*:")
     out: list[str] = []
@@ -83,7 +84,6 @@ def expand_macro_cases(src: str, target_macros: int) -> str:
             pos = after_colon
             continue
 
-        # Wenn der naechste Makro-Case bereits direkt folgt, erst beim letzten der Gruppe ansetzen
         if re.match(rf"\s*case\s+GpioAction::BUTTON_PRESS_MACRO_{n + 1}\b", src[after_colon:]):
             pos = after_colon
             continue
@@ -91,13 +91,11 @@ def expand_macro_cases(src: str, target_macros: int) -> str:
         indent_match = re.match(r"^([ \t]*)", m.group(0))
         indent = indent_match.group(1) if indent_match else ""
 
-        # Fallthrough-Gruppe pruefen: steht direkt darueber `case GpioAction::BUTTON_PRESS_MACRO_{n-1}:`?
         before_stripped = src[:start].rstrip()
         is_fallthrough = bool(
             re.search(rf"case\s+GpioAction::BUTTON_PRESS_MACRO_{n - 1}\s*:$", before_stripped)
         )
 
-        # Ende des Case-Blocks klammer-sicher suchen
         i = after_colon
         brace_depth = 0
         while i < length:
@@ -185,7 +183,57 @@ def expand_macro_cases(src: str, target_macros: int) -> str:
 
 
 def main() -> None:
-    print(f"=== Patch: {TARGET_MACROS} Web-UI-Makros gestartet ===")
+    print(f"=== Patch: {TARGET_MACROS} Web-UI-Makros + {TARGET_EEPROM_BYTES // 1024}-KB-EEPROM gestartet ===")
+
+    # 0. lib/FlashPROM/src/FlashPROM.h auf 64 KB (oder EEPROM_SIZE_BYTES) erweitern
+    if TARGET_EEPROM_BYTES > 32768:
+        if TARGET_EEPROM_BYTES % 4096 != 0:
+            raise ValueError(
+                f"EEPROM_SIZE_BYTES ({TARGET_EEPROM_BYTES}) muss ein Vielfaches von 4096 (Flash-Sektor) sein!"
+            )
+
+        hex_size = f"0x{TARGET_EEPROM_BYTES:X}"
+        fallback_start = f"0x{0x10200000 - TARGET_EEPROM_BYTES:08X}"
+
+        def patch_flashprom_h(content: str) -> str:
+            out = content
+            if "#include <hardware/regs/addressmap.h>" not in out:
+                out = out.replace(
+                    "#include <hardware/flash.h>",
+                    "#include <hardware/flash.h>\n#include <hardware/regs/addressmap.h>",
+                    1,
+                )
+            out = re.sub(
+                r"^#define\s+EEPROM_SIZE_BYTES\s+.*$",
+                f"#define EEPROM_SIZE_BYTES    {hex_size}           // Reserve {TARGET_EEPROM_BYTES // 1024}k of flash memory (divisible by 4096 & 256)",
+                out,
+                flags=re.MULTILINE,
+            )
+            if "PICO_FLASH_SIZE_BYTES - EEPROM_SIZE_BYTES" not in out:
+                addr_block = (
+                    "#if defined(XIP_BASE) && defined(PICO_FLASH_SIZE_BYTES)\n"
+                    "#define EEPROM_ADDRESS_START (XIP_BASE + PICO_FLASH_SIZE_BYTES - EEPROM_SIZE_BYTES)\n"
+                    "#else\n"
+                    f"#define EEPROM_ADDRESS_START _u({fallback_start})\n"
+                    "#endif"
+                )
+                out = re.sub(
+                    r"^#define\s+EEPROM_ADDRESS_START\s+.*$",
+                    addr_block,
+                    out,
+                    flags=re.MULTILINE,
+                )
+            return out
+
+        patch_file(
+            ROOT / "lib" / "FlashPROM" / "src" / "FlashPROM.h",
+            patch_flashprom_h,
+            required=True,
+            verify=lambda c: (
+                bool(re.search(rf"#define\s+EEPROM_SIZE_BYTES\s+{hex_size}\b", c, re.IGNORECASE))
+                and "PICO_FLASH_SIZE_BYTES - EEPROM_SIZE_BYTES" in c
+            ),
+        )
 
     # 1. headers/addons/input_macro.h (MAX_MACRO_LIMIT, macroPinMasks[16], optional MAX_MACRO_INPUT_LIMIT)
     def patch_input_macro_h(content: str) -> str:
@@ -308,8 +356,7 @@ def main() -> None:
 
         print(
             f"[INFO] Neue GpioAction IDs -> "
-            f"MACRO_{min(k for k in range(7, TARGET_MACROS + 1))}..MACRO_{TARGET_MACROS} "
-            f"({macro_ids[7]}..{macro_ids[TARGET_MACROS]})"
+            f"MACRO_7..MACRO_{TARGET_MACROS} ({macro_ids[7]}..{macro_ids[TARGET_MACROS]})"
         )
         updated_block = re.sub(r"\}\s*$", "\n".join(additions) + "\n}", enum_block)
         return content.replace(enum_block, updated_block, 1)
@@ -321,7 +368,7 @@ def main() -> None:
         verify=lambda c: f"BUTTON_PRESS_MACRO_{TARGET_MACROS}" in c,
     )
 
-    # 4. src/addons/input_macro.cpp erweitern (setup(), reinit(), isMacroButton, ...)
+    # 4. src/addons/input_macro.cpp erweitern
     def patch_input_macro_cpp(content: str) -> str:
         out = re.sub(
             r"(\bGpioAction\s+\w+\s*)\[\s*(?:6|8)\s*\]",
@@ -362,7 +409,7 @@ def main() -> None:
         verify=lambda c: f"BUTTON_PRESS_MACRO_{TARGET_MACROS}" in c,
     )
 
-    # 5. Weitere C++-Dateien in src/ und headers/ (config_utils.cpp, ButtonLayoutScreen.cpp, PinViewerScreen.h, ...)
+    # 5. Weitere C++-Dateien in src/ und headers/
     for file_path in walk_files(ROOT / "src") + walk_files(ROOT / "headers"):
         if file_path.name in ("input_macro.cpp", "input_macro.h"):
             continue
@@ -383,7 +430,6 @@ def main() -> None:
                 content,
             )
 
-            # A) switch-cases
             def repl_case(m: re.Match) -> str:
                 indent = re.match(r"^([ \t]*)", m.group(1)).group(1)
                 extras = "\n".join(
@@ -398,7 +444,6 @@ def main() -> None:
                 out,
             )
 
-            # B) Map-/Struct-Eintraege: { GpioAction::BUTTON_PRESS_MACRO_6, "M6" },
             def repl_pair(m: re.Match) -> str:
                 entry, second_arg, comma = m.group(1), m.group(2), m.group(3)
                 entries = [entry]
@@ -415,14 +460,12 @@ def main() -> None:
                 out,
             )
 
-            # C) Bereichsvergleiche: <= GpioAction::BUTTON_PRESS_MACRO_6
             out = re.sub(
                 rf"(<=\s*GpioAction::BUTTON_PRESS_MACRO_){bn}\b",
                 lambda m: f"{m.group(1)}{TARGET_MACROS}",
                 out,
             )
 
-            # D) Fallback fuer reine Listen-Eintraege (z. B. actionList in config_utils.cpp)
             if f"BUTTON_PRESS_MACRO_{TARGET_MACROS}" not in out:
                 def repl_bare(m: re.Match) -> str:
                     indent, ref, comma = m.group(1), m.group(2), m.group(3)
@@ -489,7 +532,6 @@ def main() -> None:
             if 6 <= bn < TARGET_MACROS:
                 before = updated
 
-                # A) TS Enum: BUTTON_PRESS_MACRO_6 = 59,
                 if re.search(rf"\bBUTTON_PRESS_MACRO_{bn}\s*=\s*\d+", updated):
                     def repl_ts_enum(m: re.Match) -> str:
                         indent, val, comma = m.group(1), m.group(2), m.group(3)
@@ -505,7 +547,6 @@ def main() -> None:
                         updated,
                     )
 
-                # B) Numerisches Objekt-Mapping: 'BUTTON_PRESS_MACRO_6': 59,
                 if updated == before and re.search(rf"BUTTON_PRESS_MACRO_{bn}['\"]?\s*:\s*\d+", updated):
                     def repl_num_obj(m: re.Match) -> str:
                         indent, q, val, comma = m.group(1), m.group(2), m.group(3), m.group(4)
@@ -521,7 +562,6 @@ def main() -> None:
                         updated,
                     )
 
-                # C) Locale-/String-Mapping: 'BUTTON_PRESS_MACRO_6': 'Macro 6',
                 if re.search(rf"BUTTON_PRESS_MACRO_{bn}['\"]?\s*:\s*['\"][^'\"]+['\"]", updated):
                     def repl_str_obj(m: re.Match) -> str:
                         indent, kq, colon, vq, prefix, suffix, comma = m.groups()
@@ -537,7 +577,6 @@ def main() -> None:
                         updated,
                     )
 
-                # D) Reine Array-/Listen-Referenzen: GpioAction.BUTTON_PRESS_MACRO_6,
                 if updated == before and re.search(rf"BUTTON_PRESS_MACRO_{bn}(?![\w'\":=])", updated):
                     def repl_web_bare(m: re.Match) -> str:
                         indent, ref, comma = m.group(1), m.group(2), m.group(3)
@@ -561,8 +600,8 @@ def main() -> None:
             print(f"[OK] Web-UI gepatcht: {file_path.as_posix()}")
 
     print(
-        f"[FERTIG] 16-Makro-Patch abgeschlossen "
-        f"(IDs {macro_ids.get(7)}..{macro_ids.get(TARGET_MACROS)}, "
+        f"[FERTIG] {TARGET_MACROS}-Makro-Patch abgeschlossen "
+        f"(EEPROM {TARGET_EEPROM_BYTES} B, IDs {macro_ids.get(7)}..{macro_ids.get(TARGET_MACROS)}, "
         f"{patched_limit_files} Limit-Dateien, {patched_action_files} GpioAction-Dateien)."
     )
 
