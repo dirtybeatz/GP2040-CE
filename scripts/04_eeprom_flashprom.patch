@@ -1,0 +1,18 @@
+--- a/lib/FlashPROM/src/FlashPROM.h
++++ b/lib/FlashPROM/src/FlashPROM.h
+@@ -13,8 +13,13 @@
+ #include <hardware/flash.h>
+ #include <hardware/timer.h>
+ 
+-#define EEPROM_SIZE_BYTES    0x8000           // Reserve 32k of flash memory (ensure this value is divisible by 256)
+-#define EEPROM_ADDRESS_START _u(0x101F8000) // The arduino-pico EEPROM lib starts here, so we'll do the same
++#ifdef PICO_RP2350
++#define EEPROM_SIZE_BYTES    0x10000          // Reserve 64k of flash memory on RP2350 (divisible by 4096)
++#define EEPROM_ADDRESS_START _u(0x101F0000)   // Ends cleanly at 0x10200000
++#else
++#define EEPROM_SIZE_BYTES    0xC000           // Reserve 48k of flash memory on RP2040 (divisible by 4096)
++#define EEPROM_ADDRESS_START _u(0x101F4000)   // Ends cleanly at 0x10200000
++#endif
+ 
+ // Warning: If the write wait is too long it can stall other processes
+ #define EEPROM_WRITE_WAIT    50               // Amount of time in ms to wait before blocking core1 and committing to flash
