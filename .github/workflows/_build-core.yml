@@ -589,6 +589,9 @@ jobs:
         env:
           SUPPRESS_SELECT_OUTPUT: ${{ fromJSON(needs.prepare-matrix.outputs.config).suppress_select_output }}
         run: |
+          if [ -f macros/banks.json ] && [ -f skripte/generate_hardcoded_banks.py ]; then
+            python3 skripte/generate_hardcoded_banks.py
+          fi
           python3 skripte/03_apply_hardcoded_banks.py
 
       - name: "Patch 04: OLED Bank-Status"
