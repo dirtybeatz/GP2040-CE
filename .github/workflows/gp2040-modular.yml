@@ -11,15 +11,18 @@ on:
         options:
           - FlatboxRev4
           - FlatboxRev5
-          - FlatboxRev5Southpaw
           - FlatboxRev5RGB
-          - Haute42
+          - FlatboxRev5Southpaw
+          - FlatboxRev5USBPassthrough
+          - FlatboxRev8
+          - Haute42COSMOX
+          - Haute42COSMOXMUltra
           - Pico
+          - Pico2
           - PicoFightingBoard
           - RP2040AdvancedBreakoutBoard
-          - GP2040
       custom_boards:
-        description: "Optional: Ein oder mehrere Board-Ordner aus configs/, kommagetrennt (z. B. FlatboxRev4, Haute42, Pico)"
+        description: "Optional: Ein oder mehrere Board-Ordner aus configs/, kommagetrennt (z. B. FlatboxRev4, Haute42COSMOX)"
         required: false
         default: ""
         type: string
@@ -29,12 +32,17 @@ on:
         default: false
         type: boolean
       create_release:
-        description: "Release: Alle gebauten .uf2-Dateien direkt als GitHub Release veroeffentlichen"
+        description: "Release: Fuer diesen Lauf ein eigenes GitHub Release erstellen"
         required: false
-        default: false
+        default: true
+        type: boolean
+      release_as_draft:
+        description: "Release: Als privaten Entwurf (Draft) anlegen"
+        required: false
+        default: true
         type: boolean
       release_tag:
-        description: "Release: Optionaler Tag-Name (z. B. v0.7.10-modular; leer = automatischer Zeitstempel-Tag)"
+        description: "Release: Optionaler Tag-Name (leer = automatisch)"
         required: false
         default: ""
         type: string
@@ -124,512 +132,38 @@ on:
         default: true
         type: boolean
       pico_sdk_tag:
-        description: "Optional: Fester Pico-SDK Git-Tag (leer = Standard/master)"
+        description: "Optional: Fester Pico-SDK Git-Tag (leer = Standard/HEAD)"
         required: false
         default: ""
         type: string
 
-permissions:
-  contents: read
-
 jobs:
-  prepare-matrix:
-    name: Boards validieren & Caches aufwaermen
-    runs-on: ubuntu-24.04
-    outputs:
-      matrix: ${{ steps.set-matrix.outputs.matrix }}
-      boards_csv: ${{ steps.set-matrix.outputs.boards_csv }}
-      arm_cache_key: ${{ steps.cache-meta.outputs.arm_cache_key }}
-      pico_sdk_cache_key: ${{ steps.cache-meta.outputs.pico_sdk_cache_key }}
-      pico_sdk_ref: ${{ steps.cache-meta.outputs.pico_sdk_ref }}
-      npm_cache_key: ${{ steps.cache-meta.outputs.npm_cache_key }}
-
-    steps:
-      - name: Repository auschecken (ohne Submodules fuer schnelle Pruefung)
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 1
-
-      - name: Ziel-Boards & Skript-Ordner pruefen
-        id: set-matrix
-        shell: bash
-        env:
-          BOARD_CHOICE: ${{ inputs.board }}
-          CUSTOM_BOARDS: ${{ inputs.custom_boards }}
-          BUILD_ALL_PRESETS: ${{ inputs.build_all_presets }}
-        run: |
-          python3 - <<'PY'
-          import json
-          import os
-          import sys
-          from pathlib import Path
-
-          presets = [
-              "FlatboxRev4",
-              "FlatboxRev5",
-              "FlatboxRev5Southpaw",
-              "FlatboxRev5RGB",
-              "Haute42",
-              "Pico",
-              "PicoFightingBoard",
-              "RP2040AdvancedBreakoutBoard",
-              "GP2040",
-          ]
-
-          build_all = os.environ.get("BUILD_ALL_PRESETS", "").strip().lower() == "true"
-          custom_raw = os.environ.get("CUSTOM_BOARDS", "").strip()
-          board_choice = os.environ.get("BOARD_CHOICE", "").strip()
-
-          if build_all:
-              raw_boards = presets
-          elif custom_raw:
-              raw_boards = [b.strip().rstrip("/") for b in custom_raw.split(",") if b.strip()]
-          else:
-              raw_boards = [board_choice.rstrip("/")] if board_choice else []
-
-          boards = list(dict.fromkeys(b for b in raw_boards if b))
-
-          if not boards:
-              print("::error::Keine gueltigen Boards angegeben!", file=sys.stderr)
-              sys.exit(1)
-
-          if not Path("skripte").is_dir():
-              print("::error::Ordner 'skripte/' im Repository nicht gefunden (Gross-/Kleinschreibung pruefen)!", file=sys.stderr)
-              sys.exit(1)
-
-          configs_root = Path("configs").resolve()
-          missing = []
-          for b in boards:
-              candidate = (configs_root / b).resolve()
-              if not candidate.is_relative_to(configs_root) or not candidate.is_dir():
-                  missing.append(b)
-
-          if missing:
-              available = sorted(p.name for p in configs_root.iterdir() if p.is_dir()) if configs_root.is_dir() else []
-              print(f"::error::Folgende Board-Ordner wurden in configs/ nicht gefunden: {', '.join(missing)}", file=sys.stderr)
-              print("Verfuegbare Boards:\n" + "\n".join(available), file=sys.stderr)
-              sys.exit(1)
-
-          matrix_obj = {
-              "include": [
-                  {
-                      "board": b,
-                      "artifact": b.replace("/", "-").replace(" ", "_"),
-                  }
-                  for b in boards
-              ]
-          }
-
-          matrix_json = json.dumps(matrix_obj, separators=(",", ":"))
-          boards_csv = ", ".join(boards)
-          print(f"Geplante Boards ({len(boards)}): {boards_csv}")
-
-          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
-              fh.write(f"matrix={matrix_json}\n")
-              fh.write(f"boards_csv={boards_csv}\n")
-          PY
-
-      - name: Cache-Schluessel bestimmen (ARM, Pico-SDK Commit-SHA, npm)
-        id: cache-meta
-        shell: bash
-        env:
-          PICO_SDK_TAG: ${{ inputs.pico_sdk_tag }}
-          NPM_LOCK_HASH: ${{ hashFiles('www/package-lock.json', 'www/package.json') }}
-          RUNNER_OS_NAME: ${{ runner.os }}
-        run: |
-          PICO_SDK_REPO="https://github.com/raspberrypi/pico-sdk.git"
-          PICO_REF="$(printf '%s' "$PICO_SDK_TAG" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
-
-          if [ -n "$PICO_REF" ]; then
-            PICO_SDK_SHA="$(git ls-remote "$PICO_SDK_REPO" "refs/tags/${PICO_REF}^{}" "refs/tags/${PICO_REF}" "refs/heads/${PICO_REF}" | tail -n 1 | awk '{print $1}' || true)"
-            if [ -z "$PICO_SDK_SHA" ]; then
-              echo "::error::Pico-SDK Ref '$PICO_REF' wurde auf $PICO_SDK_REPO nicht gefunden!"
-              exit 1
-            fi
-          else
-            PICO_SDK_SHA="$(git ls-remote "$PICO_SDK_REPO" HEAD | head -n 1 | awk '{print $1}' || true)"
-            if [ -z "$PICO_SDK_SHA" ]; then
-              echo "::error::Pico-SDK HEAD konnte nicht von $PICO_SDK_REPO aufgeloest werden!"
-              exit 1
-            fi
-          fi
-
-          NPM_HASH="${NPM_LOCK_HASH:-no-www}"
-          ARM_KEY="arm-gnu-toolchain-13.2.rel1-x86_64"
-          PICO_KEY="pico-sdk-v1-${PICO_SDK_SHA}"
-          NPM_KEY="npm-www-node20-${RUNNER_OS_NAME}-${NPM_HASH}"
-
-          echo "ARM Cache-Key:      $ARM_KEY"
-          echo "Pico-SDK Cache-Key: $PICO_KEY (Ref: ${PICO_REF:-HEAD})"
-          echo "npm Cache-Key:      $NPM_KEY"
-
-          {
-            echo "arm_cache_key=${ARM_KEY}"
-            echo "pico_sdk_cache_key=${PICO_KEY}"
-            echo "pico_sdk_ref=${PICO_REF}"
-            echo "npm_cache_key=${NPM_KEY}"
-          } >> "$GITHUB_OUTPUT"
-
-      - name: ARM-Toolchain Cache pruefen / speichern
-        id: cache-arm
-        uses: actions/cache@v4
-        with:
-          path: ~/arm-gnu-toolchain
-          key: ${{ steps.cache-meta.outputs.arm_cache_key }}
-
-      - name: ARM-Toolchain bei Cache-Miss laden
-        if: steps.cache-arm.outputs.cache-hit != 'true'
-        shell: bash
-        run: |
-          mkdir -p "$HOME/arm-gnu-toolchain"
-          curl -fSL --retry 3 \
-            "https://developer.arm.com/-/media/Files/downloads/gnu/13.2.rel1/binrel/arm-gnu-toolchain-13.2.rel1-x86_64-arm-none-eabi.tar.xz" \
-            -o /tmp/arm-toolchain.tar.xz
-          tar -xf /tmp/arm-toolchain.tar.xz -C "$HOME/arm-gnu-toolchain" --strip-components=1
-          rm -f /tmp/arm-toolchain.tar.xz
-          "$HOME/arm-gnu-toolchain/bin/arm-none-eabi-gcc" --version
-
-      - name: Pico-SDK Cache pruefen / speichern
-        id: cache-pico-sdk
-        uses: actions/cache@v4
-        with:
-          path: ~/pico-sdk
-          key: ${{ steps.cache-meta.outputs.pico_sdk_cache_key }}
-
-      - name: Pico-SDK inkl. Submodules bei Cache-Miss klonen
-        if: steps.cache-pico-sdk.outputs.cache-hit != 'true'
-        shell: bash
-        env:
-          PICO_REF: ${{ steps.cache-meta.outputs.pico_sdk_ref }}
-        run: |
-          rm -rf "$HOME/pico-sdk"
-          if [ -n "$PICO_REF" ]; then
-            git clone --depth 1 --branch "$PICO_REF" https://github.com/raspberrypi/pico-sdk.git "$HOME/pico-sdk"
-          else
-            git clone --depth 1 https://github.com/raspberrypi/pico-sdk.git "$HOME/pico-sdk"
-          fi
-          git -C "$HOME/pico-sdk" submodule update --init --depth 1 || \
-            git -C "$HOME/pico-sdk" submodule update --init
-          git -C "$HOME/pico-sdk" rev-parse --short HEAD
-
-      - name: Node.js einrichten (fuer npm Cache-Warmup)
-        uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-
-      - name: npm- & node_modules-Cache pruefen / speichern
-        id: cache-npm
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.npm
-            www/node_modules
-          key: ${{ steps.cache-meta.outputs.npm_cache_key }}
-
-      - name: npm-Abhaengigkeiten bei Cache-Miss einmalig vorladen
-        if: steps.cache-npm.outputs.cache-hit != 'true'
-        shell: bash
-        run: |
-          if [ -f www/package-lock.json ]; then
-            npm ci --prefix www --no-audit --no-fund
-          elif [ -f www/package.json ]; then
-            npm install --prefix www --no-audit --no-fund
-          else
-            echo "Keine www/package.json gefunden – ueberspringe npm-Warmup."
-          fi
-
-  build-modular:
-    name: Build (${{ matrix.board }})
-    needs: prepare-matrix
-    runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.prepare-matrix.outputs.matrix) }}
-    env:
-      TARGET_BOARD: ${{ matrix.board }}
-      ARTIFACT_BOARD: ${{ matrix.artifact }}
-      npm_config_prefer_offline: "true"
-      npm_config_audit: "false"
-      npm_config_fund: "false"
-
-    steps:
-      - name: Repository auschecken (inkl. Submodules)
-        uses: actions/checkout@v4
-        with:
-          submodules: recursive
-
-      - name: Node.js einrichten (fuer Patch-Skripte & Web-UI)
-        uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-
-      - name: ARM-Toolchain aus Cache wiederherstellen (Read-Only)
-        id: restore-arm
-        uses: actions/cache/restore@v4
-        with:
-          path: ~/arm-gnu-toolchain
-          key: ${{ needs.prepare-matrix.outputs.arm_cache_key }}
-
-      - name: Pico-SDK aus Cache wiederherstellen (Read-Only)
-        id: restore-pico-sdk
-        uses: actions/cache/restore@v4
-        with:
-          path: ~/pico-sdk
-          key: ${{ needs.prepare-matrix.outputs.pico_sdk_cache_key }}
-
-      - name: npm-Pakete & node_modules aus Cache wiederherstellen (Read-Only)
-        id: restore-npm
-        uses: actions/cache/restore@v4
-        with:
-          path: |
-            ~/.npm
-            www/node_modules
-          key: ${{ needs.prepare-matrix.outputs.npm_cache_key }}
-
-      - name: ARM-Toolchain, Pico-SDK (Fallback) & Build-Tools einrichten
-        shell: bash
-        env:
-          PICO_REF: ${{ needs.prepare-matrix.outputs.pico_sdk_ref }}
-        run: |
-          if [ ! -x "$HOME/arm-gnu-toolchain/bin/arm-none-eabi-gcc" ]; then
-            echo "ARM-Toolchain nicht im Cache – lade Fallback..."
-            mkdir -p "$HOME/arm-gnu-toolchain"
-            curl -fSL --retry 3 \
-              "https://developer.arm.com/-/media/Files/downloads/gnu/13.2.rel1/binrel/arm-gnu-toolchain-13.2.rel1-x86_64-arm-none-eabi.tar.xz" \
-              -o /tmp/arm-toolchain.tar.xz
-            tar -xf /tmp/arm-toolchain.tar.xz -C "$HOME/arm-gnu-toolchain" --strip-components=1
-            rm -f /tmp/arm-toolchain.tar.xz
-          fi
-          echo "$HOME/arm-gnu-toolchain/bin" >> "$GITHUB_PATH"
-          "$HOME/arm-gnu-toolchain/bin/arm-none-eabi-gcc" --version
-
-          if [ ! -f "$HOME/pico-sdk/pico_sdk_init.cmake" ]; then
-            echo "Pico-SDK nicht im Cache – klone Fallback..."
-            rm -rf "$HOME/pico-sdk"
-            if [ -n "$PICO_REF" ]; then
-              git clone --depth 1 --branch "$PICO_REF" https://github.com/raspberrypi/pico-sdk.git "$HOME/pico-sdk"
-            else
-              git clone --depth 1 https://github.com/raspberrypi/pico-sdk.git "$HOME/pico-sdk"
-            fi
-            git -C "$HOME/pico-sdk" submodule update --init --depth 1 || \
-              git -C "$HOME/pico-sdk" submodule update --init
-          fi
-          echo "PICO_SDK_PATH=$HOME/pico-sdk" >> "$GITHUB_ENV"
-
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            ninja-build \
-            protobuf-compiler \
-            python3-protobuf \
-            pkg-config \
-            libusb-1.0-0-dev
-          command -v cmake >/dev/null || sudo apt-get install -y --no-install-recommends cmake
-          python3 -c "import google.protobuf; print('Protobuf OK:', google.protobuf.__version__)"
-
-      - name: "Patch 01: 8 Web-UI-Makros (Firmware, Protobuf, Web-UI)"
-        if: ${{ inputs.enable_8_macros }}
-        shell: bash
-        env:
-          MAX_MACRO_INPUTS: ${{ inputs.max_macro_inputs }}
-        run: |
-          node skripte/01_patch_8_macros.mjs
-          echo "--- Kontrolle src/addons/input_macro.cpp ---"
-          grep -n -C 3 "BUTTON_PRESS_MACRO_6\|BUTTON_PRESS_MACRO_7\|BUTTON_PRESS_MACRO_8" src/addons/input_macro.cpp || true
-
-      - name: "Patch 02: WebConfig-Puffer anheben (>= 32 KB)"
-        if: ${{ inputs.enable_webconfig_buffers }}
-        shell: bash
-        env:
-          MIN_WEBCONFIG_BUFFER: "32768"
-        run: |
-          node skripte/02_patch_webconfig_buffers.mjs
-
-      - name: "Patch 03: Hardcoded Macro Banks (Bank 1-3, Flash-ROM)"
-        if: ${{ inputs.enable_hardcoded_banks }}
-        shell: bash
-        env:
-          SUPPRESS_SELECT_OUTPUT: ${{ inputs.suppress_select_output }}
-        run: |
-          python3 skripte/03_apply_hardcoded_banks.py
-
-      - name: "Patch 04: OLED Bank-Status (Zeile 6 + 2s-Banner)"
-        if: ${{ inputs.enable_hardcoded_banks && inputs.enable_oled_bank_status }}
-        shell: bash
-        run: |
-          python3 skripte/04_patch_oled_bank_status.py
-          echo "--- Kontrolle ButtonLayoutScreen.cpp ---"
-          grep -n -C 4 "HardcodedMacros" src/display/ui/screens/ButtonLayoutScreen.cpp || true
-
-      - name: "Patch 05: EEPROM-Pruning anwenden"
-        if: ${{ inputs.enable_patch_05 }}
-        shell: bash
-        env:
-          PRUNE_WII: ${{ inputs.prune_wii }}
-          PRUNE_HE_TRIGGER: ${{ inputs.prune_he_trigger }}
-          PRUNE_EXTRA_PROFILES: ${{ inputs.prune_extra_profiles }}
-          PRUNE_SPLASH_IMAGE: ${{ inputs.prune_splash_image }}
-          PRUNE_PCF8575: ${{ inputs.prune_pcf8575 }}
-          PRUNE_REACTIVE_LED: ${{ inputs.prune_reactive_led }}
-          PRUNE_KEYBOARD_HOST: ${{ inputs.prune_keyboard_host }}
-          PRUNE_SNES: ${{ inputs.prune_snes }}
-          PRUNE_ROTARY: ${{ inputs.prune_rotary }}
-          PRUNE_BUZZER: ${{ inputs.prune_buzzer }}
-        run: python3 skripte/05_prune_addons.py
-
-      - name: Firmware inkl. voller Web-UI kompilieren (CMake, Vite, makefsdata & Ninja)
-        shell: bash
-        run: |
-          rm -rf www/build www/dist
-          cmake -B build -G Ninja \
-            -DGP2040_BOARDCONFIG="$TARGET_BOARD" \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DPICO_SDK_PATH="$HOME/pico-sdk" \
-            -DPICO_SDK_FETCH_FROM_GIT=OFF
-          cmake --build build --parallel
-          test -f www/build/index.html || test -f www/dist/index.html
-
-      - name: "EEPROM Config_size Report"
-        if: always()
-        shell: bash
-        run: |
-          PB_H=""
-          if [ -d build ]; then
-            PB_H=$(find build -name "config.pb.h" 2>/dev/null | head -n 1 || true)
-          fi
-          if [ -n "$PB_H" ]; then
-            SIZE=$(grep -E "#define[[:space:]]+Config_size[[:space:]]+" "$PB_H" | head -n 1 | awk '{print $3}' | tr -dc '0-9' || true)
-            if [[ "$SIZE" =~ ^[0-9]+$ ]]; then
-              LIMIT=32768
-              FREE=$((LIMIT - SIZE))
-              echo "### EEPROM-Auslastung – ${TARGET_BOARD} (nanopb)" >> "$GITHUB_STEP_SUMMARY"
-              echo "| Kennzahl | Wert |" >> "$GITHUB_STEP_SUMMARY"
-              echo "| :--- | :--- |" >> "$GITHUB_STEP_SUMMARY"
-              echo "| **Board** | \`${TARGET_BOARD}\` |" >> "$GITHUB_STEP_SUMMARY"
-              echo "| **Generierte Config_size** | \`${SIZE} Bytes\` |" >> "$GITHUB_STEP_SUMMARY"
-              echo "| **EEPROM-Limit** | \`${LIMIT} Bytes\` |" >> "$GITHUB_STEP_SUMMARY"
-              echo "| **Freier Puffer** | \`${FREE} Bytes\` |" >> "$GITHUB_STEP_SUMMARY"
-              echo "[${TARGET_BOARD}] Config_size: ${SIZE} / ${LIMIT} Bytes (frei: ${FREE} Bytes)"
-            else
-              echo "Config_size konnte aus $PB_H nicht gelesen werden."
-            fi
-          else
-            echo "config.pb.h nicht gefunden (Build moeglicherweise vor nanopb abgebrochen)."
-          fi
-          echo "--- Kontrolle eingebettete Web-UI (fsdata) ---"
-          find build lib -maxdepth 3 -iname "*fsdata*" -ls 2>/dev/null || true
-
-      - name: Fertige .uf2 Datei sammeln & pruefen
-        shell: bash
-        run: |
-          mkdir -p release_out
-          find build -maxdepth 3 -name "*.uf2" -exec cp -v {} release_out/ \;
-          ls -lh release_out/
-
-      - name: Firmware-Artifact hochladen (.uf2)
-        uses: actions/upload-artifact@v4
-        with:
-          name: GP2040-CE-${{ env.ARTIFACT_BOARD }}-Modular
-          path: release_out/*.uf2
-          if-no-files-found: error
-
-  publish-release:
-    name: GitHub Release veroeffentlichen
-    needs: [prepare-matrix, build-modular]
-    if: ${{ inputs.create_release && needs.build-modular.result == 'success' }}
-    runs-on: ubuntu-24.04
+  modular-build:
     permissions:
       contents: write
-
-    steps:
-      - name: Alle .uf2-Artifacts der Matrix einsammeln
-        uses: actions/download-artifact@v4
-        with:
-          pattern: GP2040-CE-*-Modular
-          path: downloaded_artifacts
-          merge-multiple: false
-
-      - name: Release-Dateien buendeln & SHA256-Pruefsummen erzeugen
-        shell: bash
-        run: |
-          mkdir -p release_bundle
-          while IFS= read -r -d '' uf2; do
-            artifact_dir="$(basename "$(dirname "$uf2")")"
-            base_name="$(basename "$uf2")"
-            target_path="release_bundle/$base_name"
-            if [ -e "$target_path" ]; then
-              target_path="release_bundle/${artifact_dir}_${base_name}"
-            fi
-            cp -v "$uf2" "$target_path"
-          done < <(find downloaded_artifacts -type f -name "*.uf2" -print0 | sort -z)
-
-          shopt -s nullglob
-          uf2_files=(release_bundle/*.uf2)
-          if [ "${#uf2_files[@]}" -eq 0 ]; then
-            echo "::error::Keine .uf2-Dateien zum Veroeffentlichen gefunden!"
-            exit 1
-          fi
-
-          (
-            cd release_bundle
-            sha256sum *.uf2 > SHA256SUMS.txt
-          )
-          ls -lh release_bundle/
-
-      - name: GitHub Release erstellen oder aktualisieren
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG_INPUT: ${{ inputs.release_tag }}
-          BOARDS_CSV: ${{ needs.prepare-matrix.outputs.boards_csv }}
-          ENABLE_8_MACROS: ${{ inputs.enable_8_macros }}
-          MAX_MACRO_INPUTS: ${{ inputs.max_macro_inputs }}
-          ENABLE_WEBCONFIG_BUFFERS: ${{ inputs.enable_webconfig_buffers }}
-          ENABLE_HARDCODED_BANKS: ${{ inputs.enable_hardcoded_banks }}
-          SUPPRESS_SELECT_OUTPUT: ${{ inputs.suppress_select_output }}
-          ENABLE_OLED_BANK_STATUS: ${{ inputs.enable_oled_bank_status }}
-          ENABLE_PATCH_05: ${{ inputs.enable_patch_05 }}
-        run: |
-          TAG="$(printf '%s' "$RELEASE_TAG_INPUT" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | tr ' ' '-')"
-          if [ -z "$TAG" ]; then
-            TAG="modular-$(date -u +%Y%m%d)-run${GITHUB_RUN_NUMBER}"
-          fi
-
-          cat > release_notes.md <<EOF
-          ## GP2040-CE Modular Build (\`${TAG}\`)
-
-          **Gebaute Boards:** ${BOARDS_CSV}
-          **Commit:** \`${GITHUB_SHA}\`
-
-          ### Aktive Patch-Konfiguration
-          | Modul | Status / Wert |
-          | :--- | :--- |
-          | **Patch 01 – 8 Web-UI-Makros** | \`${ENABLE_8_MACROS}\` (MAX_MACRO_INPUT_LIMIT: \`${MAX_MACRO_INPUTS}\`) |
-          | **Patch 02 – WebConfig-Puffer** | \`${ENABLE_WEBCONFIG_BUFFERS}\` |
-          | **Patch 03 – Hardcoded Banks** | \`${ENABLE_HARDCODED_BANKS}\` (Select unterdruecken: \`${SUPPRESS_SELECT_OUTPUT}\`) |
-          | **Patch 04 – OLED Bank-Status** | \`${ENABLE_OLED_BANK_STATUS}\` |
-          | **Patch 05 – EEPROM-Pruning** | \`${ENABLE_PATCH_05}\` |
-
-          Pruefsummen aller Firmware-Dateien liegen in \`SHA256SUMS.txt\`.
-          EOF
-
-          shopt -s nullglob
-          ASSETS=(release_bundle/*)
-
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release '$TAG' existiert bereits – aktualisiere Assets & Beschreibung..."
-            gh release upload "$TAG" "${ASSETS[@]}" --clobber --repo "$GITHUB_REPOSITORY"
-            gh release edit "$TAG" --notes-file release_notes.md --repo "$GITHUB_REPOSITORY"
-          else
-            echo "Erstelle neues Release '$TAG'..."
-            gh release create "$TAG" "${ASSETS[@]}" \
-              --repo "$GITHUB_REPOSITORY" \
-              --target "$GITHUB_SHA" \
-              --title "GP2040-CE Modular (${TAG})" \
-              --notes-file release_notes.md
-          fi
-
-          RELEASE_URL="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url -q .url)"
-          echo "### GitHub Release veroeffentlicht" >> "$GITHUB_STEP_SUMMARY"
-          echo "- **Tag:** \`${TAG}\`" >> "$GITHUB_STEP_SUMMARY"
-          echo "- **Boards:** ${BOARDS_CSV}" >> "$GITHUB_STEP_SUMMARY"
-          echo "- **Link:** ${RELEASE_URL}" >> "$GITHUB_STEP_SUMMARY"
+    uses: ./.github/workflows/_build-core.yml
+    with:
+      boards: ${{ inputs.custom_boards || inputs.board }}
+      build_all_presets: ${{ inputs.build_all_presets }}
+      release_prefix: "gp2040-modular"
+      create_release: ${{ inputs.create_release }}
+      release_as_draft: ${{ inputs.release_as_draft }}
+      release_tag: ${{ inputs.release_tag }}
+      enable_8_macros: ${{ inputs.enable_8_macros }}
+      max_macro_inputs: ${{ inputs.max_macro_inputs }}
+      enable_webconfig_buffers: ${{ inputs.enable_webconfig_buffers }}
+      enable_hardcoded_banks: ${{ inputs.enable_hardcoded_banks }}
+      suppress_select_output: ${{ inputs.suppress_select_output }}
+      enable_oled_bank_status: ${{ inputs.enable_oled_bank_status }}
+      enable_patch_05: ${{ inputs.enable_patch_05 }}
+      prune_wii: ${{ inputs.prune_wii }}
+      prune_he_trigger: ${{ inputs.prune_he_trigger }}
+      prune_extra_profiles: ${{ inputs.prune_extra_profiles }}
+      prune_splash_image: ${{ inputs.prune_splash_image }}
+      prune_pcf8575: ${{ inputs.prune_pcf8575 }}
+      prune_reactive_led: ${{ inputs.prune_reactive_led }}
+      prune_keyboard_host: ${{ inputs.prune_keyboard_host }}
+      prune_snes: ${{ inputs.prune_snes }}
+      prune_rotary: ${{ inputs.prune_rotary }}
+      prune_buzzer: ${{ inputs.prune_buzzer }}
+      pico_sdk_tag: ${{ inputs.pico_sdk_tag }}
