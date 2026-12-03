@@ -1,0 +1,31 @@
+--- a/proto/config.proto
++++ b/proto/config.proto
+@@ -874,7 +874,7 @@
+ {
+     optional bool enabled = 1;
+     optional int32 deprecatedPin = 2 [deprecated = true];
+-    repeated Macro macroList = 3 [(nanopb).max_count = 6];
++    repeated Macro macroList = 3 [(nanopb).max_count = 16];
+     optional bool macroBoardLedEnabled = 4;
+ }
+ 
+--- a/proto/enums.proto
++++ b/proto/enums.proto
+@@ -393,6 +393,17 @@
+     SUSTAIN_SOCD_MODE_ADVANCED_2 = 140;
+     SUSTAIN_SOCD_MODE_ADVANCED_3 = 141;
+     SUSTAIN_SOCD_MODE_ADVANCED_4 = 142;
++
++    BUTTON_PRESS_MACRO_7  = 143;
++    BUTTON_PRESS_MACRO_8  = 144;
++    BUTTON_PRESS_MACRO_9  = 145;
++    BUTTON_PRESS_MACRO_10 = 146;
++    BUTTON_PRESS_MACRO_11 = 147;
++    BUTTON_PRESS_MACRO_12 = 148;
++    BUTTON_PRESS_MACRO_13 = 149;
++    BUTTON_PRESS_MACRO_14 = 150;
++    BUTTON_PRESS_MACRO_15 = 151;
++    BUTTON_PRESS_MACRO_16 = 152;
+ }
+ 
+ enum GpioDirection
