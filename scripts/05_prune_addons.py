@@ -75,7 +75,6 @@ def shrink_proto_field(message: str, field: str, option_key: str, new_val: int) 
             write_text(OPTIONS_FILE, new_opts)
             changed = True
         elif not changed:
-            # Falls weder inline noch in config.options vorhanden, sauber anhängen
             addition = f"\n# Patch 05 EEPROM-Shrink\n{message}.{field} {option_key}:{new_val}\n"
             write_text(OPTIONS_FILE, opts.rstrip() + "\n" + addition)
             changed = True
@@ -197,7 +196,7 @@ def find_matching_brace(text: str, open_idx: int) -> int:
 def strip_cpp_addon_references(path: Path, tokens: list[str], helper_types: list[str]) -> bool:
     """
     Entfernt gezielt Funktionsdefinitionen, Kontrollblöcke und Statements,
-    die gestrippte AddonOptions-Member nutzen.
+    die gestrippte AddonOptions-Member oder lokale Aliase davon nutzen.
     """
     if not path.exists():
         return False
@@ -221,26 +220,54 @@ def strip_cpp_addon_references(path: Path, tokens: list[str], helper_types: list
                 break
             text = text[: m.start()] + "\n// [Patch 05 stripped helper]\n" + text[brace_close + 1 :]
 
-    # 2. Kontrollblöcke (if / for / while) mit Referenz auf das Add-on entfernen
-    token_alt = "|".join(re.escape(t) for t in tokens)
+    # 1b. Lokale Alias-Variablen erkennen (z. B. "const RotaryOptions& rotary = ...rotaryOptions;")
+    local_vars: set[str] = set()
+    if helper_types:
+        type_alt = "|".join(re.escape(t) for t in helper_types)
+        alias_re = re.compile(
+            rf"\b(?:{type_alt})\s*[&*]*\s*(\w+)\s*=",
+        )
+        for m in alias_re.finditer(text):
+            local_vars.add(m.group(1))
+
+    ref_parts = [rf"\b(?:{'|'.join(re.escape(t) for t in tokens)})\b"]
+    if local_vars:
+        var_alt = "|".join(re.escape(v) for v in sorted(local_vars))
+        ref_parts.append(rf"\b(?:{var_alt})\s*(?:\.|->)")
+    ref_pattern = "|".join(ref_parts)
+
+    # 2. Kontrollblöcke (if / for / while) mit Referenz auf das Add-on oder Alias neutralisieren
     block_re = re.compile(
-        rf"(?:^|\n)[ \t]*(?:if|for|while)\s*\([^\n{{}}]*\b(?:{token_alt})\b[^\n{{}}]*\)\s*\{{",
+        rf"\b(if|for|while)\s*\([^\n{{}}]*(?:{ref_pattern})[^\n{{}}]*\)\s*\{{",
         re.MULTILINE,
     )
+    pos = 0
     while True:
-        m = block_re.search(text)
+        m = block_re.search(text, pos)
         if not m:
             break
+        line_start = text.rfind("\n", 0, m.start()) + 1
+        if "//" in text[line_start : m.start()]:
+            pos = m.end()
+            continue
         brace_open = text.find("{", m.start())
         brace_close = find_matching_brace(text, brace_open)
         if brace_close == -1:
-            break
-        text = text[: m.start()] + "\n// [Patch 05 stripped block]\n" + text[brace_close + 1 :]
+            pos = m.end()
+            continue
+        kw = m.group(1)
+        replacement = (
+            "if (false) { /* [Patch 05 stripped] */ }"
+            if kw == "if"
+            else "/* [Patch 05 stripped loop] */"
+        )
+        text = text[: m.start()] + replacement + text[brace_close + 1 :]
+        pos = m.start() + len(replacement)
 
-    # 3. Einzelne Zeilen/Statements (INIT_UNSET_PROPERTY, Zuweisungen, JSON-Keys) auskommentieren
+    # 3. Einzelne Zeilen/Statements (Deklarationen, INIT_UNSET_PROPERTY, JSON-Keys) auskommentieren
     lines = text.splitlines(keepends=True)
     new_lines = []
-    line_token_re = re.compile(rf"\b(?:{token_alt})\b")
+    line_ref_re = re.compile(ref_pattern)
     skip_until_semicolon = False
 
     for line in lines:
@@ -251,7 +278,7 @@ def strip_cpp_addon_references(path: Path, tokens: list[str], helper_types: list
                 skip_until_semicolon = False
             continue
 
-        if not stripped.startswith("//") and line_token_re.search(line):
+        if not stripped.startswith("//") and line_ref_re.search(line):
             new_lines.append(f"// [Patch 05] {line}")
             if ";" not in line and "{" not in line and "}" not in line:
                 skip_until_semicolon = True
@@ -265,16 +292,46 @@ def strip_cpp_addon_references(path: Path, tokens: list[str], helper_types: list
     return False
 
 
+def find_referencing_cpp_files(proto_field: str, exclude_rel: str) -> list[Path]:
+    """Findet alle .cpp-Dateien in src/, die das entfernte Proto-Feld referenzieren."""
+    exclude_path = (ROOT / exclude_rel).resolve()
+    targets: list[Path] = []
+    seen: set[Path] = set()
+
+    for default_p in (CONFIG_UTILS_CPP, WEBCONFIG_CPP):
+        if default_p.exists():
+            resolved = default_p.resolve()
+            if resolved != exclude_path:
+                targets.append(default_p)
+                seen.add(resolved)
+
+    src_dir = ROOT / "src"
+    if src_dir.is_dir():
+        for p in sorted(src_dir.rglob("*.cpp")):
+            resolved = p.resolve()
+            if resolved == exclude_path or resolved in seen:
+                continue
+            if proto_field in read_text(p):
+                targets.append(p)
+                seen.add(resolved)
+
+    return targets
+
+
 def full_strip_addon(cfg: dict) -> None:
     name = cfg["label"]
     p_ok = comment_out_proto_addon_field(cfg["proto_field"])
     c_ok = remove_from_cmake(cfg["cmake_src"])
     g_ok = remove_from_gp2040_cpp(cfg["header"], cfg["class"])
-    u_ok = strip_cpp_addon_references(CONFIG_UTILS_CPP, cfg["tokens"], cfg["types"])
-    w_ok = strip_cpp_addon_references(WEBCONFIG_CPP, cfg["tokens"], cfg["types"])
+
+    patched_files = []
+    for cpp_file in find_referencing_cpp_files(cfg["proto_field"], cfg["cmake_src"]):
+        if strip_cpp_addon_references(cpp_file, cfg["tokens"], cfg["types"]):
+            patched_files.append(str(cpp_file.as_posix()))
+
     print(
         f"[Full-Strip] {name}: proto={p_ok}, cmake={c_ok}, gp2040={g_ok}, "
-        f"config_utils={u_ok}, webconfig={w_ok}"
+        f"cpp_refs={patched_files}"
     )
 
 
