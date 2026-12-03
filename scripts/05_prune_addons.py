@@ -193,7 +193,41 @@ def find_matching_brace(text: str, open_idx: int) -> int:
     return -1
 
 
-def strip_cpp_addon_references(path: Path, tokens: list[str], helper_types: list[str]) -> bool:
+def sanitize_migration_expressions(text: str, proto_field: str) -> str:
+    """
+    Ersetzt in gpioMappingsMigrationCore() Inline-Zugriffe auf gestrippte Optionen
+    (z. B. in mehrzeiligen if-Bedingungen oder Ternaries) sicher durch false / -1,
+    damit keine offenen Klammern oder kaputten Ternaries entstehen.
+    """
+    m = re.search(r"void\s+gpioMappingsMigrationCore\s*\([^)]*\)\s*\{", text)
+    if not m:
+        return text
+    brace_open = text.find("{", m.start())
+    brace_close = find_matching_brace(text, brace_open)
+    if brace_close == -1:
+        return text
+
+    fn_body = text[brace_open : brace_close + 1]
+    pf = re.escape(proto_field)
+
+    # Zuerst .enabled -> false, dann .deprecated* -> -1 (nur wenn nicht links von '=')
+    fn_body = re.sub(
+        rf"(?:[\w]+(?:\.|->))*{pf}\.enabled\b(?!\s*=[^=])",
+        "false",
+        fn_body,
+    )
+    fn_body = re.sub(
+        rf"(?:[\w]+(?:\.|->))*{pf}\.deprecated\w+\b(?!\s*=[^=])",
+        "-1",
+        fn_body,
+    )
+
+    return text[:brace_open] + fn_body + text[brace_close + 1 :]
+
+
+def strip_cpp_addon_references(
+    path: Path, proto_field: str, tokens: list[str], helper_types: list[str]
+) -> bool:
     """
     Entfernt gezielt Funktionsdefinitionen, Kontrollblöcke und Statements,
     die gestrippte AddonOptions-Member oder lokale Aliase davon nutzen.
@@ -203,6 +237,10 @@ def strip_cpp_addon_references(path: Path, tokens: list[str], helper_types: list
 
     original = read_text(path)
     text = original
+
+    # 0. Mehrzeilige Migrations-Ausdrücke in config_utils.cpp vorab sicher neutralisieren
+    if path.name == "config_utils.cpp":
+        text = sanitize_migration_expressions(text, proto_field)
 
     # 1. Ganze Hilfsfunktionen entfernen, die den Add-on-Typ in der Signatur führen
     for htype in helper_types:
@@ -326,7 +364,7 @@ def full_strip_addon(cfg: dict) -> None:
 
     patched_files = []
     for cpp_file in find_referencing_cpp_files(cfg["proto_field"], cfg["cmake_src"]):
-        if strip_cpp_addon_references(cpp_file, cfg["tokens"], cfg["types"]):
+        if strip_cpp_addon_references(cpp_file, cfg["proto_field"], cfg["tokens"], cfg["types"]):
             patched_files.append(str(cpp_file.as_posix()))
 
     print(
@@ -348,8 +386,8 @@ def main() -> None:
         clamp_cpp_loops(
             ["src/config_utils.cpp", "src/webconfig.cpp", "src/addons/display.cpp"],
             [
-                (r"sizeof\s*\(\s*splashImage\s*\)", "sizeof(displayOptions.splashImage.bytes)"),
-                (r"\b1024\b(?=\s*\)\s*;?\s*//.*splash)", "sizeof(displayOptions.splashImage.bytes)"),
+                (r"sizeof\s*\(\s*splashImage\s*\)", "sizeof(DisplayOptions::splashImage.bytes)"),
+                (r"\b1024\b(?=\s*\)\s*;?\s*//.*splash)", "sizeof(DisplayOptions::splashImage.bytes)"),
             ],
         )
         print(f"[Shrink] DisplayOptions.splashImage -> max_size:16 (changed={ok})")
@@ -362,7 +400,7 @@ def main() -> None:
             [
                 (
                     r"for\s*\(\s*size_t\s+i\s*=\s*0\s*;\s*i\s*<\s*3\s*;\s*i\+\+\s*\)(?=[^{]*gpioMappingsSets)",
-                    "for (size_t i = 0; i < (sizeof(profileOptions.gpioMappingsSets)/sizeof(profileOptions.gpioMappingsSets[0])); i++)",
+                    "for (size_t i = 0; i < (sizeof(ProfileOptions::gpioMappingsSets)/sizeof(ProfileOptions::gpioMappingsSets[0])); i++)",
                 ),
             ],
         )
@@ -380,7 +418,7 @@ def main() -> None:
                 ),
                 (
                     r"for\s*\(\s*(?:int|uint8_t|size_t)\s+(\w+)\s*=\s*0\s*;\s*\1\s*<\s*32\s*;",
-                    r"for (size_t \1 = 0; \1 < (sizeof(heTriggerOptions.triggers)/sizeof(heTriggerOptions.triggers[0]));",
+                    r"for (size_t \1 = 0; \1 < (sizeof(HETriggerOptions::triggers)/sizeof(HETriggerOptions::triggers[0]));",
                 ),
             ],
         )
@@ -398,7 +436,7 @@ def main() -> None:
                 ),
                 (
                     r"for\s*\(\s*(?:int|uint8_t|size_t)\s+(\w+)\s*=\s*0\s*;\s*\1\s*<\s*16\s*;",
-                    r"for (size_t \1 = 0; \1 < (sizeof(pcf8575Options.pins)/sizeof(pcf8575Options.pins[0]));",
+                    r"for (size_t \1 = 0; \1 < (sizeof(PCF8575Options::pins)/sizeof(PCF8575Options::pins[0]));",
                 ),
             ],
         )
@@ -416,7 +454,7 @@ def main() -> None:
                 ),
                 (
                     r"for\s*\(\s*(?:int|uint8_t|size_t)\s+(\w+)\s*=\s*0\s*;\s*\1\s*<\s*10\s*;",
-                    r"for (size_t \1 = 0; \1 < (sizeof(reactiveLEDOptions.leds)/sizeof(reactiveLEDOptions.leds[0]));",
+                    r"for (size_t \1 = 0; \1 < (sizeof(ReactiveLEDOptions::leds)/sizeof(ReactiveLEDOptions::leds[0]));",
                 ),
             ],
         )
