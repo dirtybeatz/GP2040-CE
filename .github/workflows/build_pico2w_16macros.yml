@@ -1,324 +1,55 @@
-name: Build GP2040-CE Pico 2 W (16 Macros - All-in-One)
+name: Pico 2 W – 16 Macros Build
 
 on:
   workflow_dispatch:
     inputs:
-      board_config:
-        description: "Board-Konfiguration unter configs/"
+      boards:
+        description: "Ziel-Board(s) aus configs/, kommagetrennt"
         required: false
         default: "Pico2W"
-      base_board_fallback:
-        description: "Basis-Pinout, falls configs/<board_config> noch nicht existiert"
+        type: string
+      pico_sdk_tag:
+        description: "Pico-SDK Tag fuer RP2350 / Pico 2 W"
         required: false
-        default: "Pico"
-      build_type:
-        description: "CMake Build-Typ"
+        default: "2.3.1"
+        type: string
+      arm_toolchain_version:
+        description: "ARM GNU Toolchain Version (exakte Schreibweise wie im ARM-Downloadpfad)"
         required: false
-        default: "Release"
-      patch_split_mode:
-        description: "Aufteilung der Einzel-Patches"
+        default: "15.3.Rel1"
+        type: string
+      eeprom_limit_bytes:
+        description: "EEPROM-Limit in Bytes (fuer 16-Makro-Layout anpassen)"
         required: false
-        default: "per_file"
-        type: choice
-        options:
-          - per_file
-          - by_layer
-
-env:
-  BUILD_TYPE: ${{ github.event.inputs.build_type || 'Release' }}
-  BOARD_CONFIG: ${{ github.event.inputs.board_config || 'Pico2W' }}
-  BASE_BOARD_FALLBACK: ${{ github.event.inputs.base_board_fallback || 'Pico' }}
-  PATCH_SPLIT_MODE: ${{ github.event.inputs.patch_split_mode || 'per_file' }}
-  PATCH_DIR: "patches/16-macros"
-  PICO_SDK_VERSION: "2.3.1"
-  ARM_TOOLCHAIN_VERSION: "15.3.rel1"
-  CMAKE_VERSION: "3.31.6"
+        default: "32768"
+        type: string
+      release_as_draft:
+        description: "Privater Entwurf (Draft)"
+        required: false
+        default: true
+        type: boolean
+      release_tag:
+        description: "Optionaler Tag-Name (leer = automatisch)"
+        required: false
+        default: ""
+        type: string
 
 jobs:
-  build:
-    runs-on: ubuntu-22.04
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          submodules: recursive
-
-      - name: Install system build dependencies
-        run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential \
-            ninja-build \
-            python3 \
-            python3-pip \
-            python3-venv \
-            git \
-            curl \
-            xz-utils \
-            pkg-config \
-            libssl-dev
-
-      - name: Install CMake ${{ env.CMAKE_VERSION }}
-        run: |
-          set -euo pipefail
-          curl -fsSL "https://github.com/Kitware/CMake/releases/download/v${CMAKE_VERSION}/cmake-${CMAKE_VERSION}-linux-x86_64.tar.gz" \
-            -o /tmp/cmake.tar.gz
-          sudo tar -xzf /tmp/cmake.tar.gz -C /usr/local --strip-components=1
-          cmake --version
-
-      - name: Install ARM GNU Toolchain
-        run: |
-          set -euo pipefail
-          mkdir -p "$HOME/arm-toolchain"
-
-          URLS=(
-            "https://developer.arm.com/-/media/Files/downloads/gnu/15.3.Rel1/binrel/arm-gnu-toolchain-15.3.Rel1-x86_64-arm-none-eabi.tar.xz"
-            "https://developer.arm.com/-/media/Files/downloads/gnu/15.3.rel1/binrel/arm-gnu-toolchain-15.3.rel1-x86_64-arm-none-eabi.tar.xz"
-            "https://developer.arm.com/-/media/Files/downloads/gnu/15.2.rel1/binrel/arm-gnu-toolchain-15.2.rel1-x86_64-arm-none-eabi.tar.xz"
-            "https://developer.arm.com/-/media/Files/downloads/gnu/14.3.rel1/binrel/arm-gnu-toolchain-14.3.rel1-x86_64-arm-none-eabi.tar.xz"
-            "https://developer.arm.com/-/media/Files/downloads/gnu/14.2.rel1/binrel/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi.tar.xz"
-            "https://developer.arm.com/-/media/Files/downloads/gnu/13.3.rel1/binrel/arm-gnu-toolchain-13.3.rel1-x86_64-arm-none-eabi.tar.xz"
-          )
-
-          DOWNLOADED=0
-          for url in "${URLS[@]}"; do
-            rm -f /tmp/arm-toolchain.tar.xz
-            echo "Trying: $url"
-            if curl -fsSL "$url" -o /tmp/arm-toolchain.tar.xz; then
-              echo "Downloaded successfully from: $url"
-              DOWNLOADED=1
-              break
-            fi
-          done
-
-          if [ "$DOWNLOADED" -ne 1 ]; then
-            echo "Keine der ARM GNU Toolchain URLs war erreichbar." >&2
-            exit 1
-          fi
-
-          tar -xJf /tmp/arm-toolchain.tar.xz -C "$HOME/arm-toolchain" --strip-components=1
-          rm -f /tmp/arm-toolchain.tar.xz
-          echo "$HOME/arm-toolchain/bin" >> "$GITHUB_PATH"
-          "$HOME/arm-toolchain/bin/arm-none-eabi-gcc" --version
-
-      - name: Setup Node.js for Web-UI
-        uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-
-      - name: Clone Pico SDK ${{ env.PICO_SDK_VERSION }}
-        run: |
-          set -euo pipefail
-          rm -rf pico-sdk
-          git clone --depth 1 --branch "${PICO_SDK_VERSION}" --recurse-submodules \
-            https://github.com/raspberrypi/pico-sdk.git pico-sdk
-          echo "PICO_SDK_PATH=${GITHUB_WORKSPACE}/pico-sdk" >> "$GITHUB_ENV"
-
-      - name: Prepare and split 16-macro patch into individual files
-        run: |
-          set -euo pipefail
-          shopt -s nullglob
-          EXISTING_PATCHES=("${PATCH_DIR}"/*.patch)
-
-          if [ "${#EXISTING_PATCHES[@]}" -gt 0 ]; then
-            echo "Verwende vorhandene Einzel-Patches aus ${PATCH_DIR}:"
-            printf '  - %s\n' "${EXISTING_PATCHES[@]}"
-            exit 0
-          fi
-
-          python3 - <<'PY'
-          from pathlib import Path
-          import base64
-          import os
-          import re
-
-          out_dir = Path(os.environ["PATCH_DIR"])
-          out_dir.mkdir(parents=True, exist_ok=True)
-          split_mode = os.environ.get("PATCH_SPLIT_MODE", "per_file")
-
-          workflow_path = Path(".github/workflows/gp2040ce_16_macros_optionA_v2.yml")
-          workflow = workflow_path.read_text(encoding="utf-8")
-          begin = "base64 -d << 'EOF_PATCH_B64'"
-          end = "EOF_PATCH_B64"
-          if begin not in workflow:
-              raise SystemExit("Could not find the embedded Option A patch in the source workflow")
-
-          after_begin = workflow.split(begin, 1)[1]
-          body = after_begin.split("\n", 1)[1]
-
-          lines = []
-          found_end = False
-          for idx, raw_line in enumerate(body.splitlines(), start=1):
-              s = raw_line.strip()
-              if s == end:
-                  found_end = True
-                  break
-              if not s:
-                  continue
-              if not re.fullmatch(r"[A-Za-z0-9+/=]+", s):
-                  raise SystemExit(f"Ungültige Base64-Zeile #{idx}: {s!r}")
-              lines.append(s)
-
-          if not found_end:
-              raise SystemExit(f"End-Marker {end!r} wurde nicht gefunden")
-
-          patch_bytes = base64.b64decode("".join(lines), validate=True)
-          patch_text = patch_bytes.decode("utf-8")
-
-          chunks = re.split(r"(?m)(?=^diff --git )", patch_text)
-          file_patches = []
-          for chunk in chunks:
-              if not chunk.startswith("diff --git "):
-                  continue
-              first_line = chunk.splitlines()[0]
-              m = re.match(r'^diff --git "?a/(.+?)"? "?b/(.+?)"?$', first_line)
-              rel_path = m.group(2) if m else f"unknown_{len(file_patches) + 1}"
-              if not chunk.endswith("\n"):
-                  chunk += "\n"
-              file_patches.append((rel_path, chunk))
-
-          if not file_patches:
-              raise SystemExit("Keine 'diff --git'-Blöcke im dekodierten Patch gefunden.")
-
-          created = []
-          if split_mode == "by_layer":
-              layers = [
-                  ("01_proto", lambda p: p.startswith("proto/")),
-                  ("02_headers", lambda p: p.startswith("headers/")),
-                  ("03_src", lambda p: p.startswith("src/")),
-                  ("04_configs", lambda p: p.startswith("configs/")),
-                  ("05_webui", lambda p: p.startswith("www/")),
-                  ("06_other", lambda p: True),
-              ]
-              buckets = {name: [] for name, _ in layers}
-              for rel_path, chunk in file_patches:
-                  for name, matcher in layers:
-                      if matcher(rel_path):
-                          buckets[name].append(chunk)
-                          break
-
-              for name, _ in layers:
-                  if buckets[name]:
-                      fname = f"{name}.patch"
-                      (out_dir / fname).write_bytes("".join(buckets[name]).encode("utf-8"))
-                      created.append(fname)
-          else:
-              for idx, (rel_path, chunk) in enumerate(file_patches, start=1):
-                  safe_name = re.sub(r"[^A-Za-z0-9._-]+", "__", rel_path).strip("_")
-                  fname = f"{idx:02d}_{safe_name}.patch"
-                  (out_dir / fname).write_bytes(chunk.encode("utf-8"))
-                  created.append(fname)
-
-          (out_dir / "series").write_text("\n".join(created) + "\n", encoding="utf-8")
-          print(f"{len(created)} Einzel-Patches erstellt (Modus: {split_mode}):")
-          for fname in created:
-              print(f"  - {out_dir / fname}")
-          PY
-
-      - name: Upload split 16-macro patches
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: GP2040-CE-16macros-patches-${{ env.PATCH_SPLIT_MODE }}
-          path: ${{ env.PATCH_DIR }}/*
-          if-no-files-found: ignore
-
-      - name: Apply individual 16-macro patches
-        run: |
-          set -euo pipefail
-          if [ -f "${PATCH_DIR}/series" ]; then
-            mapfile -t PATCH_FILES < <(sed "/^[[:space:]]*$/d; /^[[:space:]]*#/d; s|^|${PATCH_DIR}/|" "${PATCH_DIR}/series")
-          else
-            shopt -s nullglob
-            PATCH_FILES=("${PATCH_DIR}"/*.patch)
-          fi
-
-          if [ "${#PATCH_FILES[@]}" -eq 0 ]; then
-            echo "Keine Patch-Dateien in ${PATCH_DIR} gefunden." >&2
-            exit 1
-          fi
-
-          for patch_file in "${PATCH_FILES[@]}"; do
-            echo "=== Patch: ${patch_file} ==="
-            if git apply --reverse --check "$patch_file" 2>/dev/null; then
-              echo "Bereits angewendet, überspringe: ${patch_file}"
-            else
-              git apply --check "$patch_file"
-              git apply --verbose "$patch_file"
-            fi
-          done
-
-          grep -q '^#define MAX_MACRO_LIMIT 16$' headers/addons/input_macro.h
-
-      - name: Ensure Pico2W board config and RP2350 env.cmake exist
-        run: |
-          set -euo pipefail
-          BOARD_DIR="configs/${BOARD_CONFIG}"
-          if [ ! -f "${BOARD_DIR}/BoardConfig.h" ]; then
-            echo "Creating ${BOARD_DIR} from fallback configs/${BASE_BOARD_FALLBACK}..."
-            mkdir -p "${BOARD_DIR}"
-            if [ -f "configs/${BASE_BOARD_FALLBACK}/BoardConfig.h" ]; then
-              cp -r "configs/${BASE_BOARD_FALLBACK}/." "${BOARD_DIR}/"
-            elif [ -f "configs/PicoW/BoardConfig.h" ]; then
-              cp -r "configs/PicoW/." "${BOARD_DIR}/"
-            else
-              cp -r "configs/Pico/." "${BOARD_DIR}/"
-            fi
-          fi
-
-          cat << 'EOF' > "${BOARD_DIR}/env.cmake"
-          set(PICO_BOARD pico2_w CACHE STRING "" FORCE)
-          set(PICO_PLATFORM rp2350-arm-s CACHE STRING "" FORCE)
-          EOF
-
-          ls -la "${BOARD_DIR}"
-          test -f "${BOARD_DIR}/BoardConfig.h"
-
-      - name: Build Web-UI (with 16-macro updates)
-        if: hashFiles('www/package.json') != ''
-        working-directory: www
-        run: |
-          set -euo pipefail
-          npm ci --legacy-peer-deps || npm install --legacy-peer-deps
-          npm run build
-
-      - name: Configure CMake (Pico 2 W / RP2350)
-        run: |
-          set -euo pipefail
-          rm -rf build
-          cmake -S . -B build \
-            -DCMAKE_BUILD_TYPE="$BUILD_TYPE" \
-            -DGP2040_BOARDCONFIG="$BOARD_CONFIG" \
-            -DPICO_BOARD=pico2_w \
-            -DPICO_PLATFORM=rp2350-arm-s \
-            -DPICO_SDK_PATH="$PICO_SDK_PATH"
-
-          echo "=== Verifying CMake RP2350 & BoardConfig settings ==="
-          grep -E '^(PICO_BOARD|PICO_PLATFORM|GP2040_BOARDCONFIG):' build/CMakeCache.txt
-          grep -q '^PICO_PLATFORM:STRING=rp2350-arm-s$' build/CMakeCache.txt
-          grep -q '^PICO_BOARD:STRING=pico2_w$' build/CMakeCache.txt
-
-      - name: Build firmware
-        run: |
-          set -euo pipefail
-          cmake --build build --config "$BUILD_TYPE" --parallel "$(nproc)"
-
-      - name: Verify generated UF2 artifact
-        run: |
-          set -euo pipefail
-          ls -lh build/*.uf2
-          if [ -x build/_deps/picotool-build/picotool ]; then
-            build/_deps/picotool-build/picotool info -a build/*.uf2 || true
-          fi
-
-      - name: Upload firmware artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: GP2040-CE-${{ env.BOARD_CONFIG }}-16macros-${{ env.BUILD_TYPE }}
-          path: |
-            build/*.uf2
-            build/*.elf
-            build/*.bin
-          if-no-files-found: error
+  build-pico2w-16macros:
+    permissions:
+      contents: write
+    uses: ./.github/workflows/_build-core.yml
+    with:
+      boards: ${{ inputs.boards }}
+      release_prefix: "pico2w-16macros"
+      create_release: true
+      release_as_draft: ${{ inputs.release_as_draft }}
+      release_tag: ${{ inputs.release_tag }}
+      pico_sdk_tag: ${{ inputs.pico_sdk_tag }}
+      arm_toolchain_version: ${{ inputs.arm_toolchain_version }}
+      eeprom_limit_bytes: ${{ inputs.eeprom_limit_bytes }}
+      extra_cmake_args: "-DPICO_BOARD=pico2_w -DPICO_PLATFORM=rp2350-arm-s"
+      custom_patch_command: "python3 skripte/patch_16_macros.py"
+    secrets:
+      WIFI_SSID: ${{ secrets.WIFI_SSID }}
+      WIFI_PASSWORD: ${{ secrets.WIFI_PASSWORD }}
