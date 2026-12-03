@@ -1,0 +1,38 @@
+--- a/headers/display/ui/screens/PinViewerScreen.h
++++ b/headers/display/ui/screens/PinViewerScreen.h
+@@ -68,6 +68,16 @@
+             {GpioAction::BUTTON_PRESS_MACRO_4, "M4"},
+             {GpioAction::BUTTON_PRESS_MACRO_5, "M5"},
+             {GpioAction::BUTTON_PRESS_MACRO_6, "M6"},
++            {GpioAction::BUTTON_PRESS_MACRO_7, "M7"},
++            {GpioAction::BUTTON_PRESS_MACRO_8, "M8"},
++            {GpioAction::BUTTON_PRESS_MACRO_9, "M9"},
++            {GpioAction::BUTTON_PRESS_MACRO_10, "M10"},
++            {GpioAction::BUTTON_PRESS_MACRO_11, "M11"},
++            {GpioAction::BUTTON_PRESS_MACRO_12, "M12"},
++            {GpioAction::BUTTON_PRESS_MACRO_13, "M13"},
++            {GpioAction::BUTTON_PRESS_MACRO_14, "M14"},
++            {GpioAction::BUTTON_PRESS_MACRO_15, "M15"},
++            {GpioAction::BUTTON_PRESS_MACRO_16, "M16"},
+             {GpioAction::BUTTON_PRESS_A3, "A3"},
+             {GpioAction::BUTTON_PRESS_A4, "A4"},
+             {GpioAction::BUTTON_PRESS_E1, "E1"},
+--- a/src/display/ui/screens/ButtonLayoutScreen.cpp
++++ b/src/display/ui/screens/ButtonLayoutScreen.cpp
+@@ -70,6 +70,16 @@
+             case GpioAction::BUTTON_PRESS_MACRO_4:
+             case GpioAction::BUTTON_PRESS_MACRO_5:
+             case GpioAction::BUTTON_PRESS_MACRO_6:
++            case GpioAction::BUTTON_PRESS_MACRO_7:
++            case GpioAction::BUTTON_PRESS_MACRO_8:
++            case GpioAction::BUTTON_PRESS_MACRO_9:
++            case GpioAction::BUTTON_PRESS_MACRO_10:
++            case GpioAction::BUTTON_PRESS_MACRO_11:
++            case GpioAction::BUTTON_PRESS_MACRO_12:
++            case GpioAction::BUTTON_PRESS_MACRO_13:
++            case GpioAction::BUTTON_PRESS_MACRO_14:
++            case GpioAction::BUTTON_PRESS_MACRO_15:
++            case GpioAction::BUTTON_PRESS_MACRO_16:
+                 macroEnabled = true;
+                 break;
+             case GpioAction::BUTTON_PRESS_TURBO:
