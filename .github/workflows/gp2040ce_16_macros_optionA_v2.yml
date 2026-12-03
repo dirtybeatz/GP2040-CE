@@ -65,9 +65,14 @@ on:
           - ZeroRhythm
           - ""
       apply_16_macros_patch:
-        description: "Einzel-Patches aus patches/*.patch anwenden (16 Makros, EEPROM & 32KB Web-Puffer)"
+        description: "Einzel-Patches aus patches/*.patch anwenden (ohne 04_eeprom_flashprom.patch)"
         required: false
         default: true
+        type: boolean
+      apply_eeprom_patch:
+        description: "04_eeprom_flashprom.patch anwenden (48KB RP2040 / 64KB RP2350; deaktiviert = 32KB Standard-EEPROM)"
+        required: false
+        default: false
         type: boolean
       extra_patch_file:
         description: "Optionaler Pfad zu einem zusaetzlichen Patch im Repo (z.B. wifi_bl.patch)"
@@ -85,7 +90,7 @@ jobs:
   build-config-list:
     runs-on: ubuntu-latest
     outputs:
-      matrix: ${{ steps.set-matrix.outputs.matrix }}
+      matrix: \${{ steps.set-matrix.outputs.matrix }}
     steps:
       - name: Checkout GP2040-CE
         uses: actions/checkout@v6.0.1
@@ -93,14 +98,14 @@ jobs:
       - name: Board-Matrix generieren
         id: set-matrix
         env:
-          BOARD_CONFIG: ${{ inputs.board_config }}
+          BOARD_CONFIG: \${{ inputs.board_config }}
         shell: bash
         run: |
           set -euo pipefail
-          if [ -n "$BOARD_CONFIG" ]; then
+          if [ -n "\$BOARD_CONFIG" ]; then
             printf 'matrix=["%s"]\n' "$BOARD_CONFIG" >> "$GITHUB_OUTPUT"
           else
-            CONFIG_DIRS=$(ls -d ./configs/*/ | cut -f3 -d'/' | jq -R -s -c 'split("\n")[:-1]')
+            CONFIG_DIRS=\$(ls -d ./configs/*/ | cut -f3 -d'/' | jq -R -s -c 'split("\n")[:-1]')
             echo "matrix=$CONFIG_DIRS" >> "$GITHUB_OUTPUT"
           fi
 
@@ -113,8 +118,8 @@ jobs:
       - name: Checkout GP2040-CE
         uses: actions/checkout@v6.0.1
 
-      - name: Einzel-Patches aus patches/ anwenden
-        if: ${{ inputs.apply_16_macros_patch }}
+      - name: Einzel-Patches aus patches/ anwenden (ohne EEPROM-Patch)
+        if: \${{ inputs.apply_16_macros_patch }}
         shell: bash
         run: |
           set -euo pipefail
@@ -122,38 +127,43 @@ jobs:
           shopt -s nullglob
 
           PATCHES=(patches/*.patch)
-          if [ ${#PATCHES[@]} -eq 0 ]; then
+          if [ \${#PATCHES[@]} -eq 0 ]; then
             echo "::error::Keine .patch-Dateien im Ordner patches/ gefunden."
             exit 1
           fi
 
-          for p in "${PATCHES[@]}"; do
-            echo "Pruefe $p..."
-            if git apply --reverse --check --ignore-space-change "$p" 2>/dev/null; then
-              echo "Bereits im Code aktiv: $p"
+          for p in "\${PATCHES[@]}"; do
+            if [ "$(basename "$p")" = "04_eeprom_flashprom.patch" ]; then
+              echo "Ueberspringe \$p (wird separat im Firmware-Job gesteuert)."
+              continue
+            fi
+
+            echo "Pruefe \$p..."
+            if git apply --reverse --check --ignore-space-change "\$p" 2>/dev/null; then
+              echo "Bereits im Code aktiv: \$p"
             else
-              echo "Wende an: $p"
-              git apply --ignore-space-change --verbose "$p"
+              echo "Wende an: \$p"
+              git apply --ignore-space-change --verbose "\$p"
             fi
           done
 
       - name: Zusatz-Patch anwenden
-        if: ${{ inputs.extra_patch_file != '' }}
+        if: \${{ inputs.extra_patch_file != '' }}
         env:
-          EXTRA_PATCH_FILE: ${{ inputs.extra_patch_file }}
+          EXTRA_PATCH_FILE: \${{ inputs.extra_patch_file }}
         shell: bash
         run: |
           set -euo pipefail
-          if [ ! -f "$EXTRA_PATCH_FILE" ]; then
-            echo "::error::Zusatz-Patch '$EXTRA_PATCH_FILE' nicht gefunden."
+          if [ ! -f "\$EXTRA_PATCH_FILE" ]; then
+            echo "::error::Zusatz-Patch '\$EXTRA_PATCH_FILE' nicht gefunden."
             exit 1
           fi
 
-          if git apply --reverse --check --ignore-space-change "$EXTRA_PATCH_FILE" 2>/dev/null; then
-            echo "Zusatz-Patch bereits aktiv: $EXTRA_PATCH_FILE"
+          if git apply --reverse --check --ignore-space-change "\$EXTRA_PATCH_FILE" 2>/dev/null; then
+            echo "Zusatz-Patch bereits aktiv: \$EXTRA_PATCH_FILE"
           else
-            echo "Wende Zusatz-Patch '$EXTRA_PATCH_FILE' an..."
-            git apply --ignore-space-change --verbose "$EXTRA_PATCH_FILE"
+            echo "Wende Zusatz-Patch '\$EXTRA_PATCH_FILE' an..."
+            git apply --ignore-space-change --verbose "\$EXTRA_PATCH_FILE"
           fi
 
       - name: Use Node.js 20.x
@@ -164,18 +174,18 @@ jobs:
           cache-dependency-path: www/package-lock.json
 
       - name: Clean install (www)
-        working-directory: ${{ github.workspace }}/www
+        working-directory: \${{ github.workspace }}/www
         run: npm ci
 
       - name: Build WWW (build-proto + vite + makefsdata)
-        working-directory: ${{ github.workspace }}/www
+        working-directory: \${{ github.workspace }}/www
         run: CI=false npm run build --if-present
 
       - name: Upload fsdata.c Artifact
         uses: actions/upload-artifact@v6.0.0
         with:
           name: fsData
-          path: ${{ github.workspace }}/lib/httpd/fsdata.c
+          path: \${{ github.workspace }}/lib/httpd/fsdata.c
           if-no-files-found: error
 
   # ============================================================================
@@ -184,115 +194,3 @@ jobs:
   build-firmware:
     needs: [build-web, build-config-list]
     runs-on: ubuntu-22.04
-    strategy:
-      fail-fast: false
-      matrix:
-        GP2040_BOARDCONFIG: ${{ fromJSON(needs.build-config-list.outputs.matrix) }}
-    steps:
-      - name: Setup CMake
-        uses: jwlawson/actions-setup-cmake@v2
-        with:
-          cmake-version: "3.31.x"
-
-      - name: Verify CMake
-        run: cmake --version
-
-      - name: Checkout GP2040-CE
-        uses: actions/checkout@v6.0.1
-        with:
-          fetch-depth: 0
-          fetch-tags: true
-
-      - name: Einzel-Patches aus patches/ anwenden
-        if: ${{ inputs.apply_16_macros_patch }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          export LC_ALL=C
-          shopt -s nullglob
-
-          PATCHES=(patches/*.patch)
-          if [ ${#PATCHES[@]} -eq 0 ]; then
-            echo "::error::Keine .patch-Dateien im Ordner patches/ gefunden."
-            exit 1
-          fi
-
-          for p in "${PATCHES[@]}"; do
-            echo "Pruefe $p..."
-            if git apply --reverse --check --ignore-space-change "$p" 2>/dev/null; then
-              echo "Bereits im Code aktiv: $p"
-            else
-              echo "Wende an: $p"
-              git apply --ignore-space-change --verbose "$p"
-            fi
-          done
-
-      - name: Zusatz-Patch anwenden
-        if: ${{ inputs.extra_patch_file != '' }}
-        env:
-          EXTRA_PATCH_FILE: ${{ inputs.extra_patch_file }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ ! -f "$EXTRA_PATCH_FILE" ]; then
-            echo "::error::Zusatz-Patch '$EXTRA_PATCH_FILE' nicht gefunden."
-            exit 1
-          fi
-
-          if git apply --reverse --check --ignore-space-change "$EXTRA_PATCH_FILE" 2>/dev/null; then
-            echo "Zusatz-Patch bereits aktiv: $EXTRA_PATCH_FILE"
-          else
-            echo "Wende Zusatz-Patch '$EXTRA_PATCH_FILE' an..."
-            git apply --ignore-space-change --verbose "$EXTRA_PATCH_FILE"
-          fi
-
-      - name: Setup GNU Arm Embedded Toolchain
-        uses: carlosperate/arm-none-eabi-gcc-action@v1
-        with:
-          release: '15.3.Rel1'
-
-      - name: Checkout pico-sdk 2.3.1
-        uses: actions/checkout@v6.0.1
-        with:
-          repository: raspberrypi/pico-sdk
-          ref: 2.3.1
-          path: pico-sdk
-
-      - name: Init pico-sdk Submodules
-        working-directory: ${{ github.workspace }}/pico-sdk
-        run: git submodule update --init
-
-      - name: Download fsdata.c Artifact
-        uses: actions/download-artifact@v7.0.0
-        with:
-          name: fsData
-          path: ${{ github.workspace }}/lib/httpd/
-
-      - name: Configure CMake (${{ matrix.GP2040_BOARDCONFIG }})
-        shell: bash
-        run: |
-          PICO_SDK_PATH=${{ github.workspace }}/pico-sdk \
-          GP2040_BOARDCONFIG=${{ matrix.GP2040_BOARDCONFIG }} \
-          SKIP_WEBBUILD=TRUE \
-          cmake -B ${{ github.workspace }}/build -DCMAKE_BUILD_TYPE=${{ env.BUILD_TYPE }}
-
-      - name: Build Firmware (${{ matrix.GP2040_BOARDCONFIG }})
-        shell: bash
-        run: |
-          GP2040_BOARDCONFIG=${{ matrix.GP2040_BOARDCONFIG }} \
-          cmake --build ${{ github.workspace }}/build --config ${{ env.BUILD_TYPE }} --parallel "$(nproc)"
-
-      - name: Upload .uf2 Artifact
-        uses: actions/upload-artifact@v6.0.0
-        with:
-          name: GP2040-CE_16Macros_${{ matrix.GP2040_BOARDCONFIG }}
-          path: ${{ github.workspace }}/build/GP2040-CE_*_${{ matrix.GP2040_BOARDCONFIG }}.uf2
-          if-no-files-found: error
-
-      - name: Upload .elf Artifact
-        if: ${{ matrix.GP2040_BOARDCONFIG == 'Pico' || matrix.GP2040_BOARDCONFIG == 'Pico2' }}
-        uses: actions/upload-artifact@v6.0.0
-        with:
-          name: GP2040-CE_16Macros_${{ matrix.GP2040_BOARDCONFIG }}_elf
-          path: ${{ github.workspace }}/build/GP2040-CE_*_${{ matrix.GP2040_BOARDCONFIG }}.elf
-          if-no-files-found: error
