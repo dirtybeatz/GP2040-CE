@@ -28,6 +28,16 @@ on:
         required: false
         default: false
         type: boolean
+      create_release:
+        description: "Release: Alle gebauten .uf2-Dateien direkt als GitHub Release veroeffentlichen"
+        required: false
+        default: false
+        type: boolean
+      release_tag:
+        description: "Release: Optionaler Tag-Name (z. B. v0.7.10-modular; leer = automatischer Zeitstempel-Tag)"
+        required: false
+        default: ""
+        type: string
       enable_8_macros:
         description: "Patch 01: 8 Web-UI-Makro-Slots aktivieren (alle Profile + Web-UI)"
         required: false
@@ -128,6 +138,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       matrix: ${{ steps.set-matrix.outputs.matrix }}
+      boards_csv: ${{ steps.set-matrix.outputs.boards_csv }}
 
     steps:
       - name: Repository auschecken (ohne Submodules fuer schnelle Pruefung)
@@ -206,10 +217,12 @@ jobs:
           }
 
           matrix_json = json.dumps(matrix_obj, separators=(",", ":"))
-          print(f"Geplante Boards ({len(boards)}): {', '.join(boards)}")
+          boards_csv = ", ".join(boards)
+          print(f"Geplante Boards ({len(boards)}): {boards_csv}")
 
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
               fh.write(f"matrix={matrix_json}\n")
+              fh.write(f"boards_csv={boards_csv}\n")
           PY
 
   build-modular:
@@ -375,3 +388,105 @@ jobs:
           name: GP2040-CE-${{ env.ARTIFACT_BOARD }}-Modular
           path: release_out/*.uf2
           if-no-files-found: error
+
+  publish-release:
+    name: GitHub Release veroeffentlichen
+    needs: [prepare-matrix, build-modular]
+    if: ${{ inputs.create_release && needs.build-modular.result == 'success' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+
+    steps:
+      - name: Alle .uf2-Artifacts der Matrix einsammeln
+        uses: actions/download-artifact@v4
+        with:
+          pattern: GP2040-CE-*-Modular
+          path: downloaded_artifacts
+          merge-multiple: false
+
+      - name: Release-Dateien buendeln & SHA256-Pruefsummen erzeugen
+        shell: bash
+        run: |
+          mkdir -p release_bundle
+          while IFS= read -r -d '' uf2; do
+            artifact_dir="$(basename "$(dirname "$uf2")")"
+            base_name="$(basename "$uf2")"
+            target_path="release_bundle/$base_name"
+            if [ -e "$target_path" ]; then
+              target_path="release_bundle/${artifact_dir}_${base_name}"
+            fi
+            cp -v "$uf2" "$target_path"
+          done < <(find downloaded_artifacts -type f -name "*.uf2" -print0 | sort -z)
+
+          shopt -s nullglob
+          uf2_files=(release_bundle/*.uf2)
+          if [ "${#uf2_files[@]}" -eq 0 ]; then
+            echo "::error::Keine .uf2-Dateien zum Veroeffentlichen gefunden!"
+            exit 1
+          fi
+
+          (
+            cd release_bundle
+            sha256sum *.uf2 > SHA256SUMS.txt
+          )
+          ls -lh release_bundle/
+
+      - name: GitHub Release erstellen oder aktualisieren
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG_INPUT: ${{ inputs.release_tag }}
+          BOARDS_CSV: ${{ needs.prepare-matrix.outputs.boards_csv }}
+          ENABLE_8_MACROS: ${{ inputs.enable_8_macros }}
+          MAX_MACRO_INPUTS: ${{ inputs.max_macro_inputs }}
+          ENABLE_WEBCONFIG_BUFFERS: ${{ inputs.enable_webconfig_buffers }}
+          ENABLE_HARDCODED_BANKS: ${{ inputs.enable_hardcoded_banks }}
+          SUPPRESS_SELECT_OUTPUT: ${{ inputs.suppress_select_output }}
+          ENABLE_OLED_BANK_STATUS: ${{ inputs.enable_oled_bank_status }}
+          ENABLE_PATCH_05: ${{ inputs.enable_patch_05 }}
+        run: |
+          TAG="$(printf '%s' "$RELEASE_TAG_INPUT" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | tr ' ' '-')"
+          if [ -z "$TAG" ]; then
+            TAG="modular-$(date -u +%Y%m%d)-run${GITHUB_RUN_NUMBER}"
+          fi
+
+          cat > release_notes.md <<EOF
+          ## GP2040-CE Modular Build (\`${TAG}\`)
+
+          **Gebaute Boards:** ${BOARDS_CSV}
+          **Commit:** \`${GITHUB_SHA}\`
+
+          ### Aktive Patch-Konfiguration
+          | Modul | Status / Wert |
+          | :--- | :--- |
+          | **Patch 01 – 8 Web-UI-Makros** | \`${ENABLE_8_MACROS}\` (MAX_MACRO_INPUT_LIMIT: \`${MAX_MACRO_INPUTS}\`) |
+          | **Patch 02 – WebConfig-Puffer** | \`${ENABLE_WEBCONFIG_BUFFERS}\` |
+          | **Patch 03 – Hardcoded Banks** | \`${ENABLE_HARDCODED_BANKS}\` (Select unterdruecken: \`${SUPPRESS_SELECT_OUTPUT}\`) |
+          | **Patch 04 – OLED Bank-Status** | \`${ENABLE_OLED_BANK_STATUS}\` |
+          | **Patch 05 – EEPROM-Pruning** | \`${ENABLE_PATCH_05}\` |
+
+          Pruefsummen aller Firmware-Dateien liegen in \`SHA256SUMS.txt\`.
+          EOF
+
+          shopt -s nullglob
+          ASSETS=(release_bundle/*)
+
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release '$TAG' existiert bereits – aktualisiere Assets & Beschreibung..."
+            gh release upload "$TAG" "${ASSETS[@]}" --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit "$TAG" --notes-file release_notes.md --repo "$GITHUB_REPOSITORY"
+          else
+            echo "Erstelle neues Release '$TAG'..."
+            gh release create "$TAG" "${ASSETS[@]}" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "GP2040-CE Modular (${TAG})" \
+              --notes-file release_notes.md
+          fi
+
+          RELEASE_URL="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url -q .url)"
+          echo "### GitHub Release veroeffentlicht" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Tag:** \`${TAG}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Boards:** ${BOARDS_CSV}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Link:** ${RELEASE_URL}" >> "$GITHUB_STEP_SUMMARY"
