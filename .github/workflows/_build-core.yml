@@ -319,15 +319,15 @@ jobs:
               print("::error::Keine gueltigen Boards angegeben!", file=sys.stderr)
               sys.exit(1)
 
-          needs_skripte = any([
+          needs_scripts = any([
               cfg["enable_8_macros"],
               cfg["enable_webconfig_buffers"],
               cfg["enable_hardcoded_banks"],
               cfg["enable_oled_bank_status"],
               cfg["enable_patch_05"],
           ])
-          if needs_skripte and not Path("skripte").is_dir():
-              print("::error::Ordner 'skripte/' im Repository nicht gefunden!", file=sys.stderr)
+          if needs_scripts and not Path("scripts").is_dir():
+              print("::error::Ordner 'scripts/' im Repository nicht gefunden!", file=sys.stderr)
               sys.exit(1)
 
           configs_root = Path("configs").resolve()
@@ -571,7 +571,7 @@ jobs:
         env:
           MAX_MACRO_INPUTS: ${{ fromJSON(needs.prepare-matrix.outputs.config).max_macro_inputs }}
         run: |
-          node skripte/01_patch_8_macros.mjs
+          node scripts/01_patch_8_macros.mjs
           echo "--- Kontrolle src/addons/input_macro.cpp ---"
           grep -n -C 3 "BUTTON_PRESS_MACRO_6\|BUTTON_PRESS_MACRO_7\|BUTTON_PRESS_MACRO_8" src/addons/input_macro.cpp || true
 
@@ -581,7 +581,7 @@ jobs:
         env:
           MIN_WEBCONFIG_BUFFER: ${{ fromJSON(needs.prepare-matrix.outputs.config).min_webconfig_buffer }}
         run: |
-          node skripte/02_patch_webconfig_buffers.mjs
+          node scripts/02_patch_webconfig_buffers.mjs
 
       - name: "Patch 03: Hardcoded Macro Banks (Flash-ROM)"
         if: ${{ fromJSON(needs.prepare-matrix.outputs.config).enable_hardcoded_banks }}
@@ -589,16 +589,16 @@ jobs:
         env:
           SUPPRESS_SELECT_OUTPUT: ${{ fromJSON(needs.prepare-matrix.outputs.config).suppress_select_output }}
         run: |
-          if [ -f macros/banks.json ] && [ -f skripte/generate_hardcoded_banks.py ]; then
-            python3 skripte/generate_hardcoded_banks.py
+          if [ -f macros/banks.json ] && [ -f scripts/generate_hardcoded_banks.py ]; then
+            python3 scripts/generate_hardcoded_banks.py
           fi
-          python3 skripte/03_apply_hardcoded_banks.py
+          python3 scripts/03_apply_hardcoded_banks.py
 
       - name: "Patch 04: OLED Bank-Status"
         if: ${{ fromJSON(needs.prepare-matrix.outputs.config).enable_hardcoded_banks && fromJSON(needs.prepare-matrix.outputs.config).enable_oled_bank_status }}
         shell: bash
         run: |
-          python3 skripte/04_patch_oled_bank_status.py
+          python3 scripts/04_patch_oled_bank_status.py
           echo "--- Kontrolle ButtonLayoutScreen.cpp ---"
           grep -n -C 4 "HardcodedMacros" src/display/ui/screens/ButtonLayoutScreen.cpp || true
 
@@ -616,7 +616,7 @@ jobs:
           PRUNE_SNES: ${{ fromJSON(needs.prepare-matrix.outputs.config).prune_snes }}
           PRUNE_ROTARY: ${{ fromJSON(needs.prepare-matrix.outputs.config).prune_rotary }}
           PRUNE_BUZZER: ${{ fromJSON(needs.prepare-matrix.outputs.config).prune_buzzer }}
-        run: python3 skripte/05_prune_addons.py
+        run: python3 scripts/05_prune_addons.py
 
       - name: "Custom Patch-Hook ausfuehren (optional)"
         if: ${{ fromJSON(needs.prepare-matrix.outputs.config).custom_patch_command != '' }}
