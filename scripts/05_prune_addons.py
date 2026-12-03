@@ -13,6 +13,7 @@ PROTO_FILE = ROOT / "proto" / "config.proto"
 OPTIONS_FILE = ROOT / "proto" / "config.options"
 CMAKE_FILE = ROOT / "CMakeLists.txt"
 GP2040_CPP = ROOT / "src" / "gp2040.cpp"
+GP2040AUX_CPP = ROOT / "src" / "gp2040aux.cpp"
 CONFIG_UTILS_CPP = ROOT / "src" / "config_utils.cpp"
 WEBCONFIG_CPP = ROOT / "src" / "webconfig.cpp"
 
@@ -126,25 +127,28 @@ def remove_from_cmake(cpp_rel_path: str) -> bool:
 
 
 def remove_from_gp2040_cpp(header_name: str, class_name: str) -> bool:
-    if not GP2040_CPP.exists():
-        return False
-    text = read_text(GP2040_CPP)
-    updated = re.sub(
-        rf'^(\s*#include\s+"addons/{re.escape(header_name)}".*)$',
-        r"// [Patch 05 stripped] \1",
-        text,
-        flags=re.MULTILINE,
-    )
-    updated = re.sub(
-        rf"^(\s*addons\.LoadAddon\s*\(\s*new\s+{re.escape(class_name)}\s*\(\s*\)\s*\)\s*;.*)$",
-        r"// [Patch 05 stripped] \1",
-        updated,
-        flags=re.MULTILINE,
-    )
-    if updated != text:
-        write_text(GP2040_CPP, updated)
-        return True
-    return False
+    """Entfernt #include und addons.LoadAddon(...) sowohl in gp2040.cpp (Core 0) als auch gp2040aux.cpp (Core 1)."""
+    changed_any = False
+    for target in (GP2040_CPP, GP2040AUX_CPP):
+        if not target.exists():
+            continue
+        text = read_text(target)
+        updated = re.sub(
+            rf'^(\s*#include\s+"addons/{re.escape(header_name)}".*)$',
+            r"// [Patch 05 stripped] \1",
+            text,
+            flags=re.MULTILINE,
+        )
+        updated = re.sub(
+            rf"^(\s*addons\.LoadAddon\s*\(\s*new\s+{re.escape(class_name)}\s*\([^)]*\)[^\n;]*;.*)$",
+            r"// [Patch 05 stripped] \1",
+            updated,
+            flags=re.MULTILINE,
+        )
+        if updated != text:
+            write_text(target, updated)
+            changed_any = True
+    return changed_any
 
 
 def find_matching_brace(text: str, open_idx: int) -> int:
