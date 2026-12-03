@@ -149,6 +149,7 @@ jobs:
       config: ${{ steps.resolve-config.outputs.config }}
       arm_cache_key: ${{ steps.cache-meta.outputs.arm_cache_key }}
       arm_toolchain_url: ${{ steps.cache-meta.outputs.arm_toolchain_url }}
+      arm_toolchain_resolved: ${{ steps.cache-meta.outputs.arm_toolchain_resolved }}
       pico_sdk_cache_key: ${{ steps.cache-meta.outputs.pico_sdk_cache_key }}
       pico_sdk_ref: ${{ steps.cache-meta.outputs.pico_sdk_ref }}
       npm_cache_key: ${{ steps.cache-meta.outputs.npm_cache_key }}
@@ -395,12 +396,66 @@ jobs:
             fi
           fi
 
+          check_url() {
+            curl -fsSL --retry 2 --max-time 15 --range 0-0 "$1" -o /dev/null 2>/dev/null || \
+              curl -fsIL --retry 2 --max-time 15 "$1" >/dev/null 2>&1
+          }
+
+          resolve_arm_url() {
+            local ver="$1"
+            local ver_lower ver_cap
+            ver_lower="$(printf '%s' "$ver" | tr '[:upper:]' '[:lower:]')"
+            ver_cap="$(printf '%s' "$ver_lower" | sed -E 's/\.rel([0-9]+)$/.Rel\1/')"
+            local base="https://developer.arm.com/-/media/Files/downloads/gnu"
+            local candidates=(
+              "${base}/${ver_lower}/binrel/arm-gnu-toolchain-${ver_lower}-x86_64-arm-none-eabi.tar.xz"
+              "${base}/${ver}/binrel/arm-gnu-toolchain-${ver}-x86_64-arm-none-eabi.tar.xz"
+              "${base}/${ver_cap}/binrel/arm-gnu-toolchain-${ver_lower}-x86_64-arm-none-eabi.tar.xz"
+              "${base}/${ver_lower}/binrel/arm-gnu-toolchain-${ver_cap}-x86_64-arm-none-eabi.tar.xz"
+              "${base}/${ver_cap}/binrel/arm-gnu-toolchain-${ver_cap}-x86_64-arm-none-eabi.tar.xz"
+            )
+            local seen=""
+            local url
+            for url in "${candidates[@]}"; do
+              case "|${seen}|" in
+                *"|${url}|"*) continue ;;
+              esac
+              seen="${seen}|${url}"
+              if check_url "$url"; then
+                printf '%s\n' "$url"
+                return 0
+              fi
+            done
+            return 1
+          }
+
+          RESOLVED_ARM_VER=""
+          ARM_URL=""
+          if ARM_URL="$(resolve_arm_url "$ARM_VER")"; then
+            RESOLVED_ARM_VER="$(printf '%s' "$ARM_VER" | tr '[:upper:]' '[:lower:]')"
+          else
+            echo "::warning::ARM-Toolchain '${ARM_VER}' wurde unter developer.arm.com nicht gefunden (404). Pruefe Fallbacks..."
+            for fallback_ver in "14.3.rel1" "14.2.rel1" "13.3.rel1" "13.2.rel1"; do
+              if ARM_URL="$(resolve_arm_url "$fallback_ver")"; then
+                RESOLVED_ARM_VER="$fallback_ver"
+                echo "::warning::Nutze Fallback ARM-Toolchain '${RESOLVED_ARM_VER}' (${ARM_URL})"
+                break
+              fi
+            done
+          fi
+
+          if [ -z "$ARM_URL" ]; then
+            echo "::error::Keine gueltige ARM-Toolchain-URL fuer '${ARM_VER}' oder Fallbacks gefunden!"
+            exit 1
+          fi
+
           NPM_HASH="${NPM_LOCK_HASH:-no-www}"
-          ARM_KEY="arm-gnu-toolchain-${ARM_VER}-x86_64"
-          ARM_URL="https://developer.arm.com/-/media/Files/downloads/gnu/${ARM_VER}/binrel/arm-gnu-toolchain-${ARM_VER}-x86_64-arm-none-eabi.tar.xz"
+          ARM_KEY="arm-gnu-toolchain-${RESOLVED_ARM_VER}-x86_64"
           PICO_KEY="pico-sdk-v1-${PICO_SDK_SHA}"
           NPM_KEY="npm-www-node20-${RUNNER_OS_NAME}-${NPM_HASH}"
 
+          echo "ARM Version:        $RESOLVED_ARM_VER (angefordert: $ARM_VER)"
+          echo "ARM URL:            $ARM_URL"
           echo "ARM Cache-Key:      $ARM_KEY"
           echo "Pico-SDK Cache-Key: $PICO_KEY (Ref: ${PICO_REF:-HEAD})"
           echo "npm Cache-Key:      $NPM_KEY"
@@ -408,6 +463,7 @@ jobs:
           {
             echo "arm_cache_key=${ARM_KEY}"
             echo "arm_toolchain_url=${ARM_URL}"
+            echo "arm_toolchain_resolved=${RESOLVED_ARM_VER}"
             echo "pico_sdk_cache_key=${PICO_KEY}"
             echo "pico_sdk_ref=${PICO_REF}"
             echo "npm_cache_key=${NPM_KEY}"
@@ -790,6 +846,7 @@ jobs:
           RELEASE_AS_DRAFT: ${{ inputs.release_as_draft }}
           BOARDS_CSV: ${{ needs.prepare-matrix.outputs.boards_csv }}
           PICO_REF: ${{ needs.prepare-matrix.outputs.pico_sdk_ref }}
+          ARM_VER_RESOLVED: ${{ needs.prepare-matrix.outputs.arm_toolchain_resolved }}
         run: |
           python3 - <<'PY'
           import json
@@ -808,6 +865,7 @@ jobs:
           wf_ref = os.environ.get("GITHUB_WORKFLOW_REF", "")
           boards_csv = os.environ.get("BOARDS_CSV", "")
           pico_ref = os.environ.get("PICO_REF", "") or "HEAD"
+          arm_ver = os.environ.get("ARM_VER_RESOLVED", "").strip() or cfg["arm_toolchain_version"]
           as_draft = os.environ.get("RELEASE_AS_DRAFT", "true").strip().lower() == "true"
 
           raw_slug = cfg.get("release_prefix", "").strip()
@@ -844,7 +902,7 @@ jobs:
               f"- **Run:** #{run_num} (Versuch {run_att})",
               f"- **Sichtbarkeit:** {vis}",
               f"- **Gebaute Boards:** {boards_csv}",
-              f"- **Toolchain / Pico-SDK:** ARM `{cfg['arm_toolchain_version']}` / SDK `{pico_ref}`",
+              f"- **Toolchain / Pico-SDK:** ARM `{arm_ver}` / SDK `{pico_ref}`",
               f"- **Commit:** `{sha}`",
               "",
               "### EEPROM-Auslastung (nanopb)",
