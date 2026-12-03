@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>GP2040-CE Offline Macro Editor</title>
+  <title>GP2040-CE Offline Macro Suite</title>
   <style>
     :root {
       --bg: #0f1218;
@@ -24,7 +24,7 @@
       font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
       background: var(--bg);
       color: var(--text);
-      line-height: 1.4;
+      line-height: 1.45;
     }
     header {
       padding: 14px 20px;
@@ -34,32 +34,66 @@
       flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
-      gap: 10px;
+      gap: 12px;
     }
     header h1 { margin: 0; font-size: 1.15rem; }
     .meta { font-size: 0.82rem; color: var(--muted); }
-    main {
-      max-width: 1240px;
-      margin: 0 auto;
-      padding: 16px;
+    nav.tabs {
+      display: flex;
+      gap: 6px;
+      padding: 10px 20px 0;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      border-bottom: none;
+      border-radius: 8px 8px 0 0;
+      padding: 9px 15px;
+      color: var(--muted);
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-btn:hover { color: var(--text); border-color: var(--border); }
+    .tab-btn.active {
+      background: var(--bg);
+      color: #fff;
+      border-color: var(--border);
+      position: relative;
+      top: 1px;
+    }
+    .tab-panel { display: none; max-width: 1280px; margin: 0 auto; padding: 16px; }
+    .tab-panel.active { display: block; }
+    .editor-grid {
       display: grid;
       grid-template-columns: 280px 1fr;
       gap: 16px;
     }
-    @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 920px) {
+      .editor-grid, .two-col { grid-template-columns: 1fr; }
+    }
     .card {
       background: var(--panel);
       border: 1px solid var(--border);
       border-radius: 10px;
       padding: 14px;
+      margin-bottom: 14px;
     }
     .card h2 {
       margin: 0 0 10px;
-      font-size: 0.95rem;
+      font-size: 0.92rem;
       color: var(--muted);
       text-transform: uppercase;
       letter-spacing: 0.04em;
     }
+    .card h3 { margin: 12px 0 6px; font-size: 0.95rem; color: #fff; }
     label { display: block; font-size: 0.82rem; color: var(--muted); margin: 8px 0 4px; }
     input[type="text"], input[type="number"], select, textarea {
       width: 100%;
@@ -68,19 +102,24 @@
       border: 1px solid var(--border);
       border-radius: 6px;
       padding: 7px 9px;
-      font-size: 0.9rem;
+      font-size: 0.88rem;
       font-family: inherit;
     }
-    textarea { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.8rem; min-height: 140px; }
+    textarea {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 0.79rem;
+      min-height: 150px;
+    }
     .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
     .row > * { flex: 1; min-width: 90px; }
+    .row.tight > * { flex: 0 0 auto; min-width: auto; }
     button {
       background: var(--panel-2);
       color: var(--text);
       border: 1px solid var(--border);
       border-radius: 6px;
       padding: 7px 11px;
-      font-size: 0.85rem;
+      font-size: 0.84rem;
       cursor: pointer;
     }
     button:hover { border-color: var(--accent); }
@@ -98,19 +137,23 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      font-size: 0.88rem;
+      font-size: 0.87rem;
     }
     .list-item.active { border-color: var(--accent); background: #1d2c46; }
     .badge {
-      font-size: 0.75rem;
-      padding: 2px 6px;
+      font-size: 0.74rem;
+      padding: 2px 7px;
       border-radius: 999px;
       background: #273247;
       color: var(--muted);
+      white-space: nowrap;
     }
-    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.86rem; }
+    .badge.ok { background: rgba(16, 185, 129, 0.18); color: var(--ok); }
+    .badge.warn { background: rgba(245, 158, 11, 0.18); color: var(--warn); }
+    .badge.danger { background: rgba(239, 68, 68, 0.2); color: var(--danger); }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 0.85rem; }
     th, td { border-bottom: 1px solid var(--border); padding: 7px 6px; text-align: left; vertical-align: middle; }
-    th { color: var(--muted); font-weight: 600; font-size: 0.78rem; text-transform: uppercase; }
+    th { color: var(--muted); font-weight: 600; font-size: 0.76rem; text-transform: uppercase; }
     .chips { display: flex; flex-wrap: wrap; gap: 4px; }
     .chip {
       padding: 3px 7px;
@@ -128,123 +171,303 @@
     .stats {
       display: flex;
       flex-wrap: wrap;
-      gap: 12px;
+      gap: 14px;
       padding: 10px 12px;
       background: var(--panel-2);
       border-radius: 8px;
       margin: 10px 0;
-      font-size: 0.85rem;
+      font-size: 0.84rem;
     }
     .stats strong { color: #fff; }
-    .mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
-    .status-msg { font-size: 0.82rem; color: var(--ok); margin-left: 8px; }
+    .mono, code {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 0.84rem;
+    }
+    code {
+      background: var(--panel-2);
+      padding: 2px 5px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+    }
+    .notice {
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: #1b2436;
+      border-left: 3px solid var(--accent);
+      font-size: 0.85rem;
+      color: var(--text);
+      margin-bottom: 12px;
+    }
+    .status-msg { font-size: 0.82rem; color: var(--ok); }
+    .check-inline {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.8rem;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .kbd {
+      display: inline-block;
+      padding: 2px 6px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      font-family: ui-monospace, monospace;
+      font-size: 0.78rem;
+      color: #fff;
+    }
   </style>
 </head>
 <body>
   <header>
     <div>
-      <h1>GP2040-CE Offline Macro Editor</h1>
+      <h1>GP2040-CE Offline Macro Suite</h1>
       <div class="meta" id="buildMeta">Lokaler Offline-Modus – 100 % ohne Internet</div>
     </div>
-    <div class="row" style="flex:0 0 auto;">
+    <div class="row tight">
       <input type="file" id="importFile" accept=".json" style="display:none">
       <button onclick="document.getElementById('importFile').click()">JSON importieren</button>
       <button class="primary" onclick="downloadBanksJson()">banks.json speichern</button>
-      <button class="ok" onclick="downloadWebUiJson()">Web-UI Slot-JSON</button>
+      <button class="ok" onclick="downloadFullBackupJson()">Komplettes Web-UI Backup</button>
     </div>
   </header>
 
-  <main>
-    <aside class="card">
-      <h2>Bänke &amp; Slots</h2>
-      <div class="row" style="margin-bottom:8px;">
-        <button onclick="addBank()">+ Bank</button>
-        <button onclick="addSlot()">+ Slot</button>
+  <nav class="tabs">
+    <button class="tab-btn active" data-tab="editor" onclick="switchTab('editor')">1. Combo-Editor (Bänke)</button>
+    <button class="tab-btn" data-tab="backup" onclick="switchTab('backup')">2. Web-UI Backup (8 / 16 Slots)</button>
+    <button class="tab-btn" data-tab="reference" onclick="switchTab('reference')">3. Referenz, Shortcuts &amp; Pin-Doku</button>
+  </nav>
+
+  <!-- ================= TAB 1: COMBO EDITOR ================= -->
+  <section id="tab-editor" class="tab-panel active">
+    <div class="editor-grid">
+      <aside class="card" style="margin-bottom:0;">
+        <h2>Bänke &amp; Slots</h2>
+        <div class="row" style="margin-bottom:8px;">
+          <button onclick="addBank()">+ Bank</button>
+          <button onclick="addSlot()">+ Slot</button>
+        </div>
+        <div id="bankList"></div>
+
+        <hr style="border:0;border-top:1px solid var(--border);margin:14px 0;">
+        <h2>Eingebettete Bibliothek</h2>
+        <select id="presetSelect" onchange="loadEmbeddedPreset(this.value)">
+          <option value="">(Build-Standard aktiv)</option>
+        </select>
+
+        <label for="fpsInput">Framerate (FPS)</label>
+        <input id="fpsInput" type="number" min="1" max="240" value="60" onchange="updateFps(this.value)">
+
+        <label for="maxInputsInput">Limit (MAX_MACRO_INPUT_LIMIT)</label>
+        <input id="maxInputsInput" type="number" min="1" max="64" value="20" onchange="renderAll()">
+      </aside>
+
+      <div>
+        <div class="card">
+          <div class="row" style="justify-content:space-between;margin-bottom:8px;">
+            <h2 style="margin:0;">Bank- &amp; Slot-Einstellungen</h2>
+            <div class="row tight">
+              <button onclick="mirrorSlotP1P2()" title="Tauscht F/R mit B/L in allen Steps">P1 ↔ P2 spiegeln</button>
+              <button onclick="duplicateSlot()">Slot duplizieren</button>
+              <button class="danger" onclick="deleteSlot()">Slot löschen</button>
+            </div>
+          </div>
+          <div class="row">
+            <div>
+              <label>Bank-Name</label>
+              <input id="bankName" type="text" oninput="updateBankField('name', this.value)">
+            </div>
+            <div>
+              <label>OLED-Tag (max. 16 Zeichen)</label>
+              <input id="bankOled" type="text" maxlength="16" oninput="updateBankField('oled_tag', this.value)">
+            </div>
+            <div>
+              <label>Slot-Label</label>
+              <input id="slotLabel" type="text" oninput="updateSlotField('label', this.value)">
+            </div>
+          </div>
+          <label>Trigger-Tasten (Hardcoded Bank)</label>
+          <div id="triggerChips" class="chips"></div>
+        </div>
+
+        <div class="card">
+          <div class="row" style="justify-content:space-between;">
+            <h2 style="margin:0;">Combo-Steps (P1-Ausrichtung)</h2>
+            <div class="row tight">
+              <button class="primary" onclick="addStep()">+ Step hinzufügen</button>
+            </div>
+          </div>
+
+          <div class="stats" id="slotStats"></div>
+
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Richtungen &amp; Buttons</th>
+                <th>Hold (f)</th>
+                <th>Wait (f)</th>
+                <th>Zeit (µs)</th>
+                <th>Aktion</th>
+              </tr>
+            </thead>
+            <tbody id="stepsBody"></tbody>
+          </table>
+        </div>
+
+        <div class="card" style="margin-bottom:0;">
+          <div class="row" style="justify-content:space-between;margin-bottom:6px;">
+            <h2 style="margin:0;">Live-Export (Einzel-Slot &amp; banks.json)</h2>
+            <div class="row tight">
+              <select id="exportMode" style="width:auto;" onchange="renderExport()">
+                <option value="webui_slot">GP2040-CE Web-UI Einzel-Slot</option>
+                <option value="banks_json">Hardcoded Banks (macros/banks.json)</option>
+              </select>
+              <button onclick="downloadWebUiSlotJson()">Slot als JSON</button>
+              <button onclick="copyText('exportBox', 'copyMsg')">Kopieren</button>
+              <span id="copyMsg" class="status-msg"></span>
+            </div>
+          </div>
+          <textarea id="exportBox" readonly></textarea>
+        </div>
       </div>
-      <div id="bankList"></div>
+    </div>
+  </section>
 
-      <hr style="border:0;border-top:1px solid var(--border);margin:14px 0;">
-      <h2>Eingebettete Bibliothek</h2>
-      <select id="presetSelect" onchange="loadEmbeddedPreset(this.value)">
-        <option value="">(Build-Standard aktiv)</option>
-      </select>
-
-      <label for="fpsInput">Framerate (FPS)</label>
-      <input id="fpsInput" type="number" min="1" max="240" value="60" onchange="updateFps(this.value)">
-
-      <label for="maxInputsInput">Web-UI Limit (MAX_MACRO_INPUT_LIMIT)</label>
-      <input id="maxInputsInput" type="number" min="1" max="64" value="20" onchange="render()">
-    </aside>
-
-    <section style="display:flex;flex-direction:column;gap:14px;">
-      <div class="card">
-        <div class="row" style="justify-content:space-between;margin-bottom:8px;">
-          <h2 style="margin:0;">Bank- &amp; Slot-Einstellungen</h2>
-          <div style="flex:0 0 auto;" class="row">
-            <button onclick="mirrorSlotP1P2()" title="Tauscht F/R mit B/L in allen Steps">P1 ↔ P2 spiegeln</button>
-            <button onclick="duplicateSlot()">Slot duplizieren</button>
-            <button class="danger" onclick="deleteSlot()">Slot löschen</button>
-          </div>
+  <!-- ================= TAB 2: 8/16-SLOT WEB-UI BACKUP ================= -->
+  <section id="tab-backup" class="tab-panel">
+    <div class="card">
+      <div class="row" style="justify-content:space-between;margin-bottom:10px;">
+        <div>
+          <h2 style="margin:0;">Komplettes GP2040-CE Web-Configurator Backup (Macro 1 – Macro N)</h2>
+          <div class="meta">Weise alle Web-UI-Makro-Slots auf einmal zu und exportiere sie als fertige JSON-Datei für <code>http://192.168.7.1</code>.</div>
         </div>
-        <div class="row">
-          <div>
-            <label>Bank-Name</label>
-            <input id="bankName" type="text" oninput="updateBankField('name', this.value)">
-          </div>
-          <div>
-            <label>OLED-Tag (max. 16 Zeichen)</label>
-            <input id="bankOled" type="text" maxlength="16" oninput="updateBankField('oled_tag', this.value)">
-          </div>
-          <div>
-            <label>Slot-Label</label>
-            <input id="slotLabel" type="text" oninput="updateSlotField('label', this.value)">
-          </div>
+        <div class="row tight">
+          <select id="slotCountSelect" style="width:auto;" onchange="changeWebSlotCount(this.value)">
+            <option value="8" selected>8 Web-UI-Slots (32 KB EEPROM)</option>
+            <option value="16">16 Web-UI-Slots (RP2350 / Custom)</option>
+          </select>
+          <button onclick="autoFillSlotsFromBanks()">Alle Bänke automatisch zuweisen</button>
         </div>
-        <label>Trigger-Tasten (Hardcoded Bank)</label>
-        <div id="triggerChips" class="chips"></div>
       </div>
 
-      <div class="card">
-        <div class="row" style="justify-content:space-between;">
-          <h2 style="margin:0;">Combo-Steps (P1-Ausrichtung)</h2>
-          <div style="flex:0 0 auto;">
-            <button class="primary" onclick="addStep()">+ Step hinzufügen</button>
-          </div>
-        </div>
+      <div class="notice" id="backupMergeStatus">
+        <strong>Kein Basis-Backup geladen:</strong> Beim Export wird eine saubere <code>macroOptions.macroList</code>-JSON erzeugt.
+        Tipp: Lade rechts dein vorhandenes Controller-Backup aus dem Web-Configurator, damit beim Export ausschließlich <code>macroList</code> aktualisiert wird und alle Pin-Mappings, OLED- &amp; LED-Einstellungen erhalten bleiben.
+      </div>
 
-        <div class="stats" id="slotStats"></div>
+      <div class="row tight" style="margin-bottom:10px;">
+        <input type="file" id="baseBackupFile" accept=".json" style="display:none">
+        <button onclick="document.getElementById('baseBackupFile').click()">Basis-Backup laden (Merge)</button>
+        <button class="danger" onclick="clearBaseBackup()">Basis-Backup entfernen</button>
+        <button class="ok" onclick="downloadFullBackupJson()">Komplettes Backup speichern (.json)</button>
+        <button onclick="copyText('backupExportBox', 'backupCopyMsg')">JSON kopieren</button>
+        <span id="backupCopyMsg" class="status-msg"></span>
+      </div>
 
+      <div style="overflow-x:auto;">
         <table>
           <thead>
             <tr>
-              <th>#</th>
-              <th>Richtungen &amp; Buttons</th>
-              <th>Hold (f)</th>
-              <th>Wait (f)</th>
-              <th>Zeit (µs)</th>
+              <th>Slot</th>
+              <th>Aktiv</th>
+              <th>Quelle aus Bänken übernehmen</th>
+              <th>Web-UI Label</th>
+              <th>Modus</th>
+              <th>Optionen</th>
+              <th>Steps</th>
               <th>Aktion</th>
             </tr>
           </thead>
-          <tbody id="stepsBody"></tbody>
+          <tbody id="webSlotsBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Vorschau: Export-JSON für Web-Configurator</h2>
+      <textarea id="backupExportBox" readonly style="min-height:220px;"></textarea>
+    </div>
+  </section>
+
+  <!-- ================= TAB 3: REFERENZ & PIN-DOKU ================= -->
+  <section id="tab-reference" class="tab-panel">
+    <div class="two-col">
+      <div class="card">
+        <h2>Controller-Steuerung &amp; Shortcuts</h2>
+        <h3>Hardcoded Macro Banks (Patch 03 &amp; 04)</h3>
+        <table>
+          <tbody>
+            <tr><td><span class="kbd">Select / S1</span></td><td>Wechselt zur nächsten Flash-ROM-Bank (Bank 1 → 2 → 3 → 1), inkl. 2s-OLED-Banner</td></tr>
+            <tr><td><span class="kbd">Select</span> + <span class="kbd">L1</span></td><td>Startet Slot 1 der aktiven Bank</td></tr>
+            <tr><td><span class="kbd">Select</span> + <span class="kbd">R1</span></td><td>Startet Slot 2 der aktiven Bank</td></tr>
+            <tr><td><strong>OLED Zeile 6</strong></td><td>Zeigt dauerhaft die aktive Bank (z. B. <code>B1:SCORP</code>)</td></tr>
+          </tbody>
+        </table>
+
+        <h3>Web-Configurator &amp; Firmware-Flash</h3>
+        <table>
+          <tbody>
+            <tr><td><strong>Web-UI öffnen</strong></td><td><span class="kbd">Start / S2</span> beim USB-Anstecken gedrückt halten → Browser: <code>http://192.168.7.1</code></td></tr>
+            <tr><td><strong>BOOTSEL-Modus</strong></td><td>BOOTSEL-Taste beim Einstecken halten (oder Web-UI → <em>Reboot → USB/BOOTSEL</em>) → <code>.uf2</code> auf Laufwerk <code>RPI-RP2</code> / <code>RP2350</code> ziehen</td></tr>
+            <tr><td><strong>EEPROM-Struktur geändert?</strong></td><td>Nach Wechsel von 6 → 8/16 Makros oder Pruning-Änderung einmalig <code>flash_nuke.uf2</code> flashen, dann neue Firmware + Backup einspielen</td></tr>
+            <tr><td><strong>Web-UI Backup einspielen</strong></td><td>Web-UI → <em>Data Backup and Restoration</em> → JSON aus Tab 2 laden → <em>Save</em></td></tr>
+          </tbody>
         </table>
       </div>
 
       <div class="card">
-        <div class="row" style="justify-content:space-between;margin-bottom:6px;">
-          <h2 style="margin:0;">Live-Export (GP2040-CE Web-Configurator &amp; banks.json)</h2>
-          <div style="flex:0 0 auto;" class="row">
-            <select id="exportMode" style="width:auto;" onchange="renderExport()">
-              <option value="webui_slot">GP2040-CE Web-UI Slot (macroInputs)</option>
-              <option value="banks_json">Hardcoded Banks (macros/banks.json)</option>
-            </select>
-            <button onclick="copyExport()">Kopieren</button>
-            <span id="copyMsg" class="status-msg"></span>
-          </div>
-        </div>
-        <textarea id="exportBox" readonly></textarea>
+        <h2>Hardware- &amp; EEPROM-Referenz</h2>
+        <table>
+          <thead>
+            <tr><th>Board / Target</th><th>MCU</th><th>Hinweise</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>FlatboxRev4</code></td>
+              <td>RP2040</td>
+              <td>32 KB EEPROM (Patch 01–05 empfohlen, <code>MAX_MACRO_INPUT_LIMIT=20</code>, 128×64 I2C OLED)</td>
+            </tr>
+            <tr>
+              <td><code>Haute42COSMOX</code></td>
+              <td>RP2040</td>
+              <td>32 KB EEPROM, Standard-Target für Haute42/COSMOX-Serien (inkl. 16-Button-Layouts &amp; OLED)</td>
+            </tr>
+            <tr>
+              <td><code>Pico2W</code></td>
+              <td>RP2350</td>
+              <td>Pico SDK 2.3.1 + ARM Toolchain 15.3.Rel1, unterstützt 16-Makro- &amp; BLE/Wi-Fi-Builds</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3>GP2040-CE Bitmasken (<code>buttonMask</code>)</h3>
+        <table>
+          <thead>
+            <tr><th>Input</th><th>Bit</th><th>Hex</th><th>Dezimal</th></tr>
+          </thead>
+          <tbody id="maskRefBody"></tbody>
+        </table>
       </div>
-    </section>
-  </main>
+    </div>
+
+    <div class="card">
+      <div class="row" style="justify-content:space-between;">
+        <h2 style="margin:0;">Frame-Timing-Tabelle (aktuell: <span id="refFpsLabel">60</span> FPS)</h2>
+        <span class="meta">Exakte Umrechnung für GP2040-CE <code>duration</code> &amp; <code>waitDuration</code></span>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Frames</th><th>Millisekunden</th><th>Mikrosekunden (µs)</th>
+            <th>Frames</th><th>Millisekunden</th><th>Mikrosekunden (µs)</th>
+          </tr>
+        </thead>
+        <tbody id="frameTableBody"></tbody>
+      </table>
+    </div>
+  </section>
 
   <script>
     const EMBEDDED_PAYLOAD = /*__EMBEDDED_PAYLOAD__*/ null;
@@ -252,7 +475,6 @@
     const DIRS = ["U", "D", "B", "F"];
     const BTNS = ["B1", "B2", "B3", "B4", "L1", "R1", "L2", "R2", "SELECT", "START", "L3", "R3"];
 
-    // GP2040-CE MacroInput.buttonMask Bit-Zuordnung (Buttons: Bit 0..13, D-Pad: Bit 16..19)
     const GP2040_MASK = {
       B1: 1 << 0, B2: 1 << 1, B3: 1 << 2, B4: 1 << 3,
       L1: 1 << 4, R1: 1 << 5, L2: 1 << 6, R2: 1 << 7,
@@ -289,6 +511,31 @@
     let selBank = 0;
     let selSlot = 0;
 
+    let webSlotCount = 8;
+    let webSlots = [];
+    let baseBackupObj = null;
+    let baseBackupFilename = "";
+
+    function makeEmptyWebSlot(index) {
+      return {
+        enabled: false,
+        exclusive: true,
+        interruptible: true,
+        showFrames: true,
+        macroType: 1,
+        useMacroTriggerButton: false,
+        macroTriggerButton: 0,
+        macroLabel: `Macro ${index + 1}`,
+        macroInputs: []
+      };
+    }
+
+    function ensureWebSlots(count) {
+      webSlotCount = count;
+      while (webSlots.length < count) webSlots.push(makeEmptyWebSlot(webSlots.length));
+      if (webSlots.length > count) webSlots = webSlots.slice(0, count);
+    }
+
     function framesToUs(f, fps) {
       return Math.round((Number(f) || 0) * (1000000 / (Number(fps) || 60)));
     }
@@ -304,6 +551,13 @@
 
     function currentBank() { return state.banks[selBank]; }
     function currentSlot() { return currentBank().slots[selSlot]; }
+
+    function switchTab(name) {
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
+      document.querySelectorAll(".tab-panel").forEach(p => p.classList.toggle("active", p.id === "tab-" + name));
+      if (name === "backup") renderBackupTab();
+      if (name === "reference") renderReferenceTab();
+    }
 
     function initMeta() {
       if (!EMBEDDED_PAYLOAD) return;
@@ -323,6 +577,47 @@
         opt.textContent = name;
         sel.appendChild(opt);
       }
+    }
+
+    function slotToWebUiMacro(slot, bankName) {
+      const fps = Number(state.fps) || 60;
+      const prefix = bankName ? `${bankName}: ` : "";
+      return {
+        enabled: true,
+        exclusive: true,
+        interruptible: true,
+        showFrames: true,
+        macroType: 1,
+        useMacroTriggerButton: false,
+        macroTriggerButton: 0,
+        macroLabel: (prefix + (slot.label || "Macro")).slice(0, 64),
+        macroInputs: (slot.steps || []).map(st => ({
+          buttonMask: computeButtonMask(st.inputs),
+          duration: framesToUs(st.hold_frames, fps),
+          waitDuration: framesToUs(st.wait_frames, fps)
+        }))
+      };
+    }
+
+    function convertWebUiToSlot(obj, label) {
+      const fps = Number(state.fps) || 60;
+      const steps = (obj.macroInputs || []).map(mi => {
+        const inputs = [];
+        const mask = Number(mi.buttonMask) || 0;
+        for (const k of [...DIRS, ...BTNS]) {
+          if ((mask & GP2040_MASK[k]) !== 0) inputs.push(k);
+        }
+        return {
+          inputs,
+          hold_frames: Math.max(1, Math.round((Number(mi.duration) || 16667) / (1000000 / fps))),
+          wait_frames: Math.max(0, Math.round((Number(mi.waitDuration) || 0) / (1000000 / fps)))
+        };
+      });
+      return {
+        label: obj.macroLabel || label || "Import",
+        trigger: ["SELECT", "L1"],
+        steps: steps.length ? steps : [{ inputs: [], hold_frames: 2, wait_frames: 0 }]
+      };
     }
 
     function loadEmbeddedPreset(name) {
@@ -347,51 +642,16 @@
       }
       selBank = 0;
       selSlot = 0;
-      render();
+      renderAll();
     }
 
-    function convertWebUiToSlot(obj, label) {
-      const fps = Number(state.fps) || 60;
-      const steps = (obj.macroInputs || []).map(mi => {
-        const inputs = [];
-        const mask = Number(mi.buttonMask) || 0;
-        for (const k of [...DIRS, ...BTNS]) {
-          if ((mask & GP2040_MASK[k]) !== 0) inputs.push(k);
-        }
-        return {
-          inputs,
-          hold_frames: Math.max(1, Math.round((Number(mi.duration) || 16667) / (1000000 / fps))),
-          wait_frames: Math.max(0, Math.round((Number(mi.waitDuration) || 0) / (1000000 / fps)))
-        };
-      });
-      return {
-        label: obj.macroLabel || label || "Import",
-        trigger: ["SELECT", "L1"],
-        steps: steps.length ? steps : [{ inputs: [], hold_frames: 2, wait_frames: 0 }]
-      };
+    function renderAll() {
+      renderEditorTab();
+      renderBackupTab();
+      renderReferenceTab();
     }
 
-    function buildWebUiSlotObject() {
-      const slot = currentSlot();
-      const fps = Number(state.fps) || 60;
-      return {
-        enabled: true,
-        exclusive: true,
-        interruptible: true,
-        showFrames: true,
-        macroType: 1,
-        useMacroTriggerButton: false,
-        macroTriggerButton: 0,
-        macroLabel: slot.label,
-        macroInputs: slot.steps.map(st => ({
-          buttonMask: computeButtonMask(st.inputs),
-          duration: framesToUs(st.hold_frames, fps),
-          waitDuration: framesToUs(st.wait_frames, fps)
-        }))
-      };
-    }
-
-    function render() {
+    function renderEditorTab() {
       if (!state.banks.length) state.banks = structuredClone(FALLBACK_DATA.banks);
       if (selBank >= state.banks.length) selBank = 0;
       if (!state.banks[selBank].slots.length) {
@@ -401,7 +661,6 @@
 
       document.getElementById("fpsInput").value = state.fps || 60;
 
-      // Sidebar
       const bankList = document.getElementById("bankList");
       bankList.innerHTML = "";
       state.banks.forEach((b, bi) => {
@@ -410,7 +669,7 @@
         const head = document.createElement("div");
         head.className = "list-item" + (bi === selBank ? " active" : "");
         head.innerHTML = `<strong>B${b.id}: ${esc(b.name)}</strong><span class="badge">${esc(b.oled_tag)}</span>`;
-        head.onclick = () => { selBank = bi; selSlot = 0; render(); };
+        head.onclick = () => { selBank = bi; selSlot = 0; renderEditorTab(); };
         bDiv.appendChild(head);
 
         b.slots.forEach((s, si) => {
@@ -418,7 +677,7 @@
           sDiv.className = "list-item" + (bi === selBank && si === selSlot ? " active" : "");
           sDiv.style.marginLeft = "12px";
           sDiv.innerHTML = `<span>${esc(s.label)}</span><span class="badge">${s.steps.length} St.</span>`;
-          sDiv.onclick = () => { selBank = bi; selSlot = si; render(); };
+          sDiv.onclick = () => { selBank = bi; selSlot = si; renderEditorTab(); };
           bDiv.appendChild(sDiv);
         });
         bankList.appendChild(bDiv);
@@ -430,7 +689,6 @@
       document.getElementById("bankOled").value = bank.oled_tag;
       document.getElementById("slotLabel").value = slot.label;
 
-      // Trigger Chips
       const trigBox = document.getElementById("triggerChips");
       trigBox.innerHTML = "";
       BTNS.forEach(btn => {
@@ -443,12 +701,11 @@
           const idx = slot.trigger.indexOf(btn);
           if (idx >= 0) slot.trigger.splice(idx, 1);
           else slot.trigger.push(btn);
-          render();
+          renderEditorTab();
         };
         trigBox.appendChild(el);
       });
 
-      // Stats
       const fps = Number(state.fps) || 60;
       const limit = Number(document.getElementById("maxInputsInput").value) || 20;
       let totalFrames = 0;
@@ -460,7 +717,6 @@
         `<span>Gesamt: <strong>${totalFrames} Frames</strong> (${totalMs} ms @ ${fps} FPS)</span>` +
         `<span>1 Frame = <strong>${(1000 / fps).toFixed(3)} ms</strong></span>`;
 
-      // Steps table
       const tbody = document.getElementById("stepsBody");
       tbody.innerHTML = "";
       slot.steps.forEach((st, idx) => {
@@ -484,7 +740,7 @@
         const inHold = document.createElement("input");
         inHold.type = "number"; inHold.min = "1"; inHold.className = "num-sm";
         inHold.value = st.hold_frames;
-        inHold.onchange = () => { st.hold_frames = Math.max(1, parseInt(inHold.value, 10) || 1); render(); };
+        inHold.onchange = () => { st.hold_frames = Math.max(1, parseInt(inHold.value, 10) || 1); renderEditorTab(); };
         tdHold.appendChild(inHold);
         tr.appendChild(tdHold);
 
@@ -492,7 +748,7 @@
         const inWait = document.createElement("input");
         inWait.type = "number"; inWait.min = "0"; inWait.className = "num-sm";
         inWait.value = st.wait_frames;
-        inWait.onchange = () => { st.wait_frames = Math.max(0, parseInt(inWait.value, 10) || 0); render(); };
+        inWait.onchange = () => { st.wait_frames = Math.max(0, parseInt(inWait.value, 10) || 0); renderEditorTab(); };
         tdWait.appendChild(inWait);
         tr.appendChild(tdWait);
 
@@ -524,18 +780,209 @@
         const i = step.inputs.indexOf(key);
         if (i >= 0) step.inputs.splice(i, 1);
         else step.inputs.push(key);
-        render();
+        renderEditorTab();
       };
       return el;
     }
 
     function renderExport() {
       const mode = document.getElementById("exportMode").value;
-      const obj = mode === "banks_json" ? state : buildWebUiSlotObject();
+      const obj = mode === "banks_json" ? state : slotToWebUiMacro(currentSlot(), "");
       document.getElementById("exportBox").value = JSON.stringify(obj, null, 2);
     }
 
-    function updateFps(v) { state.fps = Math.max(1, Number(v) || 60); render(); }
+    function getAllBankComboOptions() {
+      const opts = [];
+      state.banks.forEach((b, bi) => {
+        b.slots.forEach((s, si) => {
+          opts.push({ key: `${bi}:${si}`, label: `B${b.id} ${b.name} – ${s.label} (${s.steps.length} St.)`, bank: b, slot: s });
+        });
+      });
+      return opts;
+    }
+
+    function changeWebSlotCount(val) {
+      ensureWebSlots(parseInt(val, 10) || 8);
+      renderBackupTab();
+    }
+
+    function autoFillSlotsFromBanks() {
+      const combos = getAllBankComboOptions();
+      ensureWebSlots(webSlotCount);
+      for (let i = 0; i < webSlotCount; i++) {
+        if (i < combos.length) {
+          webSlots[i] = slotToWebUiMacro(combos[i].slot, combos[i].bank.name);
+        } else {
+          webSlots[i] = makeEmptyWebSlot(i);
+        }
+      }
+      renderBackupTab();
+    }
+
+    function assignComboToWebSlot(slotIndex, comboKey) {
+      if (!comboKey) return;
+      const [bi, si] = comboKey.split(":").map(Number);
+      const bank = state.banks[bi];
+      const slot = bank && bank.slots[si];
+      if (!slot) return;
+      webSlots[slotIndex] = slotToWebUiMacro(slot, bank.name);
+      renderBackupTab();
+    }
+
+    function clearWebSlot(slotIndex) {
+      webSlots[slotIndex] = makeEmptyWebSlot(slotIndex);
+      renderBackupTab();
+    }
+
+    function buildFullBackupObject() {
+      ensureWebSlots(webSlotCount);
+      const cleanList = webSlots.map(s => ({
+        enabled: Boolean(s.enabled),
+        exclusive: Boolean(s.exclusive),
+        interruptible: Boolean(s.interruptible),
+        showFrames: Boolean(s.showFrames),
+        macroType: Number(s.macroType) || 1,
+        useMacroTriggerButton: Boolean(s.useMacroTriggerButton),
+        macroTriggerButton: Number(s.macroTriggerButton) || 0,
+        macroLabel: String(s.macroLabel || ""),
+        macroInputs: Array.isArray(s.macroInputs) ? s.macroInputs : []
+      }));
+
+      if (baseBackupObj) {
+        const merged = structuredClone(baseBackupObj);
+        if (merged.macroOptions && typeof merged.macroOptions === "object") {
+          merged.macroOptions.macroList = cleanList;
+        } else if (Array.isArray(merged.macroList)) {
+          merged.macroList = cleanList;
+        } else {
+          merged.macroOptions = { macroBoardLedEnabled: true, macroList: cleanList };
+        }
+        return merged;
+      }
+      return {
+        macroOptions: {
+          macroBoardLedEnabled: true,
+          macroList: cleanList
+        }
+      };
+    }
+
+    function renderBackupTab() {
+      ensureWebSlots(webSlotCount);
+      document.getElementById("slotCountSelect").value = String(webSlotCount);
+      const combos = getAllBankComboOptions();
+      const limit = Number(document.getElementById("maxInputsInput").value) || 20;
+
+      const statusBox = document.getElementById("backupMergeStatus");
+      if (baseBackupObj) {
+        statusBox.innerHTML =
+          `<strong>Basis-Backup aktiv (Merge-Modus):</strong> <code>${esc(baseBackupFilename)}</code>. ` +
+          `Alle Pin-Mappings, OLED- &amp; LED-Daten bleiben unverändert – nur <code>macroList</code> (${webSlotCount} Slots) wird aktualisiert.`;
+      } else {
+        statusBox.innerHTML =
+          `<strong>Kein Basis-Backup geladen:</strong> Beim Export wird eine eigenständige <code>macroOptions.macroList</code>-JSON erzeugt. ` +
+          `Für ein komplettes Controller-Backup lade links dein Backup aus <code>http://192.168.7.1</code>.`;
+      }
+
+      const tbody = document.getElementById("webSlotsBody");
+      tbody.innerHTML = "";
+
+      webSlots.forEach((ws, idx) => {
+        const tr = document.createElement("tr");
+        const count = (ws.macroInputs || []).length;
+        const badgeCls = count === 0 ? "" : (count > limit ? "danger" : "ok");
+
+        const tdNum = document.createElement("td");
+        tdNum.innerHTML = `<strong>Macro ${idx + 1}</strong>`;
+        tr.appendChild(tdNum);
+
+        const tdEn = document.createElement("td");
+        const chkEn = document.createElement("input");
+        chkEn.type = "checkbox";
+        chkEn.checked = Boolean(ws.enabled);
+        chkEn.onchange = () => { ws.enabled = chkEn.checked; renderBackupPreview(); };
+        tdEn.appendChild(chkEn);
+        tr.appendChild(tdEn);
+
+        const tdSrc = document.createElement("td");
+        const sel = document.createElement("select");
+        sel.innerHTML = `<option value="">-- aus Bank übernehmen --</option>` +
+          combos.map(c => `<option value="${c.key}">${esc(c.label)}</option>`).join("");
+        sel.onchange = () => assignComboToWebSlot(idx, sel.value);
+        tdSrc.appendChild(sel);
+        tr.appendChild(tdSrc);
+
+        const tdLbl = document.createElement("td");
+        const inLbl = document.createElement("input");
+        inLbl.type = "text";
+        inLbl.value = ws.macroLabel || "";
+        inLbl.oninput = () => { ws.macroLabel = inLbl.value; renderBackupPreview(); };
+        tdLbl.appendChild(inLbl);
+        tr.appendChild(tdLbl);
+
+        const tdType = document.createElement("td");
+        const selType = document.createElement("select");
+        selType.innerHTML = `<option value="1">Press (1)</option><option value="2">Hold Repeat (2)</option><option value="3">Toggle (3)</option>`;
+        selType.value = String(ws.macroType || 1);
+        selType.onchange = () => { ws.macroType = Number(selType.value); renderBackupPreview(); };
+        tdType.appendChild(selType);
+        tr.appendChild(tdType);
+
+        const tdOpts = document.createElement("td");
+        tdOpts.innerHTML =
+          `<label class="check-inline"><input type="checkbox" ${ws.exclusive ? "checked" : ""} onchange="webSlots[${idx}].exclusive=this.checked;renderBackupPreview()">Excl</label> ` +
+          `<label class="check-inline"><input type="checkbox" ${ws.interruptible ? "checked" : ""} onchange="webSlots[${idx}].interruptible=this.checked;renderBackupPreview()">Intr</label>`;
+        tr.appendChild(tdOpts);
+
+        const tdCnt = document.createElement("td");
+        tdCnt.innerHTML = `<span class="badge ${badgeCls}">${count} / ${limit}</span>`;
+        tr.appendChild(tdCnt);
+
+        const tdAct = document.createElement("td");
+        tdAct.innerHTML = `<button class="danger" onclick="clearWebSlot(${idx})">Leeren</button>`;
+        tr.appendChild(tdAct);
+
+        tbody.appendChild(tr);
+      });
+
+      renderBackupPreview();
+    }
+
+    function renderBackupPreview() {
+      document.getElementById("backupExportBox").value = JSON.stringify(buildFullBackupObject(), null, 2);
+    }
+
+    function renderReferenceTab() {
+      const fps = Number(state.fps) || 60;
+      document.getElementById("refFpsLabel").textContent = String(fps);
+
+      const frameMarks = [
+        [1, 16], [2, 18], [3, 20], [4, 24], [5, 30],
+        [6, 36], [8, 45], [10, 50], [12, 60], [14, 90]
+      ];
+      const fBody = document.getElementById("frameTableBody");
+      fBody.innerHTML = frameMarks.map(([a, b]) => {
+        const aMs = (a * 1000 / fps).toFixed(3);
+        const bMs = (b * 1000 / fps).toFixed(3);
+        return `<tr>
+          <td><strong>${a}f</strong></td><td class="mono">${aMs} ms</td><td class="mono">${framesToUs(a, fps)} µs</td>
+          <td><strong>${b}f</strong></td><td class="mono">${bMs} ms</td><td class="mono">${framesToUs(b, fps)} µs</td>
+        </tr>`;
+      }).join("");
+
+      const refItems = [
+        ["B1 (Cross / A)", 0], ["B2 (Circle / B)", 1], ["B3 (Square / X)", 2], ["B4 (Triangle / Y)", 3],
+        ["L1 (LB)", 4], ["R1 (RB)", 5], ["L2 (LT)", 6], ["R2 (RT)", 7],
+        ["S1 (Select / Share)", 8], ["S2 (Start / Options)", 9], ["L3", 10], ["R3", 11],
+        ["UP (U)", 16], ["DOWN (D)", 17], ["LEFT (B / L)", 18], ["RIGHT (F / R)", 19]
+      ];
+      document.getElementById("maskRefBody").innerHTML = refItems.map(([name, bit]) => {
+        const val = (1 << bit) >>> 0;
+        return `<tr><td>${name}</td><td class="mono">${bit}</td><td class="mono">0x${val.toString(16).toUpperCase().padStart(5, "0")}</td><td class="mono">${val}</td></tr>`;
+      }).join("");
+    }
+
+    function updateFps(v) { state.fps = Math.max(1, Number(v) || 60); renderAll(); }
     function updateBankField(k, v) { currentBank()[k] = v; renderExport(); }
     function updateSlotField(k, v) { currentSlot()[k] = v; renderExport(); }
 
@@ -549,7 +996,7 @@
       });
       selBank = state.banks.length - 1;
       selSlot = 0;
-      render();
+      renderAll();
     }
 
     function addSlot() {
@@ -560,7 +1007,7 @@
         steps: [{ inputs: ["B1"], hold_frames: 2, wait_frames: 8 }]
       });
       selSlot = bank.slots.length - 1;
-      render();
+      renderAll();
     }
 
     function duplicateSlot() {
@@ -569,7 +1016,7 @@
       copy.label += " (Kopie)";
       bank.slots.push(copy);
       selSlot = bank.slots.length - 1;
-      render();
+      renderAll();
     }
 
     function deleteSlot() {
@@ -577,19 +1024,19 @@
       if (bank.slots.length <= 1) return;
       bank.slots.splice(selSlot, 1);
       selSlot = Math.max(0, selSlot - 1);
-      render();
+      renderAll();
     }
 
     function addStep() {
       currentSlot().steps.push({ inputs: [], hold_frames: 2, wait_frames: 8 });
-      render();
+      renderEditorTab();
     }
 
     function removeStep(i) {
       const steps = currentSlot().steps;
       if (steps.length <= 1) return;
       steps.splice(i, 1);
-      render();
+      renderEditorTab();
     }
 
     function moveStep(i, delta) {
@@ -597,7 +1044,7 @@
       const j = i + delta;
       if (j < 0 || j >= steps.length) return;
       [steps[i], steps[j]] = [steps[j], steps[i]];
-      render();
+      renderEditorTab();
     }
 
     function mirrorSlotP1P2() {
@@ -605,7 +1052,13 @@
       for (const st of currentSlot().steps) {
         st.inputs = (st.inputs || []).map(k => swap[String(k).toUpperCase()] || k);
       }
-      render();
+      renderEditorTab();
+    }
+
+    function clearBaseBackup() {
+      baseBackupObj = null;
+      baseBackupFilename = "";
+      renderBackupTab();
     }
 
     function downloadJson(filename, obj) {
@@ -618,20 +1071,26 @@
     }
 
     function downloadBanksJson() { downloadJson("banks.json", state); }
-    function downloadWebUiJson() {
+    function downloadWebUiSlotJson() {
       const slug = (currentSlot().label || "macro").toLowerCase().replace(/[^a-z0-9]+/g, "_");
-      downloadJson(`gp2040_slot_${slug}.json`, buildWebUiSlotObject());
+      downloadJson(`gp2040_slot_${slug}.json`, slotToWebUiMacro(currentSlot(), ""));
+    }
+    function downloadFullBackupJson() {
+      const name = baseBackupObj
+        ? baseBackupFilename.replace(/\.json$/i, "") + `_${webSlotCount}macros.json`
+        : `gp2040ce_backup_${webSlotCount}macros.json`;
+      downloadJson(name, buildFullBackupObject());
     }
 
-    async function copyExport() {
-      const box = document.getElementById("exportBox");
+    async function copyText(textareaId, msgId) {
+      const box = document.getElementById(textareaId);
       try {
         await navigator.clipboard.writeText(box.value);
       } catch {
         box.select();
         document.execCommand("copy");
       }
-      const msg = document.getElementById("copyMsg");
+      const msg = document.getElementById(msgId);
       msg.textContent = "Kopiert!";
       setTimeout(() => { msg.textContent = ""; }, 1800);
     }
@@ -647,22 +1106,55 @@
         } else if (parsed.macroInputs) {
           currentBank().slots.push(convertWebUiToSlot(parsed, file.name));
           selSlot = currentBank().slots.length - 1;
+        } else if (parsed.macroOptions && Array.isArray(parsed.macroOptions.macroList)) {
+          loadBackupIntoWebSlots(parsed, file.name);
+          switchTab("backup");
         } else {
-          alert("Unbekanntes JSON-Format (erwartet banks.json oder GP2040-CE macroInputs).");
+          alert("Unbekanntes JSON-Format (erwartet banks.json, Einzel-Macro oder GP2040-CE Backup).");
         }
-        render();
+        renderAll();
       } catch (err) {
         alert("Fehler beim Lesen der JSON-Datei: " + err.message);
       }
       e.target.value = "";
     });
 
+    document.getElementById("baseBackupFile").addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      try {
+        const parsed = JSON.parse(await file.text());
+        loadBackupIntoWebSlots(parsed, file.name);
+        renderBackupTab();
+      } catch (err) {
+        alert("Fehler beim Laden des Basis-Backups: " + err.message);
+      }
+      e.target.value = "";
+    });
+
+    function loadBackupIntoWebSlots(parsed, filename) {
+      baseBackupObj = parsed;
+      baseBackupFilename = filename;
+      const list = (parsed.macroOptions && Array.isArray(parsed.macroOptions.macroList))
+        ? parsed.macroOptions.macroList
+        : (Array.isArray(parsed.macroList) ? parsed.macroList : null);
+      if (list && list.length) {
+        webSlotCount = list.length > 8 ? 16 : 8;
+        webSlots = list.slice(0, webSlotCount).map((item, i) => ({
+          ...makeEmptyWebSlot(i),
+          ...item
+        }));
+        ensureWebSlots(webSlotCount);
+      }
+    }
+
     function esc(s) {
       return String(s || "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
     }
 
     initMeta();
-    render();
+    autoFillSlotsFromBanks();
+    renderAll();
   </script>
 </body>
 </html>
