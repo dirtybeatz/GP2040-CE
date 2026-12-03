@@ -1,0 +1,10 @@
+--- a/src/webconfig.cpp
++++ b/src/webconfig.cpp
+@@ -43,7 +43,7 @@
+ 
+ #define PATH_CGI_ACTION "/cgi/action"
+ 
+-#define LWIP_HTTPD_POST_MAX_PAYLOAD_LEN (1024 * 16)
++#define LWIP_HTTPD_POST_MAX_PAYLOAD_LEN (1024 * 32)
+ 
+ #define MAX_MAPPED_INPUT_MODES 8
