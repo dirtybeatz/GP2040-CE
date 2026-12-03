@@ -40,7 +40,6 @@ def shrink_proto_field(message: str, field: str, option_key: str, new_val: int) 
     """
     changed = False
 
-    # A) Inline in proto/config.proto prüfen
     if PROTO_FILE.exists():
         proto = read_text(PROTO_FILE)
         msg_pattern = re.compile(
@@ -63,7 +62,6 @@ def shrink_proto_field(message: str, field: str, option_key: str, new_val: int) 
         if updated_proto != proto:
             write_text(PROTO_FILE, updated_proto)
 
-    # B) Extern in proto/config.options prüfen oder ergänzen
     if OPTIONS_FILE.exists():
         opts = read_text(OPTIONS_FILE)
         opt_pattern = re.compile(
@@ -83,7 +81,7 @@ def shrink_proto_field(message: str, field: str, option_key: str, new_val: int) 
 
 
 def clamp_cpp_loops(rel_paths: list[str], replacements: list[tuple[str, str]]) -> None:
-    """Schützt hartcodierte Schleifengrenzen vor Out-of-Bounds nach dem Shrinken."""
+    """Schützt hartcodierte Schleifengrenzen und Indizes vor Out-of-Bounds nach dem Shrinken."""
     for rel in rel_paths:
         p = ROOT / rel
         if not p.exists():
@@ -91,7 +89,7 @@ def clamp_cpp_loops(rel_paths: list[str], replacements: list[tuple[str, str]]) -
         text = read_text(p)
         updated = text
         for pattern, repl in replacements:
-            updated = re.sub(pattern, repl, updated)
+            updated = re.sub(pattern, repl, updated, flags=re.MULTILINE)
         if updated != text:
             write_text(p, updated)
             print(f"  [Clamp] Loop-/Größen-Guard in {rel} angepasst.")
@@ -196,8 +194,7 @@ def find_matching_brace(text: str, open_idx: int) -> int:
 def sanitize_migration_expressions(text: str, proto_field: str) -> str:
     """
     Ersetzt in gpioMappingsMigrationCore() Inline-Zugriffe auf gestrippte Optionen
-    (z. B. in mehrzeiligen if-Bedingungen oder Ternaries) sicher durch false / -1,
-    damit keine offenen Klammern oder kaputten Ternaries entstehen.
+    sicher durch false / -1, damit keine offenen Klammern oder kaputten Ternaries entstehen.
     """
     m = re.search(r"void\s+gpioMappingsMigrationCore\s*\([^)]*\)\s*\{", text)
     if not m:
@@ -210,7 +207,6 @@ def sanitize_migration_expressions(text: str, proto_field: str) -> str:
     fn_body = text[brace_open : brace_close + 1]
     pf = re.escape(proto_field)
 
-    # Zuerst .enabled -> false, dann .deprecated* -> -1 (nur wenn nicht links von '=')
     fn_body = re.sub(
         rf"(?:[\w]+(?:\.|->))*{pf}\.enabled\b(?!\s*=[^=])",
         "false",
@@ -238,11 +234,9 @@ def strip_cpp_addon_references(
     original = read_text(path)
     text = original
 
-    # 0. Mehrzeilige Migrations-Ausdrücke in config_utils.cpp vorab sicher neutralisieren
     if path.name == "config_utils.cpp":
         text = sanitize_migration_expressions(text, proto_field)
 
-    # 1. Ganze Hilfsfunktionen entfernen, die den Add-on-Typ in der Signatur führen
     for htype in helper_types:
         fn_re = re.compile(
             rf"(?:^|\n)[^\n;{{}}]*\b{re.escape(htype)}\b[^\n;{{}}]*\([^;{{}}]*\)\s*\{{",
@@ -258,13 +252,10 @@ def strip_cpp_addon_references(
                 break
             text = text[: m.start()] + "\n// [Patch 05 stripped helper]\n" + text[brace_close + 1 :]
 
-    # 1b. Lokale Alias-Variablen erkennen (z. B. "const RotaryOptions& rotary = ...rotaryOptions;")
     local_vars: set[str] = set()
     if helper_types:
         type_alt = "|".join(re.escape(t) for t in helper_types)
-        alias_re = re.compile(
-            rf"\b(?:{type_alt})\s*[&*]*\s*(\w+)\s*=",
-        )
+        alias_re = re.compile(rf"\b(?:{type_alt})\s*[&*]*\s*(\w+)\s*=")
         for m in alias_re.finditer(text):
             local_vars.add(m.group(1))
 
@@ -274,7 +265,6 @@ def strip_cpp_addon_references(
         ref_parts.append(rf"\b(?:{var_alt})\s*(?:\.|->)")
     ref_pattern = "|".join(ref_parts)
 
-    # 2. Kontrollblöcke (if / for / while) mit Referenz auf das Add-on oder Alias neutralisieren
     block_re = re.compile(
         rf"\b(if|for|while)\s*\([^\n{{}}]*(?:{ref_pattern})[^\n{{}}]*\)\s*\{{",
         re.MULTILINE,
@@ -302,7 +292,6 @@ def strip_cpp_addon_references(
         text = text[: m.start()] + replacement + text[brace_close + 1 :]
         pos = m.start() + len(replacement)
 
-    # 3. Einzelne Zeilen/Statements (Deklarationen, INIT_UNSET_PROPERTY, JSON-Keys) auskommentieren
     lines = text.splitlines(keepends=True)
     new_lines = []
     line_ref_re = re.compile(ref_pattern)
@@ -399,8 +388,16 @@ def main() -> None:
             ["src/config_utils.cpp", "src/webconfig.cpp", "src/storagemanager.cpp"],
             [
                 (
-                    r"for\s*\(\s*size_t\s+i\s*=\s*0\s*;\s*i\s*<\s*3\s*;\s*i\+\+\s*\)(?=[^{]*gpioMappingsSets)",
-                    "for (size_t i = 0; i < (sizeof(ProfileOptions::gpioMappingsSets)/sizeof(ProfileOptions::gpioMappingsSets[0])); i++)",
+                    r"for\s*\(\s*(int|uint8_t|uint16_t|size_t)\s+(\w+)\s*=\s*0\s*;\s*\2\s*<\s*3\s*;\s*\2\+\+\s*\)(?=[^{]*gpioMappingsSets)",
+                    r"for (\1 \2 = 0; \2 < (\1)(sizeof(ProfileOptions::gpioMappingsSets)/sizeof(ProfileOptions::gpioMappingsSets[0])); \2++)",
+                ),
+                (
+                    r"for\s*\(\s*(int|uint8_t|uint16_t|size_t)\s+(\w+)\s*=\s*0\s*;\s*\2\s*<=\s*MAX_PROFILES\s*-\s*2\s*;",
+                    r"for (\1 \2 = 0; \2 < (\1)(sizeof(ProfileOptions::gpioMappingsSets)/sizeof(ProfileOptions::gpioMappingsSets[0]));",
+                ),
+                (
+                    r"^([ \t]*[^\n/]*\bgpioMappingsSets\[[1-9]\d*\][^\n]*;\s*)$",
+                    r"// [Patch 05 bounds] \1",
                 ),
             ],
         )
@@ -413,12 +410,16 @@ def main() -> None:
             ["src/config_utils.cpp", "src/webconfig.cpp", "src/addons/he_trigger.cpp"],
             [
                 (
-                    r"heTriggerOptions\.triggers_count\s*=\s*32\s*;",
+                    r"heTriggerOptions\.triggers_count\s*=\s*(?:32|HETRIGGER_COUNT)\s*;",
                     "heTriggerOptions.triggers_count = 1;",
                 ),
                 (
-                    r"for\s*\(\s*(?:int|uint8_t|size_t)\s+(\w+)\s*=\s*0\s*;\s*\1\s*<\s*32\s*;",
-                    r"for (size_t \1 = 0; \1 < (sizeof(HETriggerOptions::triggers)/sizeof(HETriggerOptions::triggers[0]));",
+                    r"for\s*\(\s*(int|uint8_t|uint16_t|size_t)\s+(\w+)\s*=\s*0\s*;\s*\2\s*<\s*(?:32|HETRIGGER_COUNT)\s*;",
+                    r"for (\1 \2 = 0; \2 < (\1)(sizeof(HETriggerOptions::triggers)/sizeof(HETriggerOptions::triggers[0]));",
+                ),
+                (
+                    r"^([ \t]*INIT_UNSET_PROPERTY\s*\([^\n]*heTriggerOptions\.triggers\[[1-9]\d*\][^\n]*)$",
+                    r"// [Patch 05 bounds] \1",
                 ),
             ],
         )
@@ -428,15 +429,20 @@ def main() -> None:
     if env_enabled("PRUNE_PCF8575"):
         ok = shrink_proto_field("PCF8575Options", "pins", "max_count", 1)
         clamp_cpp_loops(
-            ["src/config_utils.cpp", "src/webconfig.cpp", "src/addons/pcf8575.cpp"],
+            [
+                "src/config_utils.cpp",
+                "src/webconfig.cpp",
+                "src/addons/pcf8575.cpp",
+                "src/addons/i2c_gpio_pcf8575.cpp",
+            ],
             [
                 (
-                    r"pcf8575Options\.pins_count\s*=\s*16\s*;",
+                    r"pcf8575Options\.pins_count\s*=\s*(?:16|PCF8575_PIN_COUNT)\s*;",
                     "pcf8575Options.pins_count = 1;",
                 ),
                 (
-                    r"for\s*\(\s*(?:int|uint8_t|size_t)\s+(\w+)\s*=\s*0\s*;\s*\1\s*<\s*16\s*;",
-                    r"for (size_t \1 = 0; \1 < (sizeof(PCF8575Options::pins)/sizeof(PCF8575Options::pins[0]));",
+                    r"for\s*\(\s*(int|uint8_t|uint16_t|size_t)\s+(\w+)\s*=\s*0\s*;\s*\2\s*<\s*(?:16|PCF8575_PIN_COUNT)\s*;",
+                    r"for (\1 \2 = 0; \2 < (\1)(sizeof(PCF8575Options::pins)/sizeof(PCF8575Options::pins[0]));",
                 ),
             ],
         )
@@ -449,12 +455,12 @@ def main() -> None:
             ["src/config_utils.cpp", "src/webconfig.cpp", "src/addons/reactiveleds.cpp"],
             [
                 (
-                    r"reactiveLEDOptions\.leds_count\s*=\s*10\s*;",
+                    r"reactiveLEDOptions\.leds_count\s*=\s*(?:10|REACTIVE_LED_COUNT)\s*;",
                     "reactiveLEDOptions.leds_count = 1;",
                 ),
                 (
-                    r"for\s*\(\s*(?:int|uint8_t|size_t)\s+(\w+)\s*=\s*0\s*;\s*\1\s*<\s*10\s*;",
-                    r"for (size_t \1 = 0; \1 < (sizeof(ReactiveLEDOptions::leds)/sizeof(ReactiveLEDOptions::leds[0]));",
+                    r"for\s*\(\s*(int|uint8_t|uint16_t|size_t)\s+(\w+)\s*=\s*0\s*;\s*\2\s*<\s*(?:10|REACTIVE_LED_COUNT)\s*;",
+                    r"for (\1 \2 = 0; \2 < (\1)(sizeof(ReactiveLEDOptions::leds)/sizeof(ReactiveLEDOptions::leds[0]));",
                 ),
             ],
         )
