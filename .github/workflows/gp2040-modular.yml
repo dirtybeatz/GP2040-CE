@@ -134,11 +134,15 @@ permissions:
 
 jobs:
   prepare-matrix:
-    name: Boards validieren & Matrix erstellen
+    name: Boards validieren & Caches aufwaermen
     runs-on: ubuntu-24.04
     outputs:
       matrix: ${{ steps.set-matrix.outputs.matrix }}
       boards_csv: ${{ steps.set-matrix.outputs.boards_csv }}
+      arm_cache_key: ${{ steps.cache-meta.outputs.arm_cache_key }}
+      pico_sdk_cache_key: ${{ steps.cache-meta.outputs.pico_sdk_cache_key }}
+      pico_sdk_ref: ${{ steps.cache-meta.outputs.pico_sdk_ref }}
+      npm_cache_key: ${{ steps.cache-meta.outputs.npm_cache_key }}
 
     steps:
       - name: Repository auschecken (ohne Submodules fuer schnelle Pruefung)
@@ -225,6 +229,115 @@ jobs:
               fh.write(f"boards_csv={boards_csv}\n")
           PY
 
+      - name: Cache-Schluessel bestimmen (ARM, Pico-SDK Commit-SHA, npm)
+        id: cache-meta
+        shell: bash
+        env:
+          PICO_SDK_TAG: ${{ inputs.pico_sdk_tag }}
+          NPM_LOCK_HASH: ${{ hashFiles('www/package-lock.json', 'www/package.json') }}
+          RUNNER_OS_NAME: ${{ runner.os }}
+        run: |
+          PICO_SDK_REPO="https://github.com/raspberrypi/pico-sdk.git"
+          PICO_REF="$(printf '%s' "$PICO_SDK_TAG" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+
+          if [ -n "$PICO_REF" ]; then
+            PICO_SDK_SHA="$(git ls-remote "$PICO_SDK_REPO" "refs/tags/${PICO_REF}^{}" "refs/tags/${PICO_REF}" "refs/heads/${PICO_REF}" | tail -n 1 | awk '{print $1}' || true)"
+            if [ -z "$PICO_SDK_SHA" ]; then
+              echo "::error::Pico-SDK Ref '$PICO_REF' wurde auf $PICO_SDK_REPO nicht gefunden!"
+              exit 1
+            fi
+          else
+            PICO_SDK_SHA="$(git ls-remote "$PICO_SDK_REPO" HEAD | head -n 1 | awk '{print $1}' || true)"
+            if [ -z "$PICO_SDK_SHA" ]; then
+              echo "::error::Pico-SDK HEAD konnte nicht von $PICO_SDK_REPO aufgeloest werden!"
+              exit 1
+            fi
+          fi
+
+          NPM_HASH="${NPM_LOCK_HASH:-no-www}"
+          ARM_KEY="arm-gnu-toolchain-13.2.rel1-x86_64"
+          PICO_KEY="pico-sdk-v1-${PICO_SDK_SHA}"
+          NPM_KEY="npm-www-node20-${RUNNER_OS_NAME}-${NPM_HASH}"
+
+          echo "ARM Cache-Key:      $ARM_KEY"
+          echo "Pico-SDK Cache-Key: $PICO_KEY (Ref: ${PICO_REF:-HEAD})"
+          echo "npm Cache-Key:      $NPM_KEY"
+
+          {
+            echo "arm_cache_key=${ARM_KEY}"
+            echo "pico_sdk_cache_key=${PICO_KEY}"
+            echo "pico_sdk_ref=${PICO_REF}"
+            echo "npm_cache_key=${NPM_KEY}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: ARM-Toolchain Cache pruefen / speichern
+        id: cache-arm
+        uses: actions/cache@v4
+        with:
+          path: ~/arm-gnu-toolchain
+          key: ${{ steps.cache-meta.outputs.arm_cache_key }}
+
+      - name: ARM-Toolchain bei Cache-Miss laden
+        if: steps.cache-arm.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          mkdir -p "$HOME/arm-gnu-toolchain"
+          curl -fSL --retry 3 \
+            "https://developer.arm.com/-/media/Files/downloads/gnu/13.2.rel1/binrel/arm-gnu-toolchain-13.2.rel1-x86_64-arm-none-eabi.tar.xz" \
+            -o /tmp/arm-toolchain.tar.xz
+          tar -xf /tmp/arm-toolchain.tar.xz -C "$HOME/arm-gnu-toolchain" --strip-components=1
+          rm -f /tmp/arm-toolchain.tar.xz
+          "$HOME/arm-gnu-toolchain/bin/arm-none-eabi-gcc" --version
+
+      - name: Pico-SDK Cache pruefen / speichern
+        id: cache-pico-sdk
+        uses: actions/cache@v4
+        with:
+          path: ~/pico-sdk
+          key: ${{ steps.cache-meta.outputs.pico_sdk_cache_key }}
+
+      - name: Pico-SDK inkl. Submodules bei Cache-Miss klonen
+        if: steps.cache-pico-sdk.outputs.cache-hit != 'true'
+        shell: bash
+        env:
+          PICO_REF: ${{ steps.cache-meta.outputs.pico_sdk_ref }}
+        run: |
+          rm -rf "$HOME/pico-sdk"
+          if [ -n "$PICO_REF" ]; then
+            git clone --depth 1 --branch "$PICO_REF" https://github.com/raspberrypi/pico-sdk.git "$HOME/pico-sdk"
+          else
+            git clone --depth 1 https://github.com/raspberrypi/pico-sdk.git "$HOME/pico-sdk"
+          fi
+          git -C "$HOME/pico-sdk" submodule update --init --depth 1 || \
+            git -C "$HOME/pico-sdk" submodule update --init
+          git -C "$HOME/pico-sdk" rev-parse --short HEAD
+
+      - name: Node.js einrichten (fuer npm Cache-Warmup)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: npm- & node_modules-Cache pruefen / speichern
+        id: cache-npm
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.npm
+            www/node_modules
+          key: ${{ steps.cache-meta.outputs.npm_cache_key }}
+
+      - name: npm-Abhaengigkeiten bei Cache-Miss einmalig vorladen
+        if: steps.cache-npm.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          if [ -f www/package-lock.json ]; then
+            npm ci --prefix www --no-audit --no-fund
+          elif [ -f www/package.json ]; then
+            npm install --prefix www --no-audit --no-fund
+          else
+            echo "Keine www/package.json gefunden – ueberspringe npm-Warmup."
+          fi
+
   build-modular:
     name: Build (${{ matrix.board }})
     needs: prepare-matrix
@@ -235,6 +348,9 @@ jobs:
     env:
       TARGET_BOARD: ${{ matrix.board }}
       ARTIFACT_BOARD: ${{ matrix.artifact }}
+      npm_config_prefer_offline: "true"
+      npm_config_audit: "false"
+      npm_config_fund: "false"
 
     steps:
       - name: Repository auschecken (inkl. Submodules)
@@ -247,16 +363,36 @@ jobs:
         with:
           node-version: "20"
 
-      - name: ARM-Toolchain cachen
-        uses: actions/cache@v4
+      - name: ARM-Toolchain aus Cache wiederherstellen (Read-Only)
+        id: restore-arm
+        uses: actions/cache/restore@v4
         with:
           path: ~/arm-gnu-toolchain
-          key: arm-gnu-toolchain-13.2.rel1-x86_64
+          key: ${{ needs.prepare-matrix.outputs.arm_cache_key }}
 
-      - name: ARM-Toolchain & Build-Tools einrichten
+      - name: Pico-SDK aus Cache wiederherstellen (Read-Only)
+        id: restore-pico-sdk
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/pico-sdk
+          key: ${{ needs.prepare-matrix.outputs.pico_sdk_cache_key }}
+
+      - name: npm-Pakete & node_modules aus Cache wiederherstellen (Read-Only)
+        id: restore-npm
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.npm
+            www/node_modules
+          key: ${{ needs.prepare-matrix.outputs.npm_cache_key }}
+
+      - name: ARM-Toolchain, Pico-SDK (Fallback) & Build-Tools einrichten
         shell: bash
+        env:
+          PICO_REF: ${{ needs.prepare-matrix.outputs.pico_sdk_ref }}
         run: |
           if [ ! -x "$HOME/arm-gnu-toolchain/bin/arm-none-eabi-gcc" ]; then
+            echo "ARM-Toolchain nicht im Cache – lade Fallback..."
             mkdir -p "$HOME/arm-gnu-toolchain"
             curl -fSL --retry 3 \
               "https://developer.arm.com/-/media/Files/downloads/gnu/13.2.rel1/binrel/arm-gnu-toolchain-13.2.rel1-x86_64-arm-none-eabi.tar.xz" \
@@ -266,6 +402,19 @@ jobs:
           fi
           echo "$HOME/arm-gnu-toolchain/bin" >> "$GITHUB_PATH"
           "$HOME/arm-gnu-toolchain/bin/arm-none-eabi-gcc" --version
+
+          if [ ! -f "$HOME/pico-sdk/pico_sdk_init.cmake" ]; then
+            echo "Pico-SDK nicht im Cache – klone Fallback..."
+            rm -rf "$HOME/pico-sdk"
+            if [ -n "$PICO_REF" ]; then
+              git clone --depth 1 --branch "$PICO_REF" https://github.com/raspberrypi/pico-sdk.git "$HOME/pico-sdk"
+            else
+              git clone --depth 1 https://github.com/raspberrypi/pico-sdk.git "$HOME/pico-sdk"
+            fi
+            git -C "$HOME/pico-sdk" submodule update --init --depth 1 || \
+              git -C "$HOME/pico-sdk" submodule update --init
+          fi
+          echo "PICO_SDK_PATH=$HOME/pico-sdk" >> "$GITHUB_ENV"
 
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
@@ -329,19 +478,13 @@ jobs:
 
       - name: Firmware inkl. voller Web-UI kompilieren (CMake, Vite, makefsdata & Ninja)
         shell: bash
-        env:
-          PICO_SDK_TAG: ${{ inputs.pico_sdk_tag }}
         run: |
           rm -rf www/build www/dist
-          EXTRA_ARGS=()
-          if [ -n "$PICO_SDK_TAG" ]; then
-            EXTRA_ARGS+=("-DPICO_SDK_FETCH_FROM_GIT_TAG=$PICO_SDK_TAG")
-          fi
           cmake -B build -G Ninja \
             -DGP2040_BOARDCONFIG="$TARGET_BOARD" \
             -DCMAKE_BUILD_TYPE=Release \
-            -DPICO_SDK_FETCH_FROM_GIT=ON \
-            "${EXTRA_ARGS[@]}"
+            -DPICO_SDK_PATH="$HOME/pico-sdk" \
+            -DPICO_SDK_FETCH_FROM_GIT=OFF
           cmake --build build --parallel
           test -f www/build/index.html || test -f www/dist/index.html
 
