@@ -1,0 +1,203 @@
+name: GP2040-CE Modular Build + P1/P2 Side-Swap (Haute42 S16 / Variable GPIO)
+
+on:
+  workflow_dispatch:
+    inputs:
+      board:
+        description: "Einzelnes Preset-Board (wird ignoriert, wenn custom_boards oder build_all_presets aktiv ist)"
+        required: true
+        default: "Haute42COSMOX"
+        type: choice
+        options:
+          - Haute42COSMOX
+          - Haute42COSMOXMUltra
+          - FlatboxRev4
+          - FlatboxRev5
+          - FlatboxRev5RGB
+          - FlatboxRev5Southpaw
+          - FlatboxRev5USBPassthrough
+          - FlatboxRev8
+          - Pico
+          - Pico2
+          - PicoFightingBoard
+          - RP2040AdvancedBreakoutBoard
+      custom_boards:
+        description: "Optional: Ein oder mehrere Board-Ordner aus configs/, kommagetrennt (z. B. Haute42COSMOX, FlatboxRev4)"
+        required: false
+        default: ""
+        type: string
+      build_all_presets:
+        description: "Alle Preset-Boards aus der Auswahl oben parallel bauen"
+        required: false
+        default: false
+        type: boolean
+      create_release:
+        description: "Release: Fuer diesen Lauf ein eigenes GitHub Release erstellen"
+        required: false
+        default: true
+        type: boolean
+      release_as_draft:
+        description: "Release: Als privaten Entwurf (Draft) anlegen"
+        required: false
+        default: true
+        type: boolean
+      release_tag:
+        description: "Release: Optionaler Tag-Name (leer = automatisch)"
+        required: false
+        default: ""
+        type: string
+      enable_8_macros:
+        description: "Patch 01: 8 Web-UI-Makro-Slots aktivieren (alle Profile + Web-UI)"
+        required: false
+        default: true
+        type: boolean
+      max_macro_inputs:
+        description: "MAX_MACRO_INPUT_LIMIT fuer Patch 01 (empfohlen: 20 fuer 32-KB-EEPROM)"
+        required: false
+        default: "20"
+        type: string
+      enable_webconfig_buffers:
+        description: "Patch 02: WebConfig-Puffer auf >= 32 KB anheben"
+        required: false
+        default: true
+        type: boolean
+      enable_hardcoded_banks:
+        description: "Patch 03: Hardcoded Macro Banks (Bank 1-3 im Flash-ROM) aktivieren"
+        required: false
+        default: true
+        type: boolean
+      suppress_select_output:
+        description: "Patch 03: Select/Share-Signal auf PS4 unterdruecken"
+        required: false
+        default: true
+        type: boolean
+      enable_oled_bank_status:
+        description: "Patch 04: OLED-Statusanzeige aktivieren (erfordert Patch 03)"
+        required: false
+        default: true
+        type: boolean
+      enable_patch_05:
+        description: "Patch 05: Echtes EEPROM-Sparen aktivieren"
+        required: false
+        default: true
+        type: boolean
+      prune_wii:
+        description: "  └─ [~2.0 KB] Wii-Extensions komplett entfernen"
+        required: false
+        default: true
+        type: boolean
+      prune_he_trigger:
+        description: "  └─ [~1.5 KB] Hall-Effect-Trigger-Array schrumpfen"
+        required: false
+        default: true
+        type: boolean
+      prune_extra_profiles:
+        description: "  └─ [~0.8 KB] Zusatz-Pin-Profile auf 1 reduzieren"
+        required: false
+        default: true
+        type: boolean
+      prune_splash_image:
+        description: "  └─ [~1.0 KB] EEPROM-Splash-Puffer auf 16 B schrumpfen"
+        required: false
+        default: false
+        type: boolean
+      prune_pcf8575:
+        description: "  └─ [~0.4 KB] PCF8575 I2C-Expander-Array schrumpfen"
+        required: false
+        default: false
+        type: boolean
+      prune_reactive_led:
+        description: "  └─ [~0.3 KB] Reactive-LED-Array schrumpfen"
+        required: false
+        default: true
+        type: boolean
+      prune_keyboard_host:
+        description: "  └─ [~0.3 KB] USB Keyboard Host entfernen"
+        required: false
+        default: true
+        type: boolean
+      prune_snes:
+        description: "  └─ [~0.2 KB] SNES-Input entfernen"
+        required: false
+        default: true
+        type: boolean
+      prune_rotary:
+        description: "  └─ [~0.2 KB] Rotary-Encoder entfernen"
+        required: false
+        default: true
+        type: boolean
+      prune_buzzer:
+        description: "  └─ [~0.1 KB] Buzzer-Speaker entfernen"
+        required: false
+        default: true
+        type: boolean
+      side_swap_mode:
+        description: "Patch 06: Live P1/P2 Side-Swap Modus (+ BoardConfig-Guard + OLED)"
+        required: false
+        default: "GPIO_PIN"
+        type: choice
+        options:
+          - GPIO_PIN
+          - SLIDER_PIN
+          - SLIDER_PIN_INV
+          - SELECT_DOWN
+          - SELECT_UP
+          - SELECT_L3
+          - SELECT_R3
+          - off
+      side_swap_gpio_pin:
+        description: "Patch 06: GPIO-Pin-Nummer fuer Side-Swap (0-29, Standard: 27)"
+        required: false
+        default: "27"
+        type: string
+
+jobs:
+  modular-build:
+    permissions:
+      contents: write
+    uses: ./.github/workflows/_build-core.yml
+    with:
+      boards: ${{ inputs.custom_boards || inputs.board }}
+      build_all_presets: ${{ inputs.build_all_presets }}
+      release_prefix: "gp2040-modular-sideswap-haute42"
+      create_release: ${{ inputs.create_release }}
+      release_as_draft: ${{ inputs.release_as_draft }}
+      release_tag: ${{ inputs.release_tag }}
+      enable_8_macros: ${{ inputs.enable_8_macros }}
+      max_macro_inputs: ${{ inputs.max_macro_inputs }}
+      enable_webconfig_buffers: ${{ inputs.enable_webconfig_buffers }}
+      enable_hardcoded_banks: ${{ inputs.enable_hardcoded_banks }}
+      suppress_select_output: ${{ inputs.suppress_select_output }}
+      enable_oled_bank_status: ${{ inputs.enable_oled_bank_status }}
+      enable_patch_05: ${{ inputs.enable_patch_05 }}
+      prune_wii: ${{ inputs.prune_wii }}
+      prune_he_trigger: ${{ inputs.prune_he_trigger }}
+      prune_extra_profiles: ${{ inputs.prune_extra_profiles }}
+      prune_splash_image: ${{ inputs.prune_splash_image }}
+      prune_pcf8575: ${{ inputs.prune_pcf8575 }}
+      prune_reactive_led: ${{ inputs.prune_reactive_led }}
+      prune_keyboard_host: ${{ inputs.prune_keyboard_host }}
+      prune_snes: ${{ inputs.prune_snes }}
+      prune_rotary: ${{ inputs.prune_rotary }}
+      prune_buzzer: ${{ inputs.prune_buzzer }}
+      custom_patch_command: >-
+        if [ '${{ inputs.side_swap_mode }}' != 'off' ]; then
+          PIN='${{ inputs.side_swap_gpio_pin }}';
+          if ! echo "$PIN" | grep -Eq '^[0-9]+$' || [ "$PIN" -gt 29 ]; then
+            echo "::error::Ungueltige GPIO-Pin-Nummer: '$PIN' (erlaubt: 0-29)";
+            exit 2;
+          fi;
+          SCRIPT="";
+          for p in scripts/06_patch_p1_p2_side_swap.py scripts/patch_06_p1_p2_side_swap.py patches/06_patch_p1_p2_side_swap.py patches/patch_06_p1_p2_side_swap.py 06_patch_p1_p2_side_swap.py patch_06_p1_p2_side_swap.py; do
+            if [ -f "$p" ]; then SCRIPT="$p"; break; fi;
+          done;
+          if [ -z "$SCRIPT" ]; then
+            echo "::error::Side-Swap-Skript fehlt im Commit $(git rev-parse --short HEAD)!";
+            echo "--- scripts/ ---"; ls -la scripts/ 2>/dev/null || true;
+            echo "--- patches/ ---"; ls -la patches/ 2>/dev/null || true;
+            exit 2;
+          fi;
+          echo "Gefundenes Skript: $SCRIPT (Mode: ${{ inputs.side_swap_mode }}, GPIO: $PIN)";
+          python3 "$SCRIPT" --trigger '${{ inputs.side_swap_mode }}' --gpio-pin "$PIN" --oled-mode bottom-right --guard-boardconfig;
+        fi
+      pico_sdk_tag: ""
