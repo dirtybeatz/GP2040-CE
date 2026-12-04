@@ -1,0 +1,70 @@
+name: Build GP2040-CE (Pico 2 W - 16 Makros + BLE/WLAN)
+
+on:
+  workflow_dispatch:
+    inputs:
+      create_release:
+        description: "Privates GitHub Release mit .uf2 & SHA256 erstellen"
+        required: false
+        default: true
+        type: boolean
+      release_as_draft:
+        description: "Release als privaten Entwurf (Draft) anlegen"
+        required: false
+        default: true
+        type: boolean
+      release_tag:
+        description: "Optionaler eigener Release-Tag (leer = automatisch)"
+        required: false
+        default: ""
+        type: string
+      enable_patch_05:
+        description: "Optional: Patch 05 (EEPROM-Pruning) zusaetzlich aktivieren"
+        required: false
+        default: false
+        type: boolean
+      pico_sdk_tag:
+        description: "Pico SDK Git-Tag"
+        required: false
+        default: "2.3.1"
+        type: string
+      arm_toolchain_version:
+        description: "ARM GNU Toolchain Version (z. B. 14.3.rel1)"
+        required: false
+        default: "14.3.rel1"
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: gp2040ce-16macros-ble-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-16macros-ble:
+    name: build-16macros-ble
+    uses: ./.github/workflows/_build-core.yml
+    with:
+      boards: "Pico2W"
+      build_all_presets: false
+      release_prefix: "gp2040ce-16macros-ble"
+      create_release: ${{ inputs.create_release }}
+      release_as_draft: ${{ inputs.release_as_draft }}
+      release_tag: ${{ inputs.release_tag }}
+      enable_8_macros: false
+      max_macro_inputs: "30"
+      enable_webconfig_buffers: true
+      min_webconfig_buffer: "65536"
+      enable_hardcoded_banks: false
+      suppress_select_output: true
+      enable_oled_bank_status: false
+      enable_patch_05: ${{ inputs.enable_patch_05 }}
+      custom_patch_command: "python3 scripts/patch_16_macros.py && python3 scripts/patch_ble_wifi.py"
+      pico_sdk_tag: ${{ inputs.pico_sdk_tag }}
+      arm_toolchain_version: ${{ inputs.arm_toolchain_version }}
+      extra_cmake_args: "-DPICO_BOARD=pico2_w -DPICO_PLATFORM=rp2350-arm-s"
+      eeprom_limit_bytes: "65536"
+    secrets:
+      WIFI_SSID: ${{ secrets.WIFI_SSID }}
+      WIFI_PASSWORD: ${{ secrets.WIFI_PASSWORD }}
