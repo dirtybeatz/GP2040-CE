@@ -674,6 +674,21 @@ jobs:
           PRUNE_BUZZER: ${{ fromJSON(needs.prepare-matrix.outputs.config).prune_buzzer }}
         run: python3 scripts/05_prune_addons.py
 
+      - name: "Patch 06: Live P1/P2 Quick-Side-Swap (GPIO 8 + BoardConfig-Guard)"
+        if: ${{ inputs.enable_side_swap }}
+        run: |
+          GUARD_FLAG=""
+          if [ "${{ inputs.side_swap_guard_boardconfig }}" = "true" ]; then
+            GUARD_FLAG="--guard-boardconfig"
+          fi
+          python3 patches/patch_06_p1_p2_side_swap.py \
+            --trigger "${{ inputs.side_swap_trigger }}" \
+            --gpio-pin "${{ inputs.side_swap_gpio_pin }}" \
+            --oled-mode "${{ inputs.side_swap_oled_mode }}" \
+            --board "${{ matrix.board }}" \
+            --banner-ms 2000 \
+            $GUARD_FLAG
+            
       - name: "Custom Patch-Hook ausfuehren (optional)"
         if: ${{ fromJSON(needs.prepare-matrix.outputs.config).custom_patch_command != '' }}
         shell: bash
