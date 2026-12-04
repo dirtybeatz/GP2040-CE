@@ -7,8 +7,9 @@ Was dieser Patch erledigt:
   2. Erstellt headers/addons/pico2w_wifi_secrets.h sicher aus den Umgebungsvariablen
      WIFI_SSID / WIFI_PASSWORD (GitHub Secrets, Sonderzeichen-sicher als C-String escaped).
   3. Passt lib/lwip-port/lwipopts.h fuer CYW43 STA/DHCP/DNS/Hostname an und markiert
-     eventuelle sys_now()-Definitionen in lib/ (rndis, lwip-port, httpd) sowie src/ als weak,
-     damit es beim Linken mit pico_lwip_nosys zu keinen multiple-definition-Fehlern kommt.
+     doppelte lwIP-Systemfunktionen (sys_now, sys_arch_protect, sys_arch_unprotect, sys_jiffies)
+     in lib/ (rndis, lwip-port, httpd) sowie src/ als weak, damit pico_lwip_nosys
+     (pico_cyw43_arch_lwip_poll) kollisionsfrei linkt.
   4. Erstellt das Core-1-Addon Pico2WBleWifiAddon (headers/ & src/addons/pico2w_ble_wifi.*)
      inkl. aller Pflicht-Overrides von GPAddon.
   5. Registriert das Add-on in src/gp2040aux.cpp (Core 1) und konfiguriert CMakeLists.txt
@@ -311,7 +312,7 @@ def detect_eeprom_size_bytes() -> int:
 
 
 def patch_lwip_port() -> None:
-    """Aktiviert die fuer CYW43 noetigen lwIP-Optionen und macht sys_now() link-sicher."""
+    """Aktiviert die fuer CYW43 noetigen lwIP-Optionen und macht lwIP-Sys-Hooks link-sicher."""
     if LWIPOPTS_H.exists():
         original = LWIPOPTS_H.read_text(encoding="utf-8")
         marker = "// [patch_ble_wifi] CYW43 lwIP Optionen"
@@ -346,13 +347,17 @@ def patch_lwip_port() -> None:
     else:
         print(f"[WARN] Nicht gefunden: {LWIPOPTS_H.as_posix()}")
 
-    # Doppelte sys_now()-Definitionen in GP2040-CE (z. B. lib/rndis/rndis.c, lib/lwip-port, src/)
-    # als weak markieren, damit pico_lwip_nosys (pico_cyw43_arch_lwip_poll) ohne Linker-Konflikt linkt.
-    sys_now_re = re.compile(
-        r"^([ \t]*(?:extern\s+\"C\"\s+)?)((?:u32_t|uint32_t|unsigned\s+int|unsigned\s+long)\s+sys_now\s*\(\s*(?:void)?\s*\)\s*\{)",
+    # Doppelte lwIP-Systemfunktionen (sys_now, sys_arch_protect, sys_arch_unprotect, sys_jiffies)
+    # in GP2040-CE (z. B. lib/rndis/rndis.c) als weak markieren, damit pico_lwip_nosys ohne
+    # multiple-definition-Konflikt linkt.
+    lwip_sys_re = re.compile(
+        r"^([ \t]*(?:extern\s+\"C\"\s+)?)"
+        r"(?!.*__attribute__\s*\(\s*\(\s*weak\s*\)\s*\))"
+        r"((?:u32_t|uint32_t|unsigned\s+int|unsigned\s+long|sys_prot_t|void|int)\s+"
+        r"(sys_now|sys_arch_protect|sys_arch_unprotect|sys_jiffies)\s*\([^;{}]*\)\s*\{)",
         flags=re.MULTILINE,
     )
-    weak_count = 0
+    weak_total = 0
     for search_dir in (ROOT / "lib" / "rndis", ROOT / "lib" / "lwip-port", ROOT / "lib" / "httpd", ROOT / "src"):
         if not search_dir.is_dir():
             continue
@@ -360,15 +365,21 @@ def patch_lwip_port() -> None:
             if src.suffix not in (".c", ".cpp"):
                 continue
             text = src.read_text(encoding="utf-8", errors="ignore")
-            if "sys_now" not in text or "__attribute__((weak))" in text:
+            if not any(sym in text for sym in ("sys_now", "sys_arch_protect", "sys_arch_unprotect", "sys_jiffies")):
                 continue
-            updated, count = sys_now_re.subn(r"\1__attribute__((weak)) \2", text)
-            if count > 0:
+            found_syms: list[str] = []
+
+            def _mark_weak(match: re.Match) -> str:
+                found_syms.append(match.group(3))
+                return f"{match.group(1)}__attribute__((weak)) {match.group(2)}"
+
+            updated = lwip_sys_re.sub(_mark_weak, text)
+            if found_syms:
                 src.write_text(updated, encoding="utf-8")
-                weak_count += count
-                print(f"[OK] sys_now() als weak markiert in: {src.as_posix()}")
-    if weak_count == 0:
-        print("[INFO] Keine zusaetzliche sys_now()-Definition in lib/ oder src/ gefunden.")
+                weak_total += len(found_syms)
+                print(f"[OK] Als weak markiert ({', '.join(found_syms)}) in: {src.as_posix()}")
+    if weak_total == 0:
+        print("[INFO] Keine zusaetzliche lwIP-Sys-Definition in lib/ oder src/ gefunden.")
 
 
 def patch_gp2040aux() -> None:
