@@ -235,7 +235,7 @@ def main() -> None:
             ),
         )
 
-    # 1. headers/addons/input_macro.h (MAX_MACRO_LIMIT, macroPinMasks[16], optional MAX_MACRO_INPUT_LIMIT)
+    # 1. headers/addons/input_macro.h (MAX_MACRO_LIMIT, Deklaration Mask_t macroPinMasks[16], optional MAX_MACRO_INPUT_LIMIT)
     def patch_input_macro_h(content: str) -> str:
         out = re.sub(
             r"#define\s+MAX_MACRO_LIMIT\s+\d+",
@@ -243,12 +243,12 @@ def main() -> None:
             content,
         )
         out = re.sub(
-            r"(\bmacroPinMasks\s*)\[\s*\d+\s*\]",
+            r"(\bMask_t\s+macroPinMasks\s*)\[\s*\d+\s*\]",
             lambda m: f"{m.group(1)}[{TARGET_MACROS}]",
             out,
         )
         out = re.sub(
-            r"(\b\w*macro\w*\s*)\[\s*(?:6|8)\s*\]",
+            r"(\b(?:Mask_t|uint\d+_t|int|bool|GpioAction)\s+\w*macro\w*\s*)\[\s*(?:6|8)\s*\]",
             lambda m: f"{m.group(1)}[{TARGET_MACROS}]",
             out,
             flags=re.IGNORECASE,
@@ -368,17 +368,12 @@ def main() -> None:
         verify=lambda c: f"BUTTON_PRESS_MACRO_{TARGET_MACROS}" in c,
     )
 
-    # 4. src/addons/input_macro.cpp erweitern
+    # 4. src/addons/input_macro.cpp erweitern (NUR Array-Deklarationen + switch-Cases, KEINE Index-Zugriffe ueberschreiben!)
     def patch_input_macro_cpp(content: str) -> str:
         out = re.sub(
             r"(\bGpioAction\s+\w+\s*)\[\s*(?:6|8)\s*\]",
             lambda m: f"{m.group(1)}[{TARGET_MACROS}]",
             content,
-        )
-        out = re.sub(
-            r"(\bmacroPinMasks\s*)\[\s*\d+\s*\]",
-            lambda m: f"{m.group(1)}[{TARGET_MACROS}]",
-            out,
         )
         out = expand_macro_cases(out, TARGET_MACROS)
 
