@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-Patch 05: Echtes EEPROM-Sparen (Config_size Reduktion) für GP2040-CE.
-Steuerung über Umgebungsvariablen aus dem Workflow.
+Patch 05: Echtes EEPROM-Sparen (Config_size Reduktion) fuer GP2040-CE.
+Steuerung ueber Umgebungsvariablen aus dem Workflow.
 """
 
 import os
@@ -82,7 +82,7 @@ def shrink_proto_field(message: str, field: str, option_key: str, new_val: int) 
 
 
 def clamp_cpp_loops(rel_paths: list[str], replacements: list[tuple[str, str]]) -> None:
-    """Schützt hartcodierte Schleifengrenzen und Indizes vor Out-of-Bounds nach dem Shrinken."""
+    """Schuetzt hartcodierte Schleifengrenzen und Indizes vor Out-of-Bounds nach dem Shrinken."""
     for rel in rel_paths:
         p = ROOT / rel
         if not p.exists():
@@ -93,11 +93,11 @@ def clamp_cpp_loops(rel_paths: list[str], replacements: list[tuple[str, str]]) -
             updated = re.sub(pattern, repl, updated, flags=re.MULTILINE)
         if updated != text:
             write_text(p, updated)
-            print(f"  [Clamp] Loop-/Größen-Guard in {rel} angepasst.")
+            print(f"  [Clamp] Loop-/Groessen-Guard in {rel} angepasst.")
 
 
 # ---------------------------------------------------------------------------
-# 2. Vollständiges Add-on-Stripping (Proto + CMake + C++ Referenzen)
+# 2. Vollstaendiges Add-on-Stripping (Proto + CMake + C++ Referenzen)
 # ---------------------------------------------------------------------------
 def comment_out_proto_addon_field(field_name: str) -> bool:
     if not PROTO_FILE.exists():
@@ -152,7 +152,7 @@ def remove_from_gp2040_cpp(header_name: str, class_name: str) -> bool:
 
 
 def find_matching_brace(text: str, open_idx: int) -> int:
-    """Findet die schließende geschweifte Klammer unter Berücksichtigung von Strings/Kommentaren."""
+    """Findet die schliessende geschweifte Klammer unter Beruecksichtigung von Strings/Kommentaren."""
     depth = 0
     i = open_idx
     n = len(text)
@@ -229,7 +229,7 @@ def strip_cpp_addon_references(
     path: Path, proto_field: str, tokens: list[str], helper_types: list[str]
 ) -> bool:
     """
-    Entfernt gezielt Funktionsdefinitionen, Kontrollblöcke und Statements,
+    Entfernt gezielt Funktionsdefinitionen, Kontrollbloecke und Statements,
     die gestrippte AddonOptions-Member oder lokale Aliase davon nutzen.
     """
     if not path.exists():
@@ -471,7 +471,7 @@ def main() -> None:
         print(f"[Shrink] ReactiveLEDOptions.leds -> max_count:1 (changed={ok})")
         any_action = True
 
-    # --- B) Vollständiges Add-on-Stripping ---
+    # --- B) Vollstaendiges Add-on-Stripping ---
     strip_targets = [
         (
             "PRUNE_WII",
@@ -541,7 +541,7 @@ def main() -> None:
             any_action = True
 
     if not any_action:
-        print("Keine Patch-05-Optionen aktiviert – Quellen bleiben unverändert.")
+        print("Keine Patch-05-Optionen aktiviert - Quellen bleiben unveraendert.")
     else:
         print("=== Patch 05 erfolgreich angewendet ===")
 
