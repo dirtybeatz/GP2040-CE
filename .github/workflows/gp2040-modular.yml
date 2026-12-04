@@ -1,4 +1,4 @@
-name: GP2040-CE Modular Build (8 Web-Macros + Buffers + Hardcoded Banks + OLED)
+name: GP2040-CE Modular Build (8 Web-Macros + Buffers + Hardcoded Banks + OLED + Side-Swap)
 
 on:
   workflow_dispatch:
@@ -131,6 +131,19 @@ on:
         required: false
         default: true
         type: boolean
+      side_swap_mode:
+        description: "Patch 06: Live P1/P2 Quick-Side-Swap (GPIO 8 Slider + BoardConfig-Guard + OLED)"
+        required: false
+        default: "SLIDER_PIN"
+        type: choice
+        options:
+          - SLIDER_PIN
+          - SLIDER_PIN_INV
+          - SELECT_DOWN
+          - SELECT_UP
+          - SELECT_L3
+          - SELECT_R3
+          - off
       pico_sdk_tag:
         description: "Optional: Fester Pico-SDK Git-Tag (leer = Standard/HEAD)"
         required: false
@@ -166,4 +179,10 @@ jobs:
       prune_snes: ${{ inputs.prune_snes }}
       prune_rotary: ${{ inputs.prune_rotary }}
       prune_buzzer: ${{ inputs.prune_buzzer }}
+      # Patch 06: Live P1/P2 Quick-Side-Swap (GPIO 8 + BoardConfig-Guard fest hinterlegt)
+      enable_side_swap: ${{ inputs.side_swap_mode != 'off' }}
+      side_swap_trigger: ${{ inputs.side_swap_mode == 'off' && 'SLIDER_PIN' || inputs.side_swap_mode }}
+      side_swap_gpio_pin: "8"
+      side_swap_guard_boardconfig: true
+      side_swap_oled_mode: "bottom-right"
       pico_sdk_tag: ${{ inputs.pico_sdk_tag }}
