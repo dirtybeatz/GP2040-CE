@@ -7,9 +7,10 @@ Was dieser Patch erledigt:
   2. Erstellt headers/addons/pico2w_wifi_secrets.h sicher aus den Umgebungsvariablen
      WIFI_SSID / WIFI_PASSWORD (GitHub Secrets, Sonderzeichen-sicher als C-String escaped).
   3. Passt lib/lwip-port/lwipopts.h fuer CYW43 STA/DHCP/DNS/Hostname an und markiert
-     eventuelle sys_now()-Definitionen in lib/lwip-port als weak (verhindert Linker-Kollision).
+     eventuelle sys_now()-Definitionen in lib/ (rndis, lwip-port, httpd) sowie src/ als weak,
+     damit es beim Linken mit pico_lwip_nosys zu keinen multiple-definition-Fehlern kommt.
   4. Erstellt das Core-1-Addon Pico2WBleWifiAddon (headers/ & src/addons/pico2w_ble_wifi.*)
-     inkl. aller Pflicht-Overrides von GPAddon (available, setup, preprocess, process, postprocess, reinit, name).
+     inkl. aller Pflicht-Overrides von GPAddon.
   5. Registriert das Add-on in src/gp2040aux.cpp (Core 1) und konfiguriert CMakeLists.txt
      inkl. kollisionsfreiem BTstack-Flash-Offset unterhalb von FlashPROM (32 KB oder 64 KB).
 """
@@ -345,22 +346,29 @@ def patch_lwip_port() -> None:
     else:
         print(f"[WARN] Nicht gefunden: {LWIPOPTS_H.as_posix()}")
 
-    # Doppelte sys_now()-Definitionen in lib/lwip-port als weak markieren
-    lwip_port_dir = ROOT / "lib" / "lwip-port"
-    if lwip_port_dir.is_dir():
-        for src in sorted(lwip_port_dir.rglob("*.c")):
+    # Doppelte sys_now()-Definitionen in GP2040-CE (z. B. lib/rndis/rndis.c, lib/lwip-port, src/)
+    # als weak markieren, damit pico_lwip_nosys (pico_cyw43_arch_lwip_poll) ohne Linker-Konflikt linkt.
+    sys_now_re = re.compile(
+        r"^([ \t]*(?:extern\s+\"C\"\s+)?)((?:u32_t|uint32_t|unsigned\s+int|unsigned\s+long)\s+sys_now\s*\(\s*(?:void)?\s*\)\s*\{)",
+        flags=re.MULTILINE,
+    )
+    weak_count = 0
+    for search_dir in (ROOT / "lib" / "rndis", ROOT / "lib" / "lwip-port", ROOT / "lib" / "httpd", ROOT / "src"):
+        if not search_dir.is_dir():
+            continue
+        for src in sorted(search_dir.rglob("*")):
+            if src.suffix not in (".c", ".cpp"):
+                continue
             text = src.read_text(encoding="utf-8", errors="ignore")
             if "sys_now" not in text or "__attribute__((weak))" in text:
                 continue
-            updated, count = re.subn(
-                r"^(\s*(?:u32_t|uint32_t)\s+sys_now\s*\(\s*(?:void)?\s*\))",
-                r"__attribute__((weak)) \1",
-                text,
-                flags=re.MULTILINE,
-            )
+            updated, count = sys_now_re.subn(r"\1__attribute__((weak)) \2", text)
             if count > 0:
                 src.write_text(updated, encoding="utf-8")
+                weak_count += count
                 print(f"[OK] sys_now() als weak markiert in: {src.as_posix()}")
+    if weak_count == 0:
+        print("[INFO] Keine zusaetzliche sys_now()-Definition in lib/ oder src/ gefunden.")
 
 
 def patch_gp2040aux() -> None:
