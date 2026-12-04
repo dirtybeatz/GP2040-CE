@@ -26,7 +26,7 @@ on:
       eeprom_limit_bytes:
         description: "EEPROM-Limit in Bytes"
         required: false
-        default: "32768"
+        default: "65536"
         type: string
       release_as_draft:
         description: "Privater Entwurf (Draft)"
