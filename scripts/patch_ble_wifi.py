@@ -8,10 +8,8 @@ Was dieser Patch erledigt:
      WIFI_SSID / WIFI_PASSWORD (GitHub Secrets, Sonderzeichen-sicher als C-String escaped).
   3. Passt lib/lwip-port/lwipopts.h fuer CYW43 STA/DHCP/DNS/Hostname an und markiert
      eventuelle sys_now()-Definitionen in lib/lwip-port als weak (verhindert Linker-Kollision).
-  4. Erstellt das Core-1-Addon Pico2WBleWifiAddon (headers/ & src/addons/pico2w_ble_wifi.*):
-     - Non-blocking WLAN-Verbindung + automatischer Reconnect (15 s) + CYW43 Status-LED
-     - BTstack BLE Initialisierung & Advertising ("GP2040-CE Pico2W")
-     - Deaktiviert sich im USB-WebConfig-Modus automatisch (http://192.168.7.1 bleibt ungestoert)
+  4. Erstellt das Core-1-Addon Pico2WBleWifiAddon (headers/ & src/addons/pico2w_ble_wifi.*)
+     inkl. aller Pflicht-Overrides von GPAddon (available, setup, preprocess, process, postprocess, reinit, name).
   5. Registriert das Add-on in src/gp2040aux.cpp (Core 1) und konfiguriert CMakeLists.txt
      inkl. kollisionsfreiem BTstack-Flash-Offset unterhalb von FlashPROM (32 KB oder 64 KB).
 """
@@ -51,17 +49,19 @@ BTSTACK_CONFIG_CONTENT = """#ifndef _PICO_BTSTACK_BTSTACK_CONFIG_H
 #define ENABLE_LOG_ERROR
 #define ENABLE_PRINTF_HEXDUMP
 
-// Puffer & Verbindungslimits
+// Puffer & Verbindungslimits (statische Allokation ohne HAVE_MALLOC)
 #define HCI_OUTGOING_PRE_BUFFER_SIZE 4
 #define HCI_ACL_PAYLOAD_SIZE (1691 + 4)
 #define HCI_ACL_CHUNK_SIZE_ALIGNMENT 4
 #define MAX_NR_HCI_CONNECTIONS 2
+#define MAX_NR_L2CAP_SERVICES 4
+#define MAX_NR_L2CAP_CHANNELS 4
 #define MAX_NR_GATT_CLIENTS 1
 #define MAX_NR_SM_LOOKUP_ENTRIES 3
 #define MAX_NR_WHITELIST_ENTRIES 16
 #define MAX_NR_LE_DEVICE_DB_ENTRIES 16
 
-// Feste ATT-DB-Groesse (kein btstack malloc noetig)
+// Feste ATT-DB-Groesse
 #define MAX_ATT_DB_SIZE 512
 
 // BTstack HAL Konfiguration
@@ -93,6 +93,8 @@ public:
     void setup() override;
     void preprocess() override {}
     void process() override;
+    void postprocess(bool sent) override { (void)sent; }
+    void reinit() override {}
     std::string name() override { return Pico2WBleWifiName; }
 
 private:
