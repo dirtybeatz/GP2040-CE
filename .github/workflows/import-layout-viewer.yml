@@ -1,0 +1,49 @@
+name: Import Layout Viewer
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Eigene Repo auschecken
+        uses: actions/checkout@v4
+
+      - name: Pelsins Layout Viewer herunterladen
+        uses: actions/checkout@v4
+        with:
+          repository: Pelsin/GP2040-CE-layout-viewer
+          path: _tmp_layout_viewer
+
+      - name: Dateien in tools/layout-viewer kopieren
+        run: |
+          # Falls "tools" oder "tools/layout-viewer" versehentlich eine Datei ist, entfernen
+          if [ -f tools ]; then
+            rm -f tools
+          fi
+          rm -rf tools/layout-viewer
+
+          # Zielordner anlegen und Dateien ohne fremde .git-Historie kopieren
+          mkdir -p tools/layout-viewer
+          rm -rf _tmp_layout_viewer/.git
+          cp -a _tmp_layout_viewer/. tools/layout-viewer/
+          rm -rf _tmp_layout_viewer
+
+      - name: Änderungen in eigene Repo committen und pushen
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add -A tools
+          if git diff --cached --quiet; then
+            echo "Keine Änderungen vorhanden – Layout Viewer ist bereits aktuell."
+            exit 0
+          fi
+
+          git commit -m "Import GP2040-CE Layout Viewer into tools/layout-viewer"
+          git push
