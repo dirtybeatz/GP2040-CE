@@ -1,12 +1,11 @@
 name: Deploy Layout Viewer
 
 on:
+  workflow_dispatch:
   push:
     branches: [ main ]
     paths:
-      - 'tools/layout-viewer/**'
       - '.github/workflows/deploy-layout-viewer.yml'
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -23,40 +22,43 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: tools/layout-viewer
 
     steps:
-      - name: Checkout
+      - name: Layout Viewer herunterladen
         uses: actions/checkout@v4
+        with:
+          repository: Pelsin/GP2040-CE-layout-viewer
 
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
           node-version: '20'
-          cache: 'npm'
-          cache-dependency-path: tools/layout-viewer/package-lock.json
 
       - name: Install & Build
+        env:
+          PUBLIC_URL: /GP2040-CE
         run: |
-          npm ci
-          # Basis-Pfad an deinen Repo-Namen (/GP2040-CE/) anpassen, falls Vite genutzt wird
+          if [ -f package-lock.json ]; then
+            npm ci
+          elif [ -f package.json ]; then
+            npm install
+          fi
+
           if [ -f vite.config.ts ] || [ -f vite.config.js ]; then
             npx vite build --base=/GP2040-CE/
-          else
+          elif [ -f package.json ]; then
             npm run build
           fi
 
-      - name: Detect build output directory
+      - name: Build-Ordner erkennen
         id: outdir
         run: |
           if [ -d dist ]; then
-            echo "path=tools/layout-viewer/dist" >> "$GITHUB_OUTPUT"
+            echo "path=dist" >> "$GITHUB_OUTPUT"
           elif [ -d build ]; then
-            echo "path=tools/layout-viewer/build" >> "$GITHUB_OUTPUT"
+            echo "path=build" >> "$GITHUB_OUTPUT"
           else
-            echo "path=tools/layout-viewer" >> "$GITHUB_OUTPUT"
+            echo "path=." >> "$GITHUB_OUTPUT"
           fi
 
       - name: Setup Pages
