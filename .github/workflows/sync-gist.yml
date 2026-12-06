@@ -1,0 +1,286 @@
+name: Sync Custom Configs to Gist
+
+on:
+  workflow_dispatch:
+    inputs:
+      gist_id:
+        description: 'Bestehende Gist-ID oder URL (leer = Variable GIST_ID nutzen oder neu erstellen)'
+        required: false
+        default: ''
+        type: string
+      public:
+        description: 'Öffentlicher Gist? (nur beim ersten Erstellen relevant)'
+        required: false
+        default: false
+        type: boolean
+      include_extras:
+        description: 'Extras mitnehmen (FlatboxRev4, Haute42COSMOX, README_HAUTE42_S16, SKILL.md)'
+        required: false
+        default: false
+        type: boolean
+      skip_secret_check:
+        description: 'Secret-Prüfung überspringen (nur bei geprüftem Fehlalarm aktivieren)'
+        required: false
+        default: false
+        type: boolean
+      description:
+        description: 'Gist-Beschreibung'
+        required: false
+        default: 'GP2040-CE Custom Workflows & Pico2W Config'
+        type: string
+  # Optional für vollautomatisches Update bei Änderungen (Rauten entfernen):
+  # push:
+  #   branches: [ main ]
+  #   paths:
+  #     - '.github/workflows/**'
+  #     - 'configs/Pico2W/**'
+
+permissions:
+  contents: read
+
+jobs:
+  sync-gist:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v4
+
+      - name: GIST_TOKEN prüfen
+        env:
+          GIST_TOKEN: ${{ secrets.GIST_TOKEN }}
+        run: |
+          if [[ -z "$GIST_TOKEN" ]]; then
+            echo "::error::Repository-Secret 'GIST_TOKEN' fehlt. Bitte unter Settings -> Secrets and variables -> Actions anlegen (classic PAT mit Scope 'gist')."
+            exit 1
+          fi
+
+      - name: Dateien sammeln & umbenennen
+        env:
+          GIST_DESC: ${{ inputs.description || 'GP2040-CE Custom Workflows & Pico2W Config' }}
+          INCLUDE_EXTRAS: ${{ inputs.include_extras || 'false' }}
+        run: |
+          STAGE_DIR="$RUNNER_TEMP/gist_files"
+          rm -rf "$STAGE_DIR"
+          mkdir -p "$STAGE_DIR"
+
+          INDEX="$STAGE_DIR/00_INDEX.md"
+          COMMIT=$(git rev-parse --short HEAD)
+          COMMIT_DATE=$(git log -1 --format=%ci)
+
+          {
+            printf '# %s\n\n' "$GIST_DESC"
+            printf -- '- **Repository:** `%s`\n' "$GITHUB_REPOSITORY"
+            printf -- '- **Commit:** `%s` (%s)\n\n' "$COMMIT" "$COMMIT_DATE"
+            echo '| Gist-Datei | Originalpfad |'
+            echo '| :--- | :--- |'
+          } > "$INDEX"
+
+          add_file() {
+            local src="$1"
+            local dst="$2"
+            if [[ -f "$src" ]]; then
+              cp "$src" "$STAGE_DIR/$dst"
+              printf '| `%s` | `%s` |\n' "$dst" "$src" >> "$INDEX"
+            else
+              echo "Übersprungen (nicht gefunden): $src"
+            fi
+          }
+
+          # 1. Eigene Workflows (ohne cmake.yml, node.js.yml und diesen Sync-Workflow)
+          WORKFLOWS=(
+            ".github/workflows/_build-core.yml"
+            ".github/workflows/gp2040-modular.yml"
+            ".github/workflows/gp2040-modular-10macros.yml"
+            ".github/workflows/gp2040-modular-sideswap.yml"
+            ".github/workflows/flatbox_ultra_8macros.yml"
+            ".github/workflows/build_pico2w_16macros.yml"
+            ".github/workflows/build-16macros-ble.yml"
+            ".github/workflows/deploy-layout-viewer.yml"
+            ".github/workflows/import-layout-viewer.yml"
+          )
+          for f in "${WORKFLOWS[@]}"; do
+            add_file "$f" "wf_$(basename "$f")"
+          done
+
+          # Workflows mit bereinigten Dateinamen
+          add_file ".github/workflows/gp2040-modular-sideswap-haute42-s16.yml.yaml" \
+                   "wf_gp2040-modular-sideswap-haute42-s16.yml"
+          add_file ".github/workflows/GP2040-CE Modular Build + P1P2 Side-Swap (Haute42 S16  Variable GPIO.yaml" \
+                   "wf_haute42-s16-variable-gpio.yml"
+
+          # 2. Pico2W-Konfiguration
+          for f in configs/Pico2W/*; do
+            [[ -f "$f" ]] && add_file "$f" "pico2w_$(basename "$f")"
+          done
+
+          # 3. Optionale Extras
+          if [[ "$INCLUDE_EXTRAS" == "true" ]]; then
+            add_file "configs/FlatboxRev4/BoardConfig.h" "flatboxrev4_BoardConfig.h"
+            add_file "configs/FlatboxRev4/flatboxrev4.h" "flatboxrev4_flatboxrev4.h"
+            add_file "configs/Haute42COSMOX/BoardConfig.h" "haute42_BoardConfig.h"
+            add_file "README_HAUTE42_S16.md" "README_HAUTE42_S16.md"
+            add_file ".github/skills/dirty-skill-dirty/SKILL.md" "01_SKILL.md"
+          fi
+
+          ls -lh "$STAGE_DIR"
+
+      - name: Auf mögliche Zugangsdaten prüfen
+        env:
+          SKIP_CHECK: ${{ inputs.skip_secret_check || 'false' }}
+        run: |
+          if [[ "$SKIP_CHECK" == "true" ]]; then
+            echo "Secret-Prüfung per Option übersprungen."
+            exit 0
+          fi
+
+          STAGE_DIR="$RUNNER_TEMP/gist_files"
+          # Gibt nur Datei:Zeile aus, damit im Log niemals ein echtes Passwort landet
+          MATCHES=$(grep -rnEi "password|passwd|ssid|token|secret|api_key|ghp_|github_pat_" "$STAGE_DIR" \
+            --exclude="00_INDEX.md" \
+            | grep -vE '\$\{\{\s*secrets\.' \
+            | awk -F: '{print $1 ":" $2}' \
+            | sed "s|$STAGE_DIR/||" || true)
+
+          if [[ -n "$MATCHES" ]]; then
+            echo "::error::Verdächtige Begriffe gefunden (Datei:Zeile) – bitte prüfen:"
+            echo "$MATCHES"
+            echo "Falls es nur harmlose Variablennamen oder Kommentare sind, starte den Workflow erneut mit aktiviertem 'skip_secret_check'."
+            exit 1
+          fi
+          echo "Keine verdächtigen Stellen gefunden."
+
+      - name: Gist erstellen oder aktualisieren
+        env:
+          GH_TOKEN: ${{ secrets.GIST_TOKEN }}
+          INPUT_GIST_ID: ${{ inputs.gist_id }}
+          VAR_GIST_ID: ${{ vars.GIST_ID }}
+          GIST_DESC: ${{ inputs.description || 'GP2040-CE Custom Workflows & Pico2W Config' }}
+          GIST_PUBLIC: ${{ inputs.public || 'false' }}
+        run: |
+          RAW_ID="${INPUT_GIST_ID:-$VAR_GIST_ID}"
+          GIST_ID="$(printf '%s' "$RAW_ID" | tr -d '[:space:]')"
+          GIST_ID="${GIST_ID%%#*}"
+          GIST_ID="${GIST_ID%%\?*}"
+          GIST_ID="${GIST_ID%/}"
+          GIST_ID="${GIST_ID##*/}"
+
+          export STAGE_DIR="$RUNNER_TEMP/gist_files"
+          export PAYLOAD_PATH="$RUNNER_TEMP/payload.json"
+          export EXISTING_PATH="$RUNNER_TEMP/existing.json"
+          export RESULT_PATH="$RUNNER_TEMP/result.json"
+          export META_PATH="$RUNNER_TEMP/meta.env"
+
+          if [[ -z "$GIST_ID" ]]; then
+            export MODE="create"
+          else
+            export MODE="update"
+            if ! gh api "/gists/${GIST_ID}" > "$EXISTING_PATH"; then
+              echo "::error::Gist '${GIST_ID}' nicht gefunden oder GIST_TOKEN hat keinen Zugriff."
+              exit 1
+            fi
+          fi
+
+          python3 - <<'PY'
+          import json
+          import os
+          import sys
+          from pathlib import Path
+
+          stage_dir = Path(os.environ["STAGE_DIR"])
+          payload_path = Path(os.environ["PAYLOAD_PATH"])
+          existing_path = Path(os.environ["EXISTING_PATH"])
+          meta_path = Path(os.environ["META_PATH"])
+          desc = os.environ["GIST_DESC"]
+          is_public = os.environ["GIST_PUBLIC"].lower() == "true"
+          mode = os.environ["MODE"]
+
+          new_files = {}
+          skipped = []
+          for p in sorted(stage_dir.iterdir()):
+              if not p.is_file():
+                  continue
+              content = p.read_text(encoding="utf-8", errors="replace")
+              if content == "":
+                  skipped.append(p.name)
+                  continue
+              new_files[p.name] = content
+
+          if skipped:
+              print("Leere Dateien übersprungen:", ", ".join(skipped))
+
+          if not new_files:
+              print("Keine gültigen Dateien zum Hochladen gefunden.", file=sys.stderr)
+              sys.exit(1)
+
+          if mode == "create":
+              payload = {
+                  "description": desc,
+                  "public": is_public,
+                  "files": {name: {"content": c} for name, c in new_files.items()},
+              }
+              payload_path.write_text(json.dumps(payload), encoding="utf-8")
+              has_changes = True
+          else:
+              existing = json.loads(existing_path.read_text(encoding="utf-8"))
+              old_files = existing.get("files", {})
+              files_patch = {}
+
+              for name, content in new_files.items():
+                  old = old_files.get(name)
+                  if old is None or old.get("truncated") or old.get("content") != content:
+                      files_patch[name] = {"content": content}
+
+              for old_name in old_files:
+                  if old_name not in new_files:
+                      files_patch[old_name] = None
+
+              desc_changed = (existing.get("description") or "") != desc
+              has_changes = bool(files_patch or desc_changed)
+              if has_changes:
+                  payload = {"description": desc}
+                  if files_patch:
+                      payload["files"] = files_patch
+                  payload_path.write_text(json.dumps(payload), encoding="utf-8")
+
+          meta_path.write_text(
+              f"FILES_COUNT={len(new_files)}\nHAS_CHANGES={'true' if has_changes else 'false'}\n",
+              encoding="utf-8",
+          )
+          PY
+
+          source "$META_PATH"
+
+          if [[ "$MODE" == "create" ]]; then
+            gh api /gists --method POST --input "$PAYLOAD_PATH" > "$RESULT_PATH"
+            FINAL_ID=$(jq -r '.id' "$RESULT_PATH")
+            GIST_URL=$(jq -r '.html_url' "$RESULT_PATH")
+            STATUS="Neu erstellt"
+          elif [[ "$HAS_CHANGES" == "true" ]]; then
+            gh api "/gists/${GIST_ID}" --method PATCH --input "$PAYLOAD_PATH" > "$RESULT_PATH"
+            FINAL_ID="$GIST_ID"
+            GIST_URL=$(jq -r '.html_url' "$RESULT_PATH")
+            STATUS="Aktualisiert"
+          else
+            FINAL_ID="$GIST_ID"
+            GIST_URL=$(jq -r '.html_url' "$EXISTING_PATH")
+            STATUS="Bereits aktuell (keine Änderungen)"
+          fi
+
+          echo "Status: $STATUS"
+          echo "Gist-URL: $GIST_URL"
+          echo "Gist-ID: $FINAL_ID"
+
+          {
+            echo "## Gist-Sync: $STATUS"
+            echo ""
+            echo "| Feld | Wert |"
+            echo "| :--- | :--- |"
+            echo "| **URL** | $GIST_URL |"
+            echo "| **Gist-ID** | \`$FINAL_ID\` |"
+            echo "| **Dateien** | $FILES_COUNT (inkl. \`00_INDEX.md\`) |"
+            echo "| **Commit** | \`$(git rev-parse --short HEAD)\` |"
+            if [[ "$MODE" == "create" ]]; then
+              echo ""
+              echo "> **Tipp für Updates:** Speichere \`$FINAL_ID\` unter **Settings → Secrets and variables → Actions → Variables** als neue Variable \`GIST_ID\`. Dann aktualisiert jeder weitere Klick automatisch genau diesen Gist statt einen neuen anzulegen."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
