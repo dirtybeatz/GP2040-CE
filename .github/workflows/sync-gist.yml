@@ -1,6 +1,18 @@
 name: Sync Custom Configs to Gist
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/**'
+      - 'configs/Pico2W/**'
+      # Falls Extras immer mitgesynct werden sollen, Rauten entfernen:
+      # - 'configs/FlatboxRev4/BoardConfig.h'
+      # - 'configs/FlatboxRev4/flatboxrev4.h'
+      # - 'configs/Haute42COSMOX/BoardConfig.h'
+      # - 'README_HAUTE42_S16.md'
+      # - '.github/skills/dirty-skill-dirty/SKILL.md'
   workflow_dispatch:
     inputs:
       gist_id:
@@ -31,6 +43,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: sync-gist-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   sync-gist:
@@ -185,6 +201,10 @@ jobs:
           export META_PATH="$RUNNER_TEMP/meta.env"
 
           if [[ -z "$GIST_ID" ]]; then
+            if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
+              echo "::error::Repository-Variable 'GIST_ID' fehlt. Bei automatischen Push-Läufen wird kein neuer Gist angelegt, um Duplikate zu vermeiden."
+              exit 1
+            fi
             export MODE="create"
           else
             export MODE="update"
@@ -289,6 +309,7 @@ jobs:
             echo ""
             echo "| Feld | Wert |"
             echo "| :--- | :--- |"
+            echo "| **Auslöser** | \`$GITHUB_EVENT_NAME\` |"
             echo "| **URL** | $GIST_URL |"
             echo "| **Gist-ID** | \`$FINAL_ID\` |"
             echo "| **Dateien** | $FILES_COUNT (inkl. \`00_INDEX.md\`) |"
