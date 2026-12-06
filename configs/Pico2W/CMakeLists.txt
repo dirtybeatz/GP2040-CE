@@ -24,7 +24,7 @@ if(PICO_BOARD STREQUAL "pico2_w")
     endif()
 
     target_include_directories(${PROJECT_NAME} PRIVATE
-      ${CMAKE_CURRENT_LIST_DIR}/configs/Pico2W
+      ${CMAKE_CURRENT_LIST_DIR}
     )
 
     target_compile_definitions(${PROJECT_NAME} PRIVATE
@@ -48,7 +48,7 @@ if(PICO_BOARD STREQUAL "pico2_w")
     endif()
 
     # Optional: GATT-Header automatisch bauen, falls eine .gatt-Datei existiert
-    set(PICO2W_GATT_FILE "${CMAKE_CURRENT_LIST_DIR}/configs/Pico2W/controller.gatt")
+    set(PICO2W_GATT_FILE "${CMAKE_CURRENT_LIST_DIR}/controller.gatt")
     if(EXISTS "${PICO2W_GATT_FILE}")
       pico_btstack_make_gatt_header(${PROJECT_NAME} PRIVATE "${PICO2W_GATT_FILE}")
     endif()
