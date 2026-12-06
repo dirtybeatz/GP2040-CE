@@ -28,12 +28,6 @@ on:
         required: false
         default: 'GP2040-CE Custom Workflows & Pico2W Config'
         type: string
-  # Optional für vollautomatisches Update bei Änderungen (Rauten entfernen):
-  # push:
-  #   branches: [ main ]
-  #   paths:
-  #     - '.github/workflows/**'
-  #     - 'configs/Pico2W/**'
 
 permissions:
   contents: read
@@ -99,7 +93,8 @@ jobs:
             ".github/workflows/import-layout-viewer.yml"
           )
           for f in "${WORKFLOWS[@]}"; do
-            add_file "$f" "wf_$(basename "$f")"
+            base="$(basename "$f")"
+            add_file "$f" "wf_${base#_}"
           done
 
           # Workflows mit bereinigten Dateinamen
@@ -124,30 +119,49 @@ jobs:
 
           ls -lh "$STAGE_DIR"
 
-      - name: Auf mögliche Zugangsdaten prüfen
+      - name: Auf mögliche echte Zugangsdaten prüfen
         env:
           SKIP_CHECK: ${{ inputs.skip_secret_check || 'false' }}
+          STAGE_DIR: ${{ runner.temp }}/gist_files
         run: |
           if [[ "$SKIP_CHECK" == "true" ]]; then
             echo "Secret-Prüfung per Option übersprungen."
             exit 0
           fi
 
-          STAGE_DIR="$RUNNER_TEMP/gist_files"
-          # Gibt nur Datei:Zeile aus, damit im Log niemals ein echtes Passwort landet
-          MATCHES=$(grep -rnEi "password|passwd|ssid|token|secret|api_key|ghp_|github_pat_" "$STAGE_DIR" \
-            --exclude="00_INDEX.md" \
-            | grep -vE '\$\{\{\s*secrets\.' \
-            | awk -F: '{print $1 ":" $2}' \
-            | sed "s|$STAGE_DIR/||" || true)
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
 
-          if [[ -n "$MATCHES" ]]; then
-            echo "::error::Verdächtige Begriffe gefunden (Datei:Zeile) – bitte prüfen:"
-            echo "$MATCHES"
-            echo "Falls es nur harmlose Variablennamen oder Kommentare sind, starte den Workflow erneut mit aktiviertem 'skip_secret_check'."
-            exit 1
-          fi
-          echo "Keine verdächtigen Stellen gefunden."
+          stage_dir = Path(os.environ["STAGE_DIR"])
+          patterns = [
+              re.compile(r"\b(?:ghp_[A-Za-z0-9_]{10,}|github_pat_[A-Za-z0-9_]{10,}|gho_[A-Za-z0-9_]{10,})"),
+              re.compile(r"""(?:password|passwd|ssid|api_key|secret_key)\s*[:=]\s*['"]([^$'"\s][^'"]*)['"]""", re.I),
+              re.compile(r"""(?:set\s*\(|#define\s+)(?:WIFI_SSID|WIFI_PASSWORD)\s+['"]([^$'"\s][^'"]*)['"]""", re.I),
+              re.compile(r"""-D(?:WIFI_SSID|WIFI_PASSWORD)=(?:\\?['"])?([^$'"\\\s)"]+)""", re.I),
+          ]
+          ignore_re = re.compile(r"\$\{\{\s*secrets\.|\$ENV\{")
+
+          hits = []
+          for p in sorted(stage_dir.iterdir()):
+              if not p.is_file() or p.name == "00_INDEX.md":
+                  continue
+              text = p.read_text(encoding="utf-8", errors="replace")
+              for lineno, line in enumerate(text.splitlines(), 1):
+                  if ignore_re.search(line):
+                      continue
+                  if any(rx.search(line) for rx in patterns):
+                      hits.append(f"{p.name}:{lineno}")
+
+          if hits:
+              print("::error::Mögliche echte Zugangsdaten gefunden (Datei:Zeile) – bitte prüfen:")
+              print("\n".join(hits))
+              print("Falls es nur Platzhalter sind, starte den Workflow erneut mit aktiviertem 'skip_secret_check'.")
+              raise SystemExit(1)
+
+          print("Keine verdächtigen Zugangsdaten gefunden.")
+          PY
 
       - name: Gist erstellen oder aktualisieren
         env:
@@ -281,6 +295,6 @@ jobs:
             echo "| **Commit** | \`$(git rev-parse --short HEAD)\` |"
             if [[ "$MODE" == "create" ]]; then
               echo ""
-              echo "> **Tipp für Updates:** Speichere \`$FINAL_ID\` unter **Settings → Secrets and variables → Actions → Variables** als neue Variable \`GIST_ID\`. Dann aktualisiert jeder weitere Klick automatisch genau diesen Gist statt einen neuen anzulegen."
+              echo "> **Tipp für Updates:** Speichere \`$FINAL_ID\` unter **Settings → Secrets and variables → Actions → Variables** als neue Variable \`GIST_ID\`."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
