@@ -130,6 +130,26 @@ on:
         required: false
         default: "32768"
         type: string
+      enable_side_swap:
+        required: false
+        default: false
+        type: boolean
+      side_swap_guard_boardconfig:
+        required: false
+        default: true
+        type: boolean
+      side_swap_trigger:
+        required: false
+        default: "SLIDER_PIN"
+        type: string
+      side_swap_gpio_pin:
+        required: false
+        default: "8"
+        type: string
+      side_swap_oled_mode:
+        required: false
+        default: "bottom-right"
+        type: string
     secrets:
       WIFI_SSID:
         required: false
@@ -674,21 +694,43 @@ jobs:
           PRUNE_BUZZER: ${{ fromJSON(needs.prepare-matrix.outputs.config).prune_buzzer }}
         run: python3 scripts/05_prune_addons.py
 
-      - name: "Patch 06: Live P1/P2 Quick-Side-Swap (GPIO 8 + BoardConfig-Guard)"
+      - name: "Patch 06: Live P1/P2 Quick-Side-Swap (GPIO + BoardConfig-Guard)"
         if: ${{ inputs.enable_side_swap }}
+        shell: bash
+        env:
+          SIDE_SWAP_TRIGGER: ${{ inputs.side_swap_trigger }}
+          SIDE_SWAP_GPIO_PIN: ${{ inputs.side_swap_gpio_pin }}
+          SIDE_SWAP_OLED_MODE: ${{ inputs.side_swap_oled_mode }}
+          SIDE_SWAP_GUARD: ${{ inputs.side_swap_guard_boardconfig }}
         run: |
+          SCRIPT=""
+          for p in \
+            scripts/06_patch_p1_p2_side_swap.py \
+            scripts/patch_06_p1_p2_side_swap.py \
+            patches/06_patch_p1_p2_side_swap.py \
+            patches/patch_06_p1_p2_side_swap.py; do
+            if [ -f "$p" ]; then
+              SCRIPT="$p"
+              break
+            fi
+          done
+          if [ -z "$SCRIPT" ]; then
+            echo "::error::Patch-06-Skript (06_patch_p1_p2_side_swap.py) nicht gefunden!"
+            exit 1
+          fi
           GUARD_FLAG=""
-          if [ "${{ inputs.side_swap_guard_boardconfig }}" = "true" ]; then
+          if [ "$SIDE_SWAP_GUARD" = "true" ]; then
             GUARD_FLAG="--guard-boardconfig"
           fi
-          python3 patches/patch_06_p1_p2_side_swap.py \
-            --trigger "${{ inputs.side_swap_trigger }}" \
-            --gpio-pin "${{ inputs.side_swap_gpio_pin }}" \
-            --oled-mode "${{ inputs.side_swap_oled_mode }}" \
-            --board "${{ matrix.board }}" \
+          echo "Gefundenes Skript: $SCRIPT (Trigger: $SIDE_SWAP_TRIGGER, GPIO: $SIDE_SWAP_GPIO_PIN, OLED: $SIDE_SWAP_OLED_MODE)"
+          python3 "$SCRIPT" \
+            --trigger "$SIDE_SWAP_TRIGGER" \
+            --gpio-pin "$SIDE_SWAP_GPIO_PIN" \
+            --oled-mode "$SIDE_SWAP_OLED_MODE" \
+            --board "$TARGET_BOARD" \
             --banner-ms 2000 \
             $GUARD_FLAG
-            
+
       - name: "Custom Patch-Hook ausfuehren (optional)"
         if: ${{ fromJSON(needs.prepare-matrix.outputs.config).custom_patch_command != '' }}
         shell: bash
