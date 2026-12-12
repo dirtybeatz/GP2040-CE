@@ -27,11 +27,6 @@ on:
         required: false
         default: true
         type: boolean
-      usb_host_dp_pin:
-        description: "Optional: USB Host D+ GPIO-Pin (leer = BoardConfig behalten)"
-        required: false
-        default: ""
-        type: string
       enable_hardcoded_banks:
         description: "Patch 03: Hardcoded Macro Banks (Bank 1-3 im Flash-ROM)"
         required: false
@@ -92,7 +87,6 @@ jobs:
       prune_rotary: true
       prune_buzzer: true
       enable_patch_07_ddi_gusb: ${{ inputs.enable_patch_07_ddi_gusb }}
-      usb_host_dp_pin: ${{ inputs.usb_host_dp_pin }}
       enable_side_swap: ${{ inputs.side_swap_mode != 'off' }}
       side_swap_trigger: ${{ inputs.side_swap_mode == 'off' && 'GPIO_PIN' || inputs.side_swap_mode }}
       side_swap_gpio_pin: ${{ inputs.side_swap_gpio_pin }}
