@@ -179,6 +179,7 @@ jobs:
       prune_snes: ${{ inputs.prune_snes }}
       prune_rotary: ${{ inputs.prune_rotary }}
       prune_buzzer: ${{ inputs.prune_buzzer }}
+      enable_patch_07_ddi_gusb: true
       # Patch 06: Live P1/P2 Quick-Side-Swap (GPIO 8 + BoardConfig-Guard fest hinterlegt)
       enable_side_swap: ${{ inputs.side_swap_mode != 'off' }}
       side_swap_trigger: ${{ inputs.side_swap_mode == 'off' && 'SLIDER_PIN' || inputs.side_swap_mode }}
