@@ -1,4 +1,4 @@
-name: GP2040-CE Modular Build (8 Web-Macros + Buffers + Hardcoded Banks + OLED + Side-Swap)
+name: GP2040-CE Modular Build (Alle Boards – Experten-Modus)
 
 on:
   workflow_dispatch:
@@ -112,7 +112,7 @@ on:
         default: true
         type: boolean
       prune_keyboard_host:
-        description: "  └─ [~0.3 KB] USB Keyboard Host entfernen"
+        description: "  └─ [~0.3 KB] USB Keyboard Host entfernen (fuer Gamepad USB Host)"
         required: false
         default: true
         type: boolean
@@ -132,22 +132,23 @@ on:
         default: true
         type: boolean
       side_swap_mode:
-        description: "Patch 06: Live P1/P2 Quick-Side-Swap (GPIO 8 Slider + BoardConfig-Guard + OLED)"
+        description: "Patch 06: Live P1/P2 Quick-Side-Swap Modus (+ BoardConfig-Guard + OLED)"
         required: false
         default: "SLIDER_PIN"
         type: choice
         options:
           - SLIDER_PIN
           - SLIDER_PIN_INV
+          - GPIO_PIN
           - SELECT_DOWN
           - SELECT_UP
           - SELECT_L3
           - SELECT_R3
           - off
-      pico_sdk_tag:
-        description: "Optional: Fester Pico-SDK Git-Tag (leer = Standard/HEAD)"
+      side_swap_gpio_pin:
+        description: "Patch 06: GPIO-Pin fuer Side-Swap (0-29, Flatbox=8, Haute42=27)"
         required: false
-        default: ""
+        default: "8"
         type: string
 
 jobs:
@@ -180,10 +181,8 @@ jobs:
       prune_rotary: ${{ inputs.prune_rotary }}
       prune_buzzer: ${{ inputs.prune_buzzer }}
       enable_patch_07_ddi_gusb: true
-      # Patch 06: Live P1/P2 Quick-Side-Swap (GPIO 8 + BoardConfig-Guard fest hinterlegt)
       enable_side_swap: ${{ inputs.side_swap_mode != 'off' }}
       side_swap_trigger: ${{ inputs.side_swap_mode == 'off' && 'SLIDER_PIN' || inputs.side_swap_mode }}
-      side_swap_gpio_pin: "8"
+      side_swap_gpio_pin: ${{ inputs.side_swap_gpio_pin }}
       side_swap_guard_boardconfig: true
       side_swap_oled_mode: "bottom-right"
-      pico_sdk_tag: ${{ inputs.pico_sdk_tag }}
