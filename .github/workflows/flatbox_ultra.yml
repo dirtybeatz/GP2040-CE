@@ -1,20 +1,64 @@
-name: Flatbox Ultra – 8 Web-Macros + Banks + OLED
+name: Flatbox Ultra – Build (8 Macros + Banks + OLED + Side-Swap + DDI/USB-Host)
 
 on:
   workflow_dispatch:
     inputs:
-      boards:
-        description: "Ziel-Board(s), kommagetrennt"
+      side_swap_mode:
+        description: "Patch 06: Live P1/P2 Side-Swap Modus (Standard: GPIO 8 Slider)"
         required: false
-        default: "FlatboxRev4"
+        default: "SLIDER_PIN"
+        type: choice
+        options:
+          - SLIDER_PIN
+          - SLIDER_PIN_INV
+          - GPIO_PIN
+          - SELECT_DOWN
+          - SELECT_UP
+          - SELECT_L3
+          - SELECT_R3
+          - off
+      side_swap_gpio_pin:
+        description: "Patch 06: GPIO-Pin fuer Side-Swap (0-29, Standard: 8)"
+        required: false
+        default: "8"
         type: string
+      enable_patch_07_ddi_gusb:
+        description: "Patch 07: DDI voll aktiv + Gamepad USB Host statt Keyboard Host"
+        required: false
+        default: true
+        type: boolean
+      usb_host_dp_pin:
+        description: "Optional: USB Host D+ GPIO-Pin (leer = BoardConfig behalten)"
+        required: false
+        default: ""
+        type: string
+      enable_hardcoded_banks:
+        description: "Patch 03: Hardcoded Macro Banks (Bank 1-3 im Flash-ROM)"
+        required: false
+        default: true
+        type: boolean
+      enable_oled_bank_status:
+        description: "Patch 04: OLED-Statusanzeige (erfordert Patch 03)"
+        required: false
+        default: true
+        type: boolean
+      max_macro_inputs:
+        description: "MAX_MACRO_INPUT_LIMIT fuer Patch 01 (empfohlen: 20)"
+        required: false
+        default: "20"
+        type: string
+      create_release:
+        description: "Release: Eigenes GitHub Release erstellen"
+        required: false
+        default: true
+        type: boolean
       release_as_draft:
-        description: "Privater Entwurf (Draft)"
+        description: "Release: Als privaten Entwurf (Draft) anlegen"
         required: false
         default: true
         type: boolean
       release_tag:
-        description: "Optionaler Tag-Name"
+        description: "Release: Optionaler Tag-Name (leer = automatisch)"
         required: false
         default: ""
         type: string
@@ -25,15 +69,32 @@ jobs:
       contents: write
     uses: ./.github/workflows/_build-core.yml
     with:
-      boards: ${{ inputs.boards }}
-      release_prefix: "flatbox-ultra-8macros"
-      create_release: true
+      boards: "FlatboxRev4"
+      release_prefix: "flatbox-ultra"
+      create_release: ${{ inputs.create_release }}
       release_as_draft: ${{ inputs.release_as_draft }}
       release_tag: ${{ inputs.release_tag }}
       enable_8_macros: true
-      max_macro_inputs: "20"
+      max_macro_inputs: ${{ inputs.max_macro_inputs }}
       enable_webconfig_buffers: true
-      enable_hardcoded_banks: true
+      enable_hardcoded_banks: ${{ inputs.enable_hardcoded_banks }}
       suppress_select_output: true
-      enable_oled_bank_status: true
+      enable_oled_bank_status: ${{ inputs.enable_oled_bank_status }}
       enable_patch_05: true
+      prune_wii: true
+      prune_he_trigger: true
+      prune_extra_profiles: true
+      prune_splash_image: false
+      prune_pcf8575: false
+      prune_reactive_led: true
+      prune_keyboard_host: true
+      prune_snes: true
+      prune_rotary: true
+      prune_buzzer: true
+      enable_patch_07_ddi_gusb: ${{ inputs.enable_patch_07_ddi_gusb }}
+      usb_host_dp_pin: ${{ inputs.usb_host_dp_pin }}
+      enable_side_swap: ${{ inputs.side_swap_mode != 'off' }}
+      side_swap_trigger: ${{ inputs.side_swap_mode == 'off' && 'SLIDER_PIN' || inputs.side_swap_mode }}
+      side_swap_gpio_pin: ${{ inputs.side_swap_gpio_pin }}
+      side_swap_guard_boardconfig: true
+      side_swap_oled_mode: "bottom-right"
