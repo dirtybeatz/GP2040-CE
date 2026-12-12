@@ -150,6 +150,26 @@ on:
         required: false
         default: "bottom-right"
         type: string
+      enable_patch_07_ddi_gusb:
+        description: "Patch 07: DDI voll aktiv + Gamepad USB Host statt Keyboard Host"
+        required: false
+        default: true
+        type: boolean
+      usb_host_dp_pin:
+        description: "Optionaler Override fuer USB Host D+ GPIO (leer = BoardConfig behalten)"
+        required: false
+        default: ""
+        type: string
+      usb_host_5v_pin:
+        description: "Optionaler Override fuer USB Host 5V GPIO (leer = BoardConfig behalten)"
+        required: false
+        default: ""
+        type: string
+      usb_host_pin_order:
+        description: "Optionaler Override fuer USB Host Pin-Order (0=D+/D-, 1=D-/D+, leer = Standard)"
+        required: false
+        default: ""
+        type: string
     secrets:
       WIFI_SSID:
         required: false
@@ -211,6 +231,10 @@ jobs:
           ARM_TOOLCHAIN_VERSION: ${{ inputs.arm_toolchain_version }}
           EXTRA_CMAKE_ARGS: ${{ inputs.extra_cmake_args }}
           EEPROM_LIMIT_BYTES: ${{ inputs.eeprom_limit_bytes }}
+          ENABLE_PATCH_07_DDI_GUSB: ${{ inputs.enable_patch_07_ddi_gusb }}
+          USB_HOST_DP_PIN: ${{ inputs.usb_host_dp_pin }}
+          USB_HOST_5V_PIN: ${{ inputs.usb_host_5v_pin }}
+          USB_HOST_PIN_ORDER: ${{ inputs.usb_host_pin_order }}
         run: |
           python3 - <<'PY'
           import json
@@ -277,6 +301,10 @@ jobs:
                   "suppress_select_output": bool(patches.get("suppress_select_output", True)),
                   "enable_oled_bank_status": bool(patches.get("enable_oled_bank_status", False)),
                   "enable_patch_05": bool(patches.get("enable_patch_05", False)),
+                  "enable_patch_07_ddi_gusb": bool(patches.get("enable_patch_07_ddi_gusb", env_bool("ENABLE_PATCH_07_DDI_GUSB", True))),
+                  "usb_host_dp_pin": str(patches.get("usb_host_dp_pin", os.environ.get("USB_HOST_DP_PIN", ""))).strip(),
+                  "usb_host_5v_pin": str(patches.get("usb_host_5v_pin", os.environ.get("USB_HOST_5V_PIN", ""))).strip(),
+                  "usb_host_pin_order": str(patches.get("usb_host_pin_order", os.environ.get("USB_HOST_PIN_ORDER", ""))).strip(),
                   "prune_wii": bool(prune.get("wii", True)),
                   "prune_he_trigger": bool(prune.get("he_trigger", True)),
                   "prune_extra_profiles": bool(prune.get("extra_profiles", True)),
@@ -317,6 +345,10 @@ jobs:
                   "suppress_select_output": env_bool("SUPPRESS_SELECT_OUTPUT", True),
                   "enable_oled_bank_status": env_bool("ENABLE_OLED_BANK_STATUS", False),
                   "enable_patch_05": env_bool("ENABLE_PATCH_05", False),
+                  "enable_patch_07_ddi_gusb": env_bool("ENABLE_PATCH_07_DDI_GUSB", True),
+                  "usb_host_dp_pin": os.environ.get("USB_HOST_DP_PIN", "").strip(),
+                  "usb_host_5v_pin": os.environ.get("USB_HOST_5V_PIN", "").strip(),
+                  "usb_host_pin_order": os.environ.get("USB_HOST_PIN_ORDER", "").strip(),
                   "prune_wii": env_bool("PRUNE_WII", True),
                   "prune_he_trigger": env_bool("PRUNE_HE_TRIGGER", True),
                   "prune_extra_profiles": env_bool("PRUNE_EXTRA_PROFILES", True),
@@ -346,6 +378,7 @@ jobs:
               cfg["enable_hardcoded_banks"],
               cfg["enable_oled_bank_status"],
               cfg["enable_patch_05"],
+              cfg["enable_patch_07_ddi_gusb"],
           ])
           if needs_scripts and not Path("scripts").is_dir():
               print("::error::Ordner 'scripts/' im Repository nicht gefunden!", file=sys.stderr)
@@ -747,6 +780,18 @@ jobs:
           echo "Fuehre aus: $CMD"
           bash -euo pipefail -c "$CMD"
 
+      - name: "Patch 07: DDI voll aktiv + Gamepad USB Host (statt Keyboard Host)"
+        if: ${{ fromJSON(needs.prepare-matrix.outputs.config).enable_patch_07_ddi_gusb }}
+        shell: bash
+        env:
+          BOARD_CONFIG: ${{ matrix.board }}
+          ENABLE_USB_PERIPHERAL: "1"
+          USB_HOST_DP_PIN: ${{ fromJSON(needs.prepare-matrix.outputs.config).usb_host_dp_pin }}
+          USB_HOST_5V_PIN: ${{ fromJSON(needs.prepare-matrix.outputs.config).usb_host_5v_pin }}
+          USB_HOST_PIN_ORDER: ${{ fromJSON(needs.prepare-matrix.outputs.config).usb_host_pin_order }}
+          DISABLE_KEYBOARD_HOST_CPP: "1"
+        run: python3 scripts/07_patch_ddi_and_gamepad_usb_host.py
+
       - name: Firmware inkl. voller Web-UI kompilieren (CMake, Vite, makefsdata & Ninja)
         shell: bash
         env:
@@ -800,15 +845,15 @@ jobs:
             echo "### EEPROM-Auslastung – ${TARGET_BOARD} (nanopb)" >> "$GITHUB_STEP_SUMMARY"
             echo "| Kennzahl | Wert |" >> "$GITHUB_STEP_SUMMARY"
             echo "| :--- | :--- |" >> "$GITHUB_STEP_SUMMARY"
-            echo "| **Board** | \`${TARGET_BOARD}\` |" >> "$GITHUB_STEP_SUMMARY"
-            echo "| **Generierte Config_size** | \`${SIZE} Bytes\` |" >> "$GITHUB_STEP_SUMMARY"
-            echo "| **EEPROM-Limit** | \`${LIMIT} Bytes\` |" >> "$GITHUB_STEP_SUMMARY"
-            echo "| **Freier Puffer** | \`${FREE} Bytes\` |" >> "$GITHUB_STEP_SUMMARY"
-            echo "[${TARGET_BOARD}] Config_size: ${SIZE} / ${LIMIT} Bytes (frei: ${FREE} Bytes)"
-            printf '{"board":"%s","size":%s,"limit":%s,"free":%s}\n' "$TARGET_BOARD" "$SIZE" "$LIMIT" "$FREE" > "release_out/eeprom_${ARTIFACT_BOARD}.json"
+            echo "| **Board** | \`${TARGET_BOARD}\` |" >> "\$GITHUB_STEP_SUMMARY"
+            echo "| **Generierte Config_size** | \`${SIZE} Bytes\` \vert{}" >> "$GITHUB_STEP_SUMMARY"
+            echo "| **EEPROM-Limit** | \`${LIMIT} Bytes\` \vert{}" >> "$GITHUB_STEP_SUMMARY"
+            echo "| **Freier Puffer** | \`${FREE} Bytes\` \vert{}" >> "$GITHUB_STEP_SUMMARY"
+            echo "[${TARGET_BOARD}] Config_size:${SIZE} / ${LIMIT} Bytes (frei:${FREE} Bytes)"
+            printf '{"board":"%s","size":%s,"limit":%s,"free":%s}\n' "\$TARGET_BOARD" "$SIZE" "$LIMIT" "$FREE" > "release_out/eeprom_${ARTIFACT_BOARD}.json"
           else
             echo "Config_size konnte nicht aus config.pb.h gelesen werden."
-            printf '{"board":"%s","size":null,"limit":%s,"free":null}\n' "$TARGET_BOARD" "$LIMIT" > "release_out/eeprom_${ARTIFACT_BOARD}.json"
+            printf '{"board":"%s","size":null,"limit":%s,"free":null}\n' "\$TARGET_BOARD" "$LIMIT" > "release_out/eeprom_${ARTIFACT_BOARD}.json"
           fi
 
           echo "--- Kontrolle eingebettete Web-UI (fsdata) ---"
@@ -824,7 +869,7 @@ jobs:
       - name: Firmware-Artifact hochladen (.uf2 + EEPROM-Metadaten)
         uses: actions/upload-artifact@v4
         with:
-          name: GP2040-CE-${{ env.ARTIFACT_BOARD }}-Modular
+          name: GP2040-CE-\${{ env.ARTIFACT_BOARD }}-Modular
           path: |
             release_out/*.uf2
             release_out/eeprom_*.json
@@ -833,7 +878,7 @@ jobs:
   publish-release:
     name: Eigenes privates Release erstellen
     needs: [prepare-matrix, build-modular]
-    if: ${{ inputs.create_release && needs.build-modular.result == 'success' }}
+    if: \${{ inputs.create_release && needs.build-modular.result == 'success' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -851,10 +896,10 @@ jobs:
         run: |
           mkdir -p release_bundle
           while IFS= read -r -d '' uf2; do
-            artifact_dir="$(basename "$(dirname "$uf2")")"
+            artifact_dir="\$(basename "$(dirname "$uf2")")"
             base_name="$(basename "$uf2")"
-            target_path="release_bundle/$base_name"
-            if [ -e "$target_path" ]; then
+            target_path="release_bundle/\$base_name"
+            if [ -e "\$target_path" ]; then
               target_path="release_bundle/${artifact_dir}_${base_name}"
             fi
             cp -v "$uf2" "$target_path"
@@ -862,7 +907,7 @@ jobs:
 
           shopt -s nullglob
           uf2_files=(release_bundle/*.uf2)
-          if [ "${#uf2_files[@]}" -eq 0 ]; then
+          if [ "\${#uf2_files[@]}" -eq 0 ]; then
             echo "::error::Keine .uf2-Dateien fuer das Release gefunden!"
             exit 1
           fi
@@ -904,13 +949,13 @@ jobs:
       - name: Eigenes (privates) GitHub Release anlegen
         shell: bash
         env:
-          GH_TOKEN: ${{ github.token }}
-          RESOLVED_CFG: ${{ needs.prepare-matrix.outputs.config }}
-          RELEASE_TAG_INPUT: ${{ inputs.release_tag }}
-          RELEASE_AS_DRAFT: ${{ inputs.release_as_draft }}
-          BOARDS_CSV: ${{ needs.prepare-matrix.outputs.boards_csv }}
-          PICO_REF: ${{ needs.prepare-matrix.outputs.pico_sdk_ref }}
-          ARM_VER_RESOLVED: ${{ needs.prepare-matrix.outputs.arm_toolchain_resolved }}
+          GH_TOKEN: \${{ github.token }}
+          RESOLVED_CFG: \${{ needs.prepare-matrix.outputs.config }}
+          RELEASE_TAG_INPUT: \${{ inputs.release_tag }}
+          RELEASE_AS_DRAFT: \${{ inputs.release_as_draft }}
+          BOARDS_CSV: \${{ needs.prepare-matrix.outputs.boards_csv }}
+          PICO_REF: \${{ needs.prepare-matrix.outputs.pico_sdk_ref }}
+          ARM_VER_RESOLVED: \${{ needs.prepare-matrix.outputs.arm_toolchain_resolved }}
         run: |
           python3 - <<'PY'
           import json
@@ -979,7 +1024,8 @@ jobs:
               f"| **Patch 02 – WebConfig-Puffer** | `{cfg['enable_webconfig_buffers']}` (min: `{cfg['min_webconfig_buffer']} B`) |",
               f"| **Patch 03 – Hardcoded Banks** | `{cfg['enable_hardcoded_banks']}` (Select unterdruecken: `{cfg['suppress_select_output']}`) |",
               f"| **Patch 04 – OLED Bank-Status** | `{cfg['enable_oled_bank_status']}` |",
-              f"| **Patch 05 – EEPROM-Pruning** | `{cfg['enable_patch_05']}` |",
+              f"| **Patch 05 – EEPROM-Pruning** | `{cfg['enable_patch_05']}` (Keyboard Host gepruned: `{cfg['prune_keyboard_host']}`) |",
+              f"| **Patch 07 – DDI & Gamepad USB Host** | `{cfg['enable_patch_07_ddi_gusb']}` (Keyboard Host deaktiviert) |",
               f"| **Custom Patch-Hook** | `{cfg['custom_patch_command'] or '-'}` |",
               "",
               "Pruefsummen aller Firmware-Dateien liegen in `SHA256SUMS.txt`.",
