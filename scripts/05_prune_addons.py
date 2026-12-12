@@ -118,7 +118,7 @@ def remove_from_cmake(cpp_rel_path: str) -> bool:
     if not CMAKE_FILE.exists():
         return False
     cmake = read_text(CMAKE_FILE)
-    pattern = re.compile(rf"^(\s*{re.escape(cpp_rel_path)}\s*)$", re.MULTILINE)
+    pattern = re.compile(rf'^([ \t]*"?{re.escape(cpp_rel_path)}"?[ \t]*)$', re.MULTILINE)
     updated, count = pattern.subn(r"# [Patch 05 stripped] \1", cmake)
     if count > 0:
         write_text(CMAKE_FILE, updated)
@@ -323,16 +323,16 @@ def strip_cpp_addon_references(
     return False
 
 
-def find_referencing_cpp_files(proto_field: str, exclude_rel: str) -> list[Path]:
+def find_referencing_cpp_files(proto_field: str, exclude_rels: list[str]) -> list[Path]:
     """Findet alle .cpp-Dateien in src/, die das entfernte Proto-Feld referenzieren."""
-    exclude_path = (ROOT / exclude_rel).resolve()
+    exclude_paths = {(ROOT / rel).resolve() for rel in exclude_rels}
     targets: list[Path] = []
     seen: set[Path] = set()
 
     for default_p in (CONFIG_UTILS_CPP, WEBCONFIG_CPP):
         if default_p.exists():
             resolved = default_p.resolve()
-            if resolved != exclude_path:
+            if resolved not in exclude_paths:
                 targets.append(default_p)
                 seen.add(resolved)
 
@@ -340,7 +340,7 @@ def find_referencing_cpp_files(proto_field: str, exclude_rel: str) -> list[Path]
     if src_dir.is_dir():
         for p in sorted(src_dir.rglob("*.cpp")):
             resolved = p.resolve()
-            if resolved == exclude_path or resolved in seen:
+            if resolved in exclude_paths or resolved in seen:
                 continue
             if proto_field in read_text(p):
                 targets.append(p)
@@ -351,17 +351,18 @@ def find_referencing_cpp_files(proto_field: str, exclude_rel: str) -> list[Path]
 
 def full_strip_addon(cfg: dict) -> None:
     name = cfg["label"]
+    cmake_srcs = cfg.get("cmake_srcs") or [cfg["cmake_src"]]
     p_ok = comment_out_proto_addon_field(cfg["proto_field"])
-    c_ok = remove_from_cmake(cfg["cmake_src"])
+    c_results = {src: remove_from_cmake(src) for src in cmake_srcs}
     g_ok = remove_from_gp2040_cpp(cfg["header"], cfg["class"])
 
     patched_files = []
-    for cpp_file in find_referencing_cpp_files(cfg["proto_field"], cfg["cmake_src"]):
+    for cpp_file in find_referencing_cpp_files(cfg["proto_field"], cmake_srcs):
         if strip_cpp_addon_references(cpp_file, cfg["proto_field"], cfg["tokens"], cfg["types"]):
             patched_files.append(str(cpp_file.as_posix()))
 
     print(
-        f"[Full-Strip] {name}: proto={p_ok}, cmake={c_ok}, gp2040={g_ok}, "
+        f"[Full-Strip] {name}: proto={p_ok}, cmake={c_results}, gp2040={g_ok}, "
         f"cpp_refs={patched_files}"
     )
 
@@ -478,7 +479,7 @@ def main() -> None:
             {
                 "label": "Wii Extensions",
                 "proto_field": "wiiOptions",
-                "cmake_src": "src/addons/wiiext.cpp",
+                "cmake_srcs": ["src/addons/wiiext.cpp"],
                 "header": "wiiext.h",
                 "class": "WiiExtensionInput",
                 "tokens": ["wiiOptions", "has_wiiOptions", "WiiExtension"],
@@ -490,7 +491,10 @@ def main() -> None:
             {
                 "label": "Keyboard Host",
                 "proto_field": "keyboardHostOptions",
-                "cmake_src": "src/addons/keyboard_host.cpp",
+                "cmake_srcs": [
+                    "src/addons/keyboard_host.cpp",
+                    "src/addons/keyboard_host_listener.cpp",
+                ],
                 "header": "keyboard_host.h",
                 "class": "KeyboardHostAddon",
                 "tokens": ["keyboardHostOptions", "has_keyboardHostOptions"],
@@ -502,7 +506,7 @@ def main() -> None:
             {
                 "label": "SNES Extension",
                 "proto_field": "snesOptions",
-                "cmake_src": "src/addons/snes_input.cpp",
+                "cmake_srcs": ["src/addons/snes_input.cpp"],
                 "header": "snes_input.h",
                 "class": "SNESpadInput",
                 "tokens": ["snesOptions", "has_snesOptions"],
@@ -514,7 +518,7 @@ def main() -> None:
             {
                 "label": "Rotary Encoder",
                 "proto_field": "rotaryOptions",
-                "cmake_src": "src/addons/rotaryencoder.cpp",
+                "cmake_srcs": ["src/addons/rotaryencoder.cpp"],
                 "header": "rotaryencoder.h",
                 "class": "RotaryEncoderInput",
                 "tokens": ["rotaryOptions", "has_rotaryOptions"],
@@ -526,7 +530,7 @@ def main() -> None:
             {
                 "label": "Buzzer Speaker",
                 "proto_field": "buzzerOptions",
-                "cmake_src": "src/addons/buzzerspeaker.cpp",
+                "cmake_srcs": ["src/addons/buzzerspeaker.cpp"],
                 "header": "buzzerspeaker.h",
                 "class": "BuzzerSpeakerAddon",
                 "tokens": ["buzzerOptions", "has_buzzerOptions"],
