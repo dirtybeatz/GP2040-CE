@@ -166,5 +166,6 @@ jobs:
       prune_snes: ${{ inputs.prune_snes }}
       prune_rotary: ${{ inputs.prune_rotary }}
       prune_buzzer: ${{ inputs.prune_buzzer }}
+      enable_patch_07_ddi_gusb: true
       custom_patch_command: "if [ '${{ inputs.enable_10_macros }}' = 'true' ]; then MAX_MACROS=10 MAX_MACRO_INPUTS='${{ inputs.max_macro_inputs }}' python3 scripts/patch_10_macros.py; fi"
       pico_sdk_tag: ${{ inputs.pico_sdk_tag }}
