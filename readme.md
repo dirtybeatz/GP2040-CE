@@ -2,7 +2,7 @@
 
 Eine **100 % eigenständige Offline-Webanwendung** (Single-File HTML ohne externe Abhängigkeiten) zum Verwalten, Bearbeiten, Simulieren und Exportieren von **GP2040-CE Makros** und Combo-Paketen – optimiert für Fighting Games wie *Mortal Kombat 11 (MK11)* und *Dragon Ball FighterZ (DBFZ)*.
 
-🔗 **Live-Demo (GitHub Pages):** `https://<dein-benutzername>.github.io/<repo-name>/`
+🔗 **Live-Demo (GitHub Pages):** `(https://dirtybeatz.github.io/GP2040-CE/)`
 
 ---
 
