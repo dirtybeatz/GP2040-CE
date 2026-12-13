@@ -1,0 +1,199 @@
+name: Build GP2040-CE Firmware
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_board:
+        description: "Ziel-Board(s)"
+        type: choice
+        required: true
+        default: "ALL_RP2040"
+        options:
+          - "ALL_RP2040"
+          - "ALL_BOARDS"
+          - "FlatboxRev4"
+          - "Haute42COSMOX"
+          - "Pico2W"
+
+      macro_tier:
+        description: "Web-UI Makro-Slots"
+        type: choice
+        required: true
+        default: "auto"
+        options:
+          - "auto"
+          - "8"
+          - "10"
+          - "16"
+
+      enable_combo_banks:
+        description: "Hardcoded Flash-ROM Combo Banks + OLED-Banner"
+        type: boolean
+        default: true
+
+      enable_side_swap:
+        description: "Live P1/P2 Quick-Side-Swap (GPIO je Board automatisch)"
+        type: boolean
+        default: true
+
+      enable_usb_host_ddi:
+        description: "Gamepad USB Host + Dual Directional Input (DDI)"
+        type: boolean
+        default: true
+
+      pico2w_wireless:
+        description: "Pico 2 W Funk-Profil (nur für Pico2W)"
+        type: choice
+        required: true
+        default: "ble+wlan"
+        options:
+          - "ble+wlan"
+          - "ble-only"
+          - "usb-only"
+
+      create_release:
+        description: "Privates Draft-Release erstellen"
+        type: boolean
+        default: false
+
+      release_suffix:
+        description: "Optionaler Suffix für Artifact-/Release-Name"
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  prepare:
+    name: Build-Matrix erzeugen
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.build-matrix.outputs.matrix }}
+      has_targets: ${{ steps.build-matrix.outputs.has_targets }}
+    steps:
+      - name: Board-Konfigurationen auflösen
+        id: build-matrix
+        env:
+          TARGET_BOARD: ${{ inputs.target_board }}
+          MACRO_TIER: ${{ inputs.macro_tier }}
+          COMBO_BANKS: ${{ inputs.enable_combo_banks }}
+          SIDE_SWAP: ${{ inputs.enable_side_swap }}
+          USB_HOST_DDI: ${{ inputs.enable_usb_host_ddi }}
+          PICO2W_WIRELESS: ${{ inputs.pico2w_wireless }}
+          RELEASE_SUFFIX: ${{ inputs.release_suffix }}
+        run: |
+          python3 - <<'EOF'
+          import json
+          import os
+          import sys
+
+          # Zentrale Board-Definitionen (Single Source of Truth)
+          BOARDS = {
+              "FlatboxRev4": {
+                  "board_config": "FlatboxRev4",
+                  "label": "Flatbox-Ultra",
+                  "arch": "rp2040",
+                  "default_macros": 10,
+                  "max_macros": 10,
+                  "side_swap_pin": 8,
+                  "wireless": "none",
+              },
+              "Haute42COSMOX": {
+                  "board_config": "Haute42COSMOX",
+                  "label": "Haute42-S16",
+                  "arch": "rp2040",
+                  "default_macros": 10,
+                  "max_macros": 10,
+                  "side_swap_pin": 27,
+                  "wireless": "none",
+              },
+              "Pico2W": {
+                  "board_config": "Pico2W",
+                  "label": "Pico2W-RP2350",
+                  "arch": "rp2350",
+                  "default_macros": 16,
+                  "max_macros": 16,
+                  "side_swap_pin": -1,
+                  "wireless": os.environ["PICO2W_WIRELESS"],
+              },
+          }
+
+          selection = os.environ["TARGET_BOARD"]
+          if selection == "ALL_RP2040":
+              chosen = ["FlatboxRev4", "Haute42COSMOX"]
+          elif selection == "ALL_BOARDS":
+              chosen = ["FlatboxRev4", "Haute42COSMOX", "Pico2W"]
+          else:
+              chosen = [selection]
+
+          requested_macros = os.environ["MACRO_TIER"]
+          combo_banks = os.environ["COMBO_BANKS"] == "true"
+          side_swap = os.environ["SIDE_SWAP"] == "true"
+          usb_host_ddi = os.environ["USB_HOST_DDI"] == "true"
+          suffix = os.environ["RELEASE_SUFFIX"].strip()
+
+          targets = []
+          for key in chosen:
+              cfg = BOARDS[key]
+              if requested_macros == "auto":
+                  macros = cfg["default_macros"]
+              else:
+                  macros = int(requested_macros)
+                  if macros > cfg["max_macros"]:
+                      if selection in ("ALL_RP2040", "ALL_BOARDS"):
+                          print(f"::warning::{key} unterstützt max. {cfg['max_macros']} Makros – automatisch begrenzt.")
+                          macros = cfg["max_macros"]
+                      else:
+                          print(f"::error::{key} überschreitet mit {macros} Makros das EEPROM-Limit (max. {cfg['max_macros']}).")
+                          sys.exit(1)
+
+              artifact_name = f"{cfg['label']}-{macros}macros"
+              if cfg["arch"] == "rp2350":
+                  artifact_name += f"-{cfg['wireless'].replace('+', '_')}"
+              if suffix:
+                  artifact_name += f"-{suffix}"
+
+              targets.append({
+                  "board_config": cfg["board_config"],
+                  "label": cfg["label"],
+                  "arch": cfg["arch"],
+                  "macro_slots": macros,
+                  "enable_combo_banks": combo_banks,
+                  "enable_side_swap": side_swap and cfg["side_swap_pin"] >= 0,
+                  "side_swap_pin": cfg["side_swap_pin"],
+                  "enable_usb_host_ddi": usb_host_ddi,
+                  "wireless_mode": cfg["wireless"],
+                  "artifact_name": artifact_name,
+              })
+
+          matrix_json = json.dumps({"include": targets}, separators=(",", ":"))
+          print("Generierte Matrix:", matrix_json)
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"matrix={matrix_json}\n")
+              out.write(f"has_targets={'true' if targets else 'false'}\n")
+          EOF
+
+  build:
+    name: Build ${{ matrix.label }} (${{ matrix.macro_slots }}M)
+    needs: prepare
+    if: ${{ needs.prepare.outputs.has_targets == 'true' }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.prepare.outputs.matrix) }}
+    uses: ./.github/workflows/_build-core.yml
+    with:
+      # Parameter-Namen hier 1:1 an die workflow_call.inputs aus _build-core.yml anpassen
+      board_config: ${{ matrix.board_config }}
+      arch: ${{ matrix.arch }}
+      macro_slots: ${{ matrix.macro_slots }}
+      enable_combo_banks: ${{ matrix.enable_combo_banks }}
+      enable_side_swap: ${{ matrix.enable_side_swap }}
+      side_swap_pin: ${{ matrix.side_swap_pin }}
+      enable_usb_host_ddi: ${{ matrix.enable_usb_host_ddi }}
+      wireless_mode: ${{ matrix.wireless_mode }}
+      artifact_name: ${{ matrix.artifact_name }}
+      create_release: ${{ inputs.create_release }}
+    secrets: inherit
