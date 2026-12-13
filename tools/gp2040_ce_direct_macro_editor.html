@@ -1,0 +1,1346 @@
+<!DOCTYPE html>
+<html lang="de" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GP2040-CE Direct Macro Editor</title>
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    /* Custom Scrollbars for Dark Arcade Dashboard */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #09090b;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #27272a;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #3f3f46;
+    }
+  </style>
+</head>
+<body class="bg-zinc-950 text-zinc-100 font-sans antialiased min-h-screen flex flex-col selection:bg-cyan-500/30 selection:text-cyan-200">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Confirmation Modal (Replacement for confirm()) -->
+  <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+    <div class="bg-zinc-900 border border-zinc-700 rounded-xl shadow-2xl max-w-md w-full p-6 space-y-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-lg bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+        </div>
+        <div>
+          <h3 id="confirm-title" class="text-base font-bold text-zinc-100">Bestätigung</h3>
+          <p id="confirm-message" class="text-sm text-zinc-400 mt-0.5"></p>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button id="confirm-cancel" class="px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-sm font-medium transition">Abbrechen</button>
+        <button id="confirm-ok" class="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-zinc-950 text-sm font-bold transition">Bestätigen</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hidden File Input for JSON Import -->
+  <input type="file" id="json-file-input" accept=".json,application/json" class="hidden" />
+
+  <!-- Top Header & Connection Bar -->
+  <header class="bg-zinc-900/90 border-b border-zinc-800 sticky top-0 z-30 backdrop-blur-md">
+    <div class="max-w-[1600px] mx-auto px-4 py-3 space-y-3">
+      <!-- Brand + Quick Status -->
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center shadow-lg shadow-cyan-500/20">
+            <svg class="w-5 h-5 text-zinc-950" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+          </div>
+          <div>
+            <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-white flex items-center gap-2">
+              GP2040-CE <span class="text-cyan-400">Direct Macro Editor</span>
+            </h1>
+            <p class="text-xs text-zinc-400">Web Serial · Web Bluetooth (BLE) · USB-Bridge · 60 FPS Frame-genau</p>
+          </div>
+        </div>
+
+        <!-- Connection Tabs -->
+        <div class="flex items-center bg-zinc-950 p-1 rounded-lg border border-zinc-800">
+          <button data-conn-tab="serial" class="conn-tab-btn px-3 py-1.5 rounded-md text-xs font-semibold transition flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-zinc-600" id="dot-serial"></span> Web Serial (USB)
+          </button>
+          <button data-conn-tab="ble" class="conn-tab-btn px-3 py-1.5 rounded-md text-xs font-semibold transition flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-zinc-600" id="dot-ble"></span> Web Bluetooth (BLE)
+          </button>
+          <button data-conn-tab="bridge" class="conn-tab-btn px-3 py-1.5 rounded-md text-xs font-semibold transition flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-zinc-600" id="dot-bridge"></span> USB-Bridge (192.168.7.1)
+          </button>
+        </div>
+      </div>
+
+      <!-- Connection Panel: Web Serial -->
+      <div id="panel-serial" class="conn-panel bg-zinc-950/80 border border-zinc-800 rounded-xl p-3 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2.5">
+          <label class="text-xs text-zinc-400 flex items-center gap-1.5">
+            Baudrate:
+            <select id="serial-baud" class="bg-zinc-900 border border-zinc-700 rounded-lg px-2.5 py-1.5 text-xs font-mono text-zinc-100 focus:outline-none focus:border-cyan-500">
+              <option value="115200" selected>115200</option>
+              <option value="9600">9600</option>
+              <option value="57600">57600</option>
+              <option value="230400">230400</option>
+              <option value="921600">921600</option>
+            </select>
+          </label>
+          <span id="serial-status" class="text-xs font-mono px-2.5 py-1 rounded-md bg-zinc-900 border border-zinc-800 text-zinc-400">Getrennt</span>
+          <span id="serial-warning" class="hidden text-xs text-amber-400 bg-amber-500/10 border border-amber-500/30 px-2.5 py-1 rounded-md"></span>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-serial-connect" class="px-3.5 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-zinc-950 text-xs font-bold transition shadow-sm shadow-cyan-500/20">Verbinden</button>
+          <button id="btn-serial-read" disabled class="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 disabled:cursor-not-allowed text-zinc-200 text-xs font-semibold transition">Vom Controller lesen</button>
+          <button id="btn-serial-write" disabled class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-40 disabled:cursor-not-allowed text-zinc-950 text-xs font-bold transition">Auf Controller senden</button>
+        </div>
+      </div>
+
+      <!-- Connection Panel: Web Bluetooth (BLE) -->
+      <div id="panel-ble" class="conn-panel hidden bg-zinc-950/80 border border-zinc-800 rounded-xl p-3 space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2.5">
+          <div class="flex flex-wrap items-center gap-2">
+            <span id="ble-status" class="text-xs font-mono px-2.5 py-1 rounded-md bg-zinc-900 border border-zinc-800 text-zinc-400">Getrennt</span>
+            <label class="text-xs text-zinc-400 flex items-center gap-1.5">
+              MTU Chunk:
+              <select id="ble-mtu" class="bg-zinc-900 border border-zinc-700 rounded-lg px-2 py-1 text-xs font-mono text-zinc-100 focus:outline-none focus:border-cyan-500">
+                <option value="20" selected>20 Bytes (Standard)</option>
+                <option value="128">128 Bytes</option>
+                <option value="240">240 Bytes</option>
+              </select>
+            </label>
+            <span id="ble-warning" class="hidden text-xs text-amber-400 bg-amber-500/10 border border-amber-500/30 px-2.5 py-1 rounded-md"></span>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btn-ble-connect" class="px-3.5 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-zinc-950 text-xs font-bold transition shadow-sm shadow-cyan-500/20">BLE verbinden</button>
+            <button id="btn-ble-read" disabled class="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 disabled:cursor-not-allowed text-zinc-200 text-xs font-semibold transition">Lesen</button>
+            <button id="btn-ble-write" disabled class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-40 disabled:cursor-not-allowed text-zinc-950 text-xs font-bold transition">Senden</button>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
+          <label class="block">
+            <span class="text-[11px] text-zinc-500 uppercase tracking-wider font-semibold">Service UUID (NUS)</span>
+            <input id="ble-service-uuid" type="text" value="6e400001-b5a3-f393-e0a9-e50e24dcca9e" class="mt-0.5 w-full bg-zinc-900 border border-zinc-800 rounded-lg px-2.5 py-1 text-xs font-mono text-zinc-200 focus:outline-none focus:border-cyan-500" />
+          </label>
+          <label class="block">
+            <span class="text-[11px] text-zinc-500 uppercase tracking-wider font-semibold">Write / TX UUID</span>
+            <input id="ble-tx-uuid" type="text" value="6e400002-b5a3-f393-e0a9-e50e24dcca9e" class="mt-0.5 w-full bg-zinc-900 border border-zinc-800 rounded-lg px-2.5 py-1 text-xs font-mono text-zinc-200 focus:outline-none focus:border-cyan-500" />
+          </label>
+          <label class="block">
+            <span class="text-[11px] text-zinc-500 uppercase tracking-wider font-semibold">Notify / RX UUID</span>
+            <input id="ble-rx-uuid" type="text" value="6e400003-b5a3-f393-e0a9-e50e24dcca9e" class="mt-0.5 w-full bg-zinc-900 border border-zinc-800 rounded-lg px-2.5 py-1 text-xs font-mono text-zinc-200 focus:outline-none focus:border-cyan-500" />
+          </label>
+        </div>
+      </div>
+
+      <!-- Connection Panel: USB-Bridge (192.168.7.1) -->
+      <div id="panel-bridge" class="conn-panel hidden bg-zinc-950/80 border border-zinc-800 rounded-xl p-3 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2.5 flex-1 min-w-[240px]">
+          <label class="text-xs text-zinc-400 flex items-center gap-2 flex-1 max-w-md">
+            <span class="shrink-0">Basis-URL:</span>
+            <input id="bridge-url" type="text" placeholder="Leer (relativ) oder http://192.168.7.1" value="http://192.168.7.1" class="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-2.5 py-1.5 text-xs font-mono text-zinc-100 focus:outline-none focus:border-cyan-500" />
+          </label>
+          <span class="text-[11px] text-zinc-500">Hinweis: Bei CORS-Block direkt über lokalen Bridge-Proxy (Basis-URL leer) nutzen.</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-bridge-get" class="px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-zinc-950 text-xs font-bold transition">GET /api/getMacroAddonOptions</button>
+          <button id="btn-bridge-post" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-bold transition">POST /api/setMacroAddonOptions</button>
+          <button id="btn-bridge-reboot" class="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-red-500/20 hover:text-red-300 border border-zinc-700 hover:border-red-500/40 text-zinc-300 text-xs font-semibold transition">Controller neu starten</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <div class="flex-1 max-w-[1600px] w-full mx-auto px-4 py-4 grid grid-cols-1 lg:grid-cols-12 gap-4">
+
+    <!-- Left Sidebar: Slot Management -->
+    <aside class="lg:col-span-3 flex flex-col gap-3">
+      <div class="bg-zinc-900 border border-zinc-800 rounded-xl p-3.5 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-zinc-400">Makro-Slots</h2>
+          <label class="flex items-center gap-1.5 text-xs text-zinc-400">
+            Anzahl:
+            <select id="slot-count-select" class="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1 text-xs font-mono text-cyan-400 font-bold focus:outline-none focus:border-cyan-500">
+              <option value="6">6 Slots</option>
+              <option value="8" selected>8 Slots</option>
+              <option value="10">10 Slots</option>
+              <option value="12">12 Slots</option>
+              <option value="16">16 Slots</option>
+            </select>
+          </label>
+        </div>
+
+        <!-- Slot List -->
+        <div id="slot-list" class="space-y-1.5 max-h-[460px] overflow-y-auto pr-1"></div>
+
+        <!-- Slot Actions -->
+        <div class="grid grid-cols-2 gap-2 pt-2 border-t border-zinc-800">
+          <button id="btn-duplicate-slot" class="px-2.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold transition flex items-center justify-center gap-1.5">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+            Duplizieren
+          </button>
+          <button id="btn-clear-slot" class="px-2.5 py-2 rounded-lg bg-zinc-800 hover:bg-red-500/20 hover:text-red-300 text-zinc-300 text-xs font-semibold transition flex items-center justify-center gap-1.5">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+            Leeren
+          </button>
+        </div>
+      </div>
+
+      <!-- JSON Tools & Demo Preset -->
+      <div class="bg-zinc-900 border border-zinc-800 rounded-xl p-3.5 space-y-2.5">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-zinc-400">Import / Export &amp; Presets</h2>
+        <div class="grid grid-cols-1 gap-2">
+          <button id="btn-export-json" class="w-full px-3 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-100 text-xs font-semibold transition text-left flex items-center justify-between">
+            <span>JSON herunterladen</span>
+            <span class="font-mono text-[10px] text-cyan-400">.json</span>
+          </button>
+          <button id="btn-import-json" class="w-full px-3 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-100 text-xs font-semibold transition text-left flex items-center justify-between">
+            <span>JSON importieren</span>
+            <span class="font-mono text-[10px] text-zinc-400">Upload</span>
+          </button>
+          <button id="btn-copy-json" class="w-full px-3 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-100 text-xs font-semibold transition text-left flex items-center justify-between">
+            <span>JSON in Zwischenablage</span>
+            <span class="font-mono text-[10px] text-zinc-400">Copy</span>
+          </button>
+          <button id="btn-load-demo" class="w-full px-3 py-2 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs font-bold transition text-left flex items-center justify-between">
+            <span>Demo-Combo laden (Hadouken)</span>
+            <span class="font-mono text-[10px]">236+B1</span>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Editor Area -->
+    <main class="lg:col-span-9 flex flex-col gap-4">
+
+      <!-- Slot Settings Card -->
+      <section class="bg-zinc-900 border border-zinc-800 rounded-xl p-4 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-zinc-800">
+          <div class="flex items-center gap-3">
+            <span id="editor-slot-badge" class="px-2.5 py-1 rounded-lg bg-cyan-500/15 border border-cyan-500/30 text-cyan-400 font-mono text-xs font-bold">SLOT 1</span>
+            <input id="macro-label" type="text" maxlength="64" placeholder="Makro-Name (z.B. EWGF, Hadouken, Dash)" class="bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-1.5 text-sm font-semibold text-white w-56 sm:w-72 focus:outline-none focus:border-cyan-500" />
+          </div>
+
+          <!-- Enabled Switch -->
+          <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
+            <span class="text-xs font-semibold text-zinc-300">Slot aktiviert</span>
+            <input id="macro-enabled" type="checkbox" class="sr-only peer" />
+            <div class="w-11 h-6 bg-zinc-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-zinc-400 peer-checked:after:bg-zinc-950 after:rounded-full after:h-5 after:w-5 after:transition-all relative peer-checked:bg-cyan-500"></div>
+          </label>
+        </div>
+
+        <!-- GP2040-CE Schema Controls -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+          <!-- Trigger Mode -->
+          <label class="block">
+            <span class="text-[11px] text-zinc-400 uppercase tracking-wider font-semibold">Auslösemodus (macroType)</span>
+            <select id="macro-type" class="mt-1 w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-xs text-zinc-100 focus:outline-none focus:border-cyan-500">
+              <option value="1">1 - Press (Einmalig)</option>
+              <option value="2">2 - Hold Repeat (Gedrückt halten)</option>
+              <option value="3">3 - Toggle (An/Aus-Schalter)</option>
+            </select>
+          </label>
+
+          <!-- Uses Trigger Button -->
+          <div class="flex flex-col justify-between bg-zinc-950/60 border border-zinc-800 rounded-lg px-3 py-2">
+            <label class="flex items-center justify-between cursor-pointer">
+              <span class="text-xs font-medium text-zinc-300">Uses Button (Macro-Pin + Taste)</span>
+              <input id="macro-use-trigger" type="checkbox" class="w-4 h-4 accent-cyan-500 rounded" />
+            </label>
+            <select id="macro-trigger-btn" class="mt-1.5 w-full bg-zinc-900 border border-zinc-700 rounded-md px-2 py-1 text-xs font-mono text-zinc-200 disabled:opacity-40 focus:outline-none focus:border-cyan-500"></select>
+          </div>
+
+          <!-- Interruptible -->
+          <label class="flex items-center justify-between bg-zinc-950/60 border border-zinc-800 rounded-lg px-3 py-2.5 cursor-pointer">
+            <div>
+              <span class="text-xs font-semibold text-zinc-200 block">Abbrechbar</span>
+              <span class="text-[11px] text-zinc-500">interruptible</span>
+            </div>
+            <input id="macro-interruptible" type="checkbox" class="w-4 h-4 accent-cyan-500 rounded" />
+          </label>
+
+          <!-- Exclusive -->
+          <label class="flex items-center justify-between bg-zinc-950/60 border border-zinc-800 rounded-lg px-3 py-2.5 cursor-pointer">
+            <div>
+              <span class="text-xs font-semibold text-zinc-200 block">Exklusiv</span>
+              <span class="text-[11px] text-zinc-500">exclusive</span>
+            </div>
+            <input id="macro-exclusive" type="checkbox" class="w-4 h-4 accent-amber-500 rounded" />
+          </label>
+        </div>
+
+        <!-- Toolbar: Unit Switch, Label Switch, P1<->P2 Mirror, Total Duration -->
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-zinc-800">
+          <div class="flex flex-wrap items-center gap-2">
+            <!-- Time Unit Toggle -->
+            <div class="flex items-center bg-zinc-950 p-0.5 rounded-lg border border-zinc-800 text-xs">
+              <button data-unit="frames" class="unit-btn px-2.5 py-1 rounded-md font-mono font-semibold transition">Frames (60 FPS)</button>
+              <button data-unit="ms" class="unit-btn px-2.5 py-1 rounded-md font-mono font-semibold transition">ms</button>
+            </div>
+
+            <!-- Button Label Style Toggle -->
+            <div class="flex items-center bg-zinc-950 p-0.5 rounded-lg border border-zinc-800 text-xs">
+              <button data-labels="gp2040" class="label-btn px-2.5 py-1 rounded-md font-semibold transition">GP2040</button>
+              <button data-labels="ps" class="label-btn px-2.5 py-1 rounded-md font-semibold transition">PlayStation</button>
+              <button data-labels="xbox" class="label-btn px-2.5 py-1 rounded-md font-semibold transition">Xbox</button>
+            </div>
+
+            <!-- Mirror P1 <-> P2 -->
+            <button id="btn-mirror-p1p2" class="px-3 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 text-xs font-bold transition flex items-center gap-1.5">
+              <span>P1 ↔ P2 Spiegeln</span>
+            </button>
+          </div>
+
+          <!-- Total Duration Readout -->
+          <div class="flex items-center gap-2 bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-1.5">
+            <span class="text-xs text-zinc-400">Gesamtdauer:</span>
+            <span id="total-duration-frames" class="font-mono text-xs font-bold text-cyan-400">0 f</span>
+            <span class="text-zinc-600">/</span>
+            <span id="total-duration-ms" class="font-mono text-xs font-bold text-amber-400">0.0 ms</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Input Lines List -->
+      <section class="bg-zinc-900 border border-zinc-800 rounded-xl p-4 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-zinc-400">Eingabezeilen (macroInputs)</h2>
+          <button id="btn-add-step" class="px-3.5 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-zinc-950 text-xs font-bold transition shadow-sm shadow-cyan-500/20 flex items-center gap-1.5">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"/></svg>
+            Eingabezeile hinzufügen
+          </button>
+        </div>
+
+        <div id="steps-container" class="space-y-2.5"></div>
+      </section>
+
+      <!-- Collapsible Live Protocol Console -->
+      <section class="bg-zinc-900 border border-zinc-800 rounded-xl overflow-hidden">
+        <button id="btn-toggle-log" class="w-full px-4 py-2.5 flex items-center justify-between bg-zinc-900 hover:bg-zinc-800/60 transition text-left">
+          <div class="flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
+            <span class="text-xs font-bold uppercase tracking-wider text-zinc-300">Live-Protokoll-Konsole (Serial / BLE / Bridge)</span>
+            <span id="log-count" class="text-[11px] font-mono px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400">0</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span id="btn-clear-log" class="text-[11px] text-zinc-400 hover:text-zinc-200 px-2 py-0.5 rounded bg-zinc-800">Leeren</span>
+            <svg id="log-chevron" class="w-4 h-4 text-zinc-400 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+          </div>
+        </button>
+        <div id="log-panel" class="hidden border-t border-zinc-800 bg-zinc-950 p-3">
+          <div id="log-entries" class="font-mono text-xs space-y-1 max-h-52 overflow-y-auto"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    /*************************************************************************
+     * GP2040-CE Direct Macro Editor - Core Logic
+     * Exact GP2040-CE bitmasks, 16666 µs/frame timing, Web Serial, Web BLE,
+     * USB-Bridge, localStorage persistence, JSON import/export.
+     *************************************************************************/
+
+    const US_PER_FRAME = 16666; // Exact GP2040-CE 60 FPS frame duration in microseconds
+    const STORAGE_KEY = 'gp2040_direct_macro_editor_v1';
+
+    // Exact GP2040-CE Button Bitmasks
+    const BUTTONS = [
+      { id: 'UP',    mask: 1,      group: 'dir', gp2040: '↑',  ps: '↑',  xbox: '↑'  },
+      { id: 'DOWN',  mask: 2,      group: 'dir', gp2040: '↓',  ps: '↓',  xbox: '↓'  },
+      { id: 'LEFT',  mask: 4,      group: 'dir', gp2040: '←',  ps: '←',  xbox: '←'  },
+      { id: 'RIGHT', mask: 8,      group: 'dir', gp2040: '→',  ps: '→',  xbox: '→'  },
+      { id: 'B1',    mask: 16,     group: 'act', gp2040: 'B1', ps: '×',  xbox: 'A'  },
+      { id: 'B2',    mask: 32,     group: 'act', gp2040: 'B2', ps: '○',  xbox: 'B'  },
+      { id: 'B3',    mask: 64,     group: 'act', gp2040: 'B3', ps: '□',  xbox: 'X'  },
+      { id: 'B4',    mask: 128,    group: 'act', gp2040: 'B4', ps: '△',  xbox: 'Y'  },
+      { id: 'L1',    mask: 256,    group: 'act', gp2040: 'L1', ps: 'L1', xbox: 'LB' },
+      { id: 'R1',    mask: 512,    group: 'act', gp2040: 'R1', ps: 'R1', xbox: 'RB' },
+      { id: 'L2',    mask: 1024,   group: 'act', gp2040: 'L2', ps: 'L2', xbox: 'LT' },
+      { id: 'R2',    mask: 2048,   group: 'act', gp2040: 'R2', ps: 'R2', xbox: 'RT' },
+      { id: 'S1',    mask: 4096,   group: 'sys', gp2040: 'S1', ps: 'SH', xbox: 'BK' },
+      { id: 'S2',    mask: 8192,   group: 'sys', gp2040: 'S2', ps: 'OP', xbox: 'ST' },
+      { id: 'L3',    mask: 16384,  group: 'sys', gp2040: 'L3', ps: 'L3', xbox: 'LS' },
+      { id: 'R3',    mask: 32768,  group: 'sys', gp2040: 'R3', ps: 'R3', xbox: 'RS' },
+      { id: 'A1',    mask: 65536,  group: 'sys', gp2040: 'A1', ps: 'PS', xbox: 'XB' },
+      { id: 'A2',    mask: 131072, group: 'sys', gp2040: 'A2', ps: 'TP', xbox: 'A2' },
+    ];
+
+    function createEmptySlot(index) {
+      return {
+        enabled: false,
+        exclusive: true,
+        interruptible: true,
+        showFrames: false,
+        macroType: 1, // 1 = Press, 2 = Hold Repeat, 3 = Toggle
+        useMacroTriggerButton: false,
+        macroTriggerButton: 0,
+        macroLabel: `Makro ${index + 1}`,
+        macroInputs: [
+          { buttonMask: 0, duration: US_PER_FRAME, waitDuration: 0 }
+        ],
+      };
+    }
+
+    // Application State
+    const state = {
+      slotCount: 8,
+      activeSlot: 0,
+      timeUnit: 'frames', // 'frames' | 'ms'
+      labelStyle: 'gp2040', // 'gp2040' | 'ps' | 'xbox'
+      connTab: 'serial', // 'serial' | 'ble' | 'bridge'
+      macroList: Array.from({ length: 8 }, (_, i) => createEmptySlot(i)),
+      logs: [],
+      logOpen: false,
+    };
+
+    // Connection Handles
+    let serialPort = null;
+    let serialReader = null;
+    let serialWriter = null;
+    let serialReadLoopActive = false;
+    let serialBuffer = '';
+
+    let bleDevice = null;
+    let bleServer = null;
+    let bleTxChar = null;
+    let bleRxChar = null;
+    let bleBuffer = '';
+
+    /*************************************************************************
+     * Persistence (localStorage)
+     *************************************************************************/
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          slotCount: state.slotCount,
+          activeSlot: state.activeSlot,
+          timeUnit: state.timeUnit,
+          labelStyle: state.labelStyle,
+          macroList: state.macroList,
+        }));
+      } catch (err) {
+        console.warn('localStorage speichern fehlgeschlagen:', err);
+      }
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed.slotCount) state.slotCount = Number(parsed.slotCount);
+        if (typeof parsed.activeSlot === 'number') state.activeSlot = parsed.activeSlot;
+        if (parsed.timeUnit) state.timeUnit = parsed.timeUnit;
+        if (parsed.labelStyle) state.labelStyle = parsed.labelStyle;
+        if (Array.isArray(parsed.macroList) && parsed.macroList.length > 0) {
+          state.macroList = parsed.macroList;
+        }
+        ensureSlotCount(state.slotCount);
+      } catch (err) {
+        console.warn('localStorage laden fehlgeschlagen:', err);
+      }
+    }
+
+    function ensureSlotCount(count) {
+      state.slotCount = count;
+      while (state.macroList.length < count) {
+        state.macroList.push(createEmptySlot(state.macroList.length));
+      }
+      if (state.macroList.length > count) {
+        state.macroList = state.macroList.slice(0, count);
+      }
+      if (state.activeSlot >= count) {
+        state.activeSlot = count - 1;
+      }
+    }
+
+    /*************************************************************************
+     * UI Helpers: Toast, Confirm Modal, Logging
+     *************************************************************************/
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const colors = {
+        info: 'bg-zinc-900 border-cyan-500/40 text-cyan-200',
+        success: 'bg-zinc-900 border-emerald-500/40 text-emerald-300',
+        warn: 'bg-zinc-900 border-amber-500/40 text-amber-300',
+        error: 'bg-zinc-900 border-red-500/40 text-red-300',
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto border rounded-xl px-4 py-3 text-xs font-medium shadow-xl backdrop-blur-md transition-all duration-300 ${colors[type] || colors.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => el.remove(), 300);
+      }, 3500);
+    }
+
+    function showConfirm(title, message) {
+      return new Promise((resolve) => {
+        const modal = document.getElementById('confirm-modal');
+        document.getElementById('confirm-title').textContent = title;
+        document.getElementById('confirm-message').textContent = message;
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+
+        const cleanup = (result) => {
+          modal.classList.add('hidden');
+          modal.classList.remove('flex');
+          document.getElementById('confirm-ok').onclick = null;
+          document.getElementById('confirm-cancel').onclick = null;
+          resolve(result);
+        };
+        document.getElementById('confirm-ok').onclick = () => cleanup(true);
+        document.getElementById('confirm-cancel').onclick = () => cleanup(false);
+      });
+    }
+
+    function addLog(dir, msg) {
+      const time = new Date().toLocaleTimeString('de-DE', { hour12: false });
+      state.logs.unshift({ time, dir, msg });
+      if (state.logs.length > 150) state.logs.pop();
+      renderLogs();
+    }
+
+    function renderLogs() {
+      const container = document.getElementById('log-entries');
+      document.getElementById('log-count').textContent = state.logs.length;
+      const badgeColors = {
+        TX: 'text-cyan-400 bg-cyan-500/10',
+        RX: 'text-emerald-400 bg-emerald-500/10',
+        INFO: 'text-zinc-300 bg-zinc-800',
+        ERR: 'text-red-400 bg-red-500/10',
+      };
+      container.innerHTML = state.logs.map((l) => `
+        <div class="flex items-start gap-2 py-0.5 border-b border-zinc-900/80">
+          <span class="text-zinc-500 shrink-0">[${l.time}]</span>
+          <span class="px-1.5 rounded text-[10px] font-bold shrink-0 ${badgeColors[l.dir] || badgeColors.INFO}">${l.dir}</span>
+          <span class="text-zinc-300 break-all">${escapeHtml(l.msg)}</span>
+        </div>
+      `).join('');
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    /*************************************************************************
+     * Timing Conversion Helpers (Microseconds <-> Frames / ms)
+     *************************************************************************/
+    function usToDisplay(us) {
+      if (state.timeUnit === 'frames') {
+        return Math.round(us / US_PER_FRAME);
+      }
+      return Number((us / 1000).toFixed(1));
+    }
+
+    function displayToUs(val) {
+      const num = parseFloat(val);
+      if (isNaN(num) || num < 0) return 0;
+      if (state.timeUnit === 'frames') {
+        return Math.round(num) * US_PER_FRAME;
+      }
+      return Math.round(num * 1000);
+    }
+
+    /*************************************************************************
+     * GP2040-CE Payload Builder & Parser
+     *************************************************************************/
+    function buildGp2040Payload() {
+      return {
+        macroList: state.macroList.map((slot) => ({
+          enabled: Boolean(slot.enabled),
+          exclusive: Boolean(slot.exclusive),
+          interruptible: Boolean(slot.interruptible),
+          showFrames: Boolean(slot.showFrames),
+          macroType: Number(slot.macroType) || 1,
+          useMacroTriggerButton: Boolean(slot.useMacroTriggerButton),
+          macroTriggerButton: Number(slot.macroTriggerButton) || 0,
+          macroLabel: String(slot.macroLabel || ''),
+          macroInputs: (slot.macroInputs || []).map((inp) => ({
+            buttonMask: Number(inp.buttonMask) || 0,
+            duration: Math.max(0, Math.round(Number(inp.duration) || 0)),
+            waitDuration: Math.max(0, Math.round(Number(inp.waitDuration) || 0)),
+          })),
+        })),
+      };
+    }
+
+    function applyImportedData(jsonObj) {
+      // Supports full GP2040-CE backup, macroAddonOptions, or { data: { macroList } }
+      let list = null;
+      if (Array.isArray(jsonObj?.macroList)) {
+        list = jsonObj.macroList;
+      } else if (Array.isArray(jsonObj?.data?.macroList)) {
+        list = jsonObj.data.macroList;
+      } else if (Array.isArray(jsonObj?.macroOptions?.macroList)) {
+        list = jsonObj.macroOptions.macroList;
+      } else if (Array.isArray(jsonObj)) {
+        list = jsonObj;
+      }
+
+      if (!list || list.length === 0) {
+        throw new Error('Kein gültiges macroList-Array im JSON gefunden.');
+      }
+
+      // Adjust slot count to nearest supported option if larger
+      const validCounts = [6, 8, 10, 12, 16];
+      const targetCount = validCounts.find((c) => c >= list.length) || 16;
+      state.slotCount = targetCount;
+      document.getElementById('slot-count-select').value = String(targetCount);
+
+      state.macroList = Array.from({ length: targetCount }, (_, i) => {
+        const src = list[i];
+        if (!src) return createEmptySlot(i);
+        return {
+          enabled: Boolean(src.enabled),
+          exclusive: src.exclusive !== undefined ? Boolean(src.exclusive) : true,
+          interruptible: src.interruptible !== undefined ? Boolean(src.interruptible) : true,
+          showFrames: Boolean(src.showFrames),
+          macroType: Number(src.macroType) || 1,
+          useMacroTriggerButton: Boolean(src.useMacroTriggerButton),
+          macroTriggerButton: Number(src.macroTriggerButton) || 0,
+          macroLabel: src.macroLabel || `Makro ${i + 1}`,
+          macroInputs: Array.isArray(src.macroInputs) && src.macroInputs.length > 0
+            ? src.macroInputs.map((inp) => ({
+                buttonMask: Number(inp.buttonMask) || 0,
+                duration: Number(inp.duration) || 0,
+                waitDuration: Number(inp.waitDuration) || 0,
+              }))
+            : [{ buttonMask: 0, duration: US_PER_FRAME, waitDuration: 0 }],
+        };
+      });
+
+      if (state.activeSlot >= targetCount) state.activeSlot = 0;
+      saveState();
+      renderAll();
+    }
+
+    /*************************************************************************
+     * Rendering Functions
+     *************************************************************************/
+    function renderConnectionTabs() {
+      document.querySelectorAll('.conn-tab-btn').forEach((btn) => {
+        const active = btn.dataset.connTab === state.connTab;
+        btn.classList.toggle('bg-zinc-800', active);
+        btn.classList.toggle('text-cyan-400', active);
+        btn.classList.toggle('text-zinc-400', !active);
+      });
+      document.querySelectorAll('.conn-panel').forEach((p) => p.classList.add('hidden'));
+      document.getElementById(`panel-${state.connTab}`).classList.remove('hidden');
+    }
+
+    function renderSlotList() {
+      const container = document.getElementById('slot-list');
+      container.innerHTML = state.macroList.map((slot, idx) => {
+        const isSelected = idx === state.activeSlot;
+        const stepCount = slot.macroInputs.length;
+        return `
+          <button data-slot-idx="${idx}" class="slot-item w-full text-left px-3 py-2.5 rounded-lg border transition flex items-center justify-between gap-2 ${
+            isSelected
+              ? 'bg-cyan-500/10 border-cyan-500/50 text-white'
+              : 'bg-zinc-950/60 border-zinc-800/80 text-zinc-300 hover:bg-zinc-800/60'
+          }">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="w-2.5 h-2.5 rounded-full shrink-0 ${slot.enabled ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.7)]' : 'bg-zinc-700'}"></span>
+              <div class="min-w-0">
+                <div class="text-xs font-bold truncate">
+                  <span class="font-mono text-zinc-500 mr-1">#${idx + 1}</span>${escapeHtml(slot.macroLabel || `Makro ${idx + 1}`)}
+                </div>
+                <div class="text-[11px] text-zinc-500 font-mono">${stepCount} ${stepCount === 1 ? 'Schritt' : 'Schritte'}</div>
+              </div>
+            </div>
+            <span class="text-[10px] font-mono px-1.5 py-0.5 rounded ${slot.enabled ? 'bg-emerald-500/15 text-emerald-300' : 'bg-zinc-800 text-zinc-500'}">
+              ${slot.enabled ? 'ON' : 'OFF'}
+            </span>
+          </button>
+        `;
+      }).join('');
+
+      container.querySelectorAll('.slot-item').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.activeSlot = Number(btn.dataset.slotIdx);
+          saveState();
+          renderAll();
+        });
+      });
+    }
+
+    function renderTriggerButtonOptions() {
+      const select = document.getElementById('macro-trigger-btn');
+      const slot = state.macroList[state.activeSlot];
+      select.innerHTML = `<option value="0">-- Keine Taste --</option>` +
+        BUTTONS.map((b) => `<option value="${b.mask}">${b[state.labelStyle]} (${b.id})</option>`).join('');
+      select.value = String(slot.macroTriggerButton || 0);
+      select.disabled = !slot.useMacroTriggerButton;
+    }
+
+    function renderSlotEditor() {
+      const slot = state.macroList[state.activeSlot];
+      document.getElementById('editor-slot-badge').textContent = `SLOT ${state.activeSlot + 1}`;
+      document.getElementById('macro-label').value = slot.macroLabel || '';
+      document.getElementById('macro-enabled').checked = Boolean(slot.enabled);
+      document.getElementById('macro-type').value = String(slot.macroType || 1);
+      document.getElementById('macro-use-trigger').checked = Boolean(slot.useMacroTriggerButton);
+      document.getElementById('macro-interruptible').checked = Boolean(slot.interruptible);
+      document.getElementById('macro-exclusive').checked = Boolean(slot.exclusive);
+
+      renderTriggerButtonOptions();
+
+      // Unit & Label Toggle Styling
+      document.querySelectorAll('.unit-btn').forEach((btn) => {
+        const active = btn.dataset.unit === state.timeUnit;
+        btn.classList.toggle('bg-cyan-500', active);
+        btn.classList.toggle('text-zinc-950', active);
+        btn.classList.toggle('text-zinc-400', !active);
+      });
+      document.querySelectorAll('.label-btn').forEach((btn) => {
+        const active = btn.dataset.labels === state.labelStyle;
+        btn.classList.toggle('bg-amber-500', active);
+        btn.classList.toggle('text-zinc-950', active);
+        btn.classList.toggle('text-zinc-400', !active);
+      });
+
+      renderSteps();
+      updateTotalDuration();
+    }
+
+    function updateTotalDuration() {
+      const slot = state.macroList[state.activeSlot];
+      const totalUs = slot.macroInputs.reduce((acc, s) => acc + (Number(s.duration) || 0) + (Number(s.waitDuration) || 0), 0);
+      const frames = Math.round(totalUs / US_PER_FRAME);
+      const ms = (totalUs / 1000).toFixed(1);
+      document.getElementById('total-duration-frames').textContent = `${frames} f`;
+      document.getElementById('total-duration-ms').textContent = `${ms} ms`;
+    }
+
+    function renderSteps() {
+      const container = document.getElementById('steps-container');
+      const slot = state.macroList[state.activeSlot];
+      const unitSuffix = state.timeUnit === 'frames' ? 'f' : 'ms';
+      const stepAttr = state.timeUnit === 'frames' ? '1' : '0.1';
+
+      if (!slot.macroInputs.length) {
+        container.innerHTML = `<div class="text-center py-8 text-xs text-zinc-500 border border-dashed border-zinc-800 rounded-xl">Noch keine Eingabezeilen vorhanden. Klicke auf "+ Eingabezeile hinzufügen".</div>`;
+        return;
+      }
+
+      container.innerHTML = slot.macroInputs.map((step, idx) => {
+        const mask = Number(step.buttonMask) || 0;
+        const dirBtns = BUTTONS.filter((b) => b.group === 'dir');
+        const actBtns = BUTTONS.filter((b) => b.group === 'act');
+        const sysBtns = BUTTONS.filter((b) => b.group === 'sys');
+
+        const renderBtnGroup = (list, activeClass) => list.map((b) => {
+          const isOn = (mask & b.mask) !== 0;
+          return `<button type="button" data-step="${idx}" data-mask="${b.mask}" class="mask-btn px-2 py-1 rounded-md text-xs font-mono font-bold border transition ${
+            isOn
+              ? activeClass
+              : 'bg-zinc-950 border-zinc-800 text-zinc-400 hover:border-zinc-600 hover:text-zinc-200'
+          }" title="${b.id} (Maske ${b.mask})">${b[state.labelStyle]}</button>`;
+        }).join('');
+
+        return `
+          <div class="bg-zinc-950/70 border border-zinc-800 rounded-xl p-3 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-2.5">
+                <span class="font-mono text-xs font-bold text-zinc-500 w-6">#${idx + 1}</span>
+                <label class="flex items-center gap-1.5 text-xs text-zinc-400">
+                  Dauer:
+                  <input type="number" min="0" step="${stepAttr}" data-step="${idx}" data-field="duration" value="${usToDisplay(step.duration)}" class="step-time-input w-20 bg-zinc-900 border border-zinc-700 rounded-lg px-2 py-1 font-mono text-xs text-cyan-300 focus:outline-none focus:border-cyan-500" />
+                  <span class="font-mono text-[11px] text-zinc-500">${unitSuffix}</span>
+                </label>
+                <label class="flex items-center gap-1.5 text-xs text-zinc-400">
+                  Warten:
+                  <input type="number" min="0" step="${stepAttr}" data-step="${idx}" data-field="waitDuration" value="${usToDisplay(step.waitDuration)}" class="step-time-input w-20 bg-zinc-900 border border-zinc-700 rounded-lg px-2 py-1 font-mono text-xs text-amber-300 focus:outline-none focus:border-amber-500" />
+                  <span class="font-mono text-[11px] text-zinc-500">${unitSuffix}</span>
+                </label>
+              </div>
+              <div class="flex items-center gap-1">
+                <button type="button" data-action="up" data-step="${idx}" ${idx === 0 ? 'disabled' : ''} class="step-action-btn p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 disabled:opacity-30 text-zinc-400 hover:text-white transition" title="Nach oben">↑</button>
+                <button type="button" data-action="down" data-step="${idx}" ${idx === slot.macroInputs.length - 1 ? 'disabled' : ''} class="step-action-btn p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 disabled:opacity-30 text-zinc-400 hover:text-white transition" title="Nach unten">↓</button>
+                <button type="button" data-action="dup" data-step="${idx}" class="step-action-btn p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-cyan-300 transition" title="Zeile duplizieren">⧉</button>
+                <button type="button" data-action="del" data-step="${idx}" class="step-action-btn p-1.5 rounded-lg bg-zinc-900 hover:bg-red-500/20 text-zinc-400 hover:text-red-400 transition" title="Zeile löschen">✕</button>
+              </div>
+            </div>
+
+            <!-- Button Matrix -->
+            <div class="flex flex-wrap items-center gap-2 pt-1">
+              <div class="flex items-center gap-1 pr-2 border-r border-zinc-800">
+                ${renderBtnGroup(dirBtns, 'bg-cyan-500 border-cyan-400 text-zinc-950 shadow-sm shadow-cyan-500/30')}
+              </div>
+              <div class="flex flex-wrap items-center gap-1 pr-2 border-r border-zinc-800">
+                ${renderBtnGroup(actBtns, 'bg-amber-500 border-amber-400 text-zinc-950 shadow-sm shadow-amber-500/30')}
+              </div>
+              <div class="flex flex-wrap items-center gap-1">
+                ${renderBtnGroup(sysBtns, 'bg-indigo-500 border-indigo-400 text-white')}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      // Attach listeners for button toggles
+      container.querySelectorAll('.mask-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const stepIdx = Number(btn.dataset.step);
+          const bit = Number(btn.dataset.mask);
+          slot.macroInputs[stepIdx].buttonMask ^= bit;
+          saveState();
+          renderSteps();
+        });
+      });
+
+      // Attach listeners for duration / waitDuration inputs
+      container.querySelectorAll('.step-time-input').forEach((inp) => {
+        inp.addEventListener('change', () => {
+          const stepIdx = Number(inp.dataset.step);
+          const field = inp.dataset.field;
+          slot.macroInputs[stepIdx][field] = displayToUs(inp.value);
+          saveState();
+          updateTotalDuration();
+        });
+      });
+
+      // Attach listeners for row actions
+      container.querySelectorAll('.step-action-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.dataset.step);
+          const act = btn.dataset.action;
+          const list = slot.macroInputs;
+          if (act === 'up' && idx > 0) {
+            [list[idx - 1], list[idx]] = [list[idx], list[idx - 1]];
+          } else if (act === 'down' && idx < list.length - 1) {
+            [list[idx + 1], list[idx]] = [list[idx], list[idx + 1]];
+          } else if (act === 'dup') {
+            list.splice(idx + 1, 0, { ...list[idx] });
+          } else if (act === 'del') {
+            list.splice(idx, 1);
+          }
+          saveState();
+          renderAll();
+        });
+      });
+    }
+
+    function renderAll() {
+      renderConnectionTabs();
+      renderSlotList();
+      renderSlotEditor();
+    }
+
+    /*************************************************************************
+     * Feature Detection for Web Serial & Web Bluetooth
+     *************************************************************************/
+    function checkBrowserApis() {
+      const serialWarn = document.getElementById('serial-warning');
+      if (!('serial' in navigator)) {
+        serialWarn.textContent = 'Web Serial nicht verfügbar – bitte lokal über localhost in Chrome/Edge öffnen.';
+        serialWarn.classList.remove('hidden');
+        document.getElementById('btn-serial-connect').disabled = true;
+      }
+
+      const bleWarn = document.getElementById('ble-warning');
+      if (!('bluetooth' in navigator)) {
+        bleWarn.textContent = 'Web Bluetooth nicht verfügbar – bitte lokal über localhost in Chrome/Edge öffnen.';
+        bleWarn.classList.remove('hidden');
+        document.getElementById('btn-ble-connect').disabled = true;
+      }
+    }
+
+    /*************************************************************************
+     * 1. Web Serial (USB-CDC) Implementation
+     *************************************************************************/
+    function updateSerialUI(connected) {
+      const btn = document.getElementById('btn-serial-connect');
+      const status = document.getElementById('serial-status');
+      const dot = document.getElementById('dot-serial');
+      btn.textContent = connected ? 'Trennen' : 'Verbinden';
+      status.textContent = connected ? 'Verbunden (USB-CDC)' : 'Getrennt';
+      status.classList.toggle('text-emerald-400', connected);
+      status.classList.toggle('text-zinc-400', !connected);
+      dot.classList.toggle('bg-emerald-400', connected);
+      dot.classList.toggle('bg-zinc-600', !connected);
+      document.getElementById('btn-serial-read').disabled = !connected;
+      document.getElementById('btn-serial-write').disabled = !connected;
+    }
+
+    async function toggleSerialConnection() {
+      if (serialPort) {
+        await disconnectSerial();
+        return;
+      }
+      try {
+        const baudRate = Number(document.getElementById('serial-baud').value) || 115200;
+        serialPort = await navigator.serial.requestPort();
+        await serialPort.open({ baudRate });
+        addLog('INFO', `Web Serial verbunden (${baudRate} Baud).`);
+        showToast('Web Serial verbunden.', 'success');
+        updateSerialUI(true);
+        startSerialReadLoop();
+      } catch (err) {
+        serialPort = null;
+        addLog('ERR', `Web Serial Fehler: ${err.message}`);
+        showToast(`Serial-Verbindung fehlgeschlagen: ${err.message}`, 'error');
+      }
+    }
+
+    async function disconnectSerial() {
+      serialReadLoopActive = false;
+      try {
+        if (serialReader) { await serialReader.cancel(); serialReader.releaseLock(); serialReader = null; }
+        if (serialWriter) { serialWriter.releaseLock(); serialWriter = null; }
+        if (serialPort) { await serialPort.close(); serialPort = null; }
+      } catch (err) {
+        addLog('ERR', `Trennen-Fehler: ${err.message}`);
+      }
+      updateSerialUI(false);
+      addLog('INFO', 'Web Serial getrennt.');
+    }
+
+    async function startSerialReadLoop() {
+      const decoder = new TextDecoder();
+      serialReadLoopActive = true;
+      serialBuffer = '';
+      try {
+        serialReader = serialPort.readable.getReader();
+        while (serialReadLoopActive) {
+          const { value, done } = await serialReader.read();
+          if (done) break;
+          serialBuffer += decoder.decode(value, { stream: true });
+          let nlIdx;
+          while ((nlIdx = serialBuffer.indexOf('\n')) >= 0) {
+            const line = serialBuffer.slice(0, nlIdx).trim();
+            serialBuffer = serialBuffer.slice(nlIdx + 1);
+            if (line) handleIncomingJsonLine('Serial', line);
+          }
+        }
+      } catch (err) {
+        if (serialReadLoopActive) addLog('ERR', `Serial Lesefehler: ${err.message}`);
+      }
+    }
+
+    async function sendSerialLine(obj) {
+      if (!serialPort || !serialPort.writable) return;
+      const payload = JSON.stringify(obj) + '\n';
+      const encoder = new TextEncoder();
+      const writer = serialPort.writable.getWriter();
+      try {
+        await writer.write(encoder.encode(payload));
+        addLog('TX', `Serial: ${payload.trim()}`);
+      } finally {
+        writer.releaseLock();
+      }
+    }
+
+    /*************************************************************************
+     * 2. Web Bluetooth (BLE GATT) Implementation with MTU Chunking
+     *************************************************************************/
+    function updateBleUI(connected, name = '') {
+      const btn = document.getElementById('btn-ble-connect');
+      const status = document.getElementById('ble-status');
+      const dot = document.getElementById('dot-ble');
+      btn.textContent = connected ? 'BLE trennen' : 'BLE verbinden';
+      status.textContent = connected ? `Verbunden: ${name || 'GP2040-CE'}` : 'Getrennt';
+      status.classList.toggle('text-emerald-400', connected);
+      status.classList.toggle('text-zinc-400', !connected);
+      dot.classList.toggle('bg-emerald-400', connected);
+      dot.classList.toggle('bg-zinc-600', !connected);
+      document.getElementById('btn-ble-read').disabled = !connected;
+      document.getElementById('btn-ble-write').disabled = !connected;
+    }
+
+    async function toggleBleConnection() {
+      if (bleDevice && bleDevice.gatt.connected) {
+        bleDevice.gatt.disconnect();
+        updateBleUI(false);
+        addLog('INFO', 'BLE getrennt.');
+        return;
+      }
+      try {
+        const serviceUuid = document.getElementById('ble-service-uuid').value.trim().toLowerCase();
+        const txUuid = document.getElementById('ble-tx-uuid').value.trim().toLowerCase();
+        const rxUuid = document.getElementById('ble-rx-uuid').value.trim().toLowerCase();
+
+        bleDevice = await navigator.bluetooth.requestDevice({
+          acceptAllDevices: true,
+          optionalServices: [serviceUuid],
+        });
+        bleDevice.addEventListener('gattserverdisconnected', () => {
+          updateBleUI(false);
+          addLog('INFO', 'BLE-Verbindung wurde getrennt.');
+        });
+
+        bleServer = await bleDevice.gatt.connect();
+        const service = await bleServer.getPrimaryService(serviceUuid);
+        bleTxChar = await service.getCharacteristic(txUuid);
+        bleRxChar = await service.getCharacteristic(rxUuid);
+
+        await bleRxChar.startNotifications();
+        bleBuffer = '';
+        bleRxChar.addEventListener('characteristicvaluechanged', (event) => {
+          const chunk = new TextDecoder().decode(event.target.value);
+          bleBuffer += chunk;
+          let nlIdx;
+          while ((nlIdx = bleBuffer.indexOf('\n')) >= 0) {
+            const line = bleBuffer.slice(0, nlIdx).trim();
+            bleBuffer = bleBuffer.slice(nlIdx + 1);
+            if (line) handleIncomingJsonLine('BLE', line);
+          }
+        });
+
+        updateBleUI(true, bleDevice.name);
+        addLog('INFO', `BLE verbunden mit ${bleDevice.name || 'Unbekanntes Gerät'}.`);
+        showToast('BLE erfolgreich verbunden.', 'success');
+      } catch (err) {
+        addLog('ERR', `BLE Fehler: ${err.message}`);
+        showToast(`BLE-Verbindung fehlgeschlagen: ${err.message}`, 'error');
+      }
+    }
+
+    async function sendBleChunked(obj) {
+      if (!bleTxChar) return;
+      const mtu = Number(document.getElementById('ble-mtu').value) || 20;
+      const payload = JSON.stringify(obj) + '\n';
+      const bytes = new TextEncoder().encode(payload);
+      addLog('TX', `BLE (${bytes.length} B in ${mtu}-B-Chunks): ${payload.trim()}`);
+      for (let offset = 0; offset < bytes.length; offset += mtu) {
+        const slice = bytes.slice(offset, offset + mtu);
+        await bleTxChar.writeValue(slice);
+      }
+    }
+
+    function handleIncomingJsonLine(source, line) {
+      addLog('RX', `${source}: ${line}`);
+      try {
+        const parsed = JSON.parse(line);
+        if (parsed.macroList || parsed.data?.macroList) {
+          applyImportedData(parsed);
+          showToast(`Makros via ${source} vom Controller geladen!`, 'success');
+        } else if (parsed.status === 'ok') {
+          showToast(`Controller bestätigt (${source}): Gespeichert!`, 'success');
+        }
+      } catch (_) {
+        // Non-JSON status message, already logged
+      }
+    }
+
+    /*************************************************************************
+     * 3. USB-Bridge (192.168.7.1) Implementation
+     *************************************************************************/
+    function getBridgeBaseUrl() {
+      return document.getElementById('bridge-url').value.trim().replace(/\/+$/, '');
+    }
+
+    async function bridgeGetMacros() {
+      const url = `${getBridgeBaseUrl()}/api/getMacroAddonOptions`;
+      addLog('TX', `GET ${url}`);
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        addLog('RX', `GET OK (${JSON.stringify(data).length} Bytes)`);
+        applyImportedData(data);
+        document.getElementById('dot-bridge').classList.replace('bg-zinc-600', 'bg-emerald-400');
+        showToast('Makros erfolgreich über USB-Bridge geladen!', 'success');
+      } catch (err) {
+        addLog('ERR', `Bridge GET Fehler: ${err.message}`);
+        showToast(`Bridge-Fehler: ${err.message} (CORS oder Controller nicht im Web-Config-Modus)`, 'error');
+      }
+    }
+
+    async function bridgePostMacros() {
+      const url = `${getBridgeBaseUrl()}/api/setMacroAddonOptions`;
+      const payload = buildGp2040Payload();
+      addLog('TX', `POST ${url} (${JSON.stringify(payload).length} Bytes)`);
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        addLog('RX', `POST OK (HTTP ${res.status})`);
+        showToast('Makros direkt auf den Controller gespeichert!', 'success');
+      } catch (err) {
+        addLog('ERR', `Bridge POST Fehler: ${err.message}`);
+        showToast(`Speichern fehlgeschlagen: ${err.message}`, 'error');
+      }
+    }
+
+    async function bridgeReboot() {
+      const ok = await showConfirm('Controller neu starten?', 'Der Controller verlässt den Web-Config-Modus und startet im normalen Spielmodus neu.');
+      if (!ok) return;
+      const url = `${getBridgeBaseUrl()}/api/reboot`;
+      addLog('TX', `POST ${url} {"bootMode":0}`);
+      try {
+        await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ bootMode: 0 }),
+        });
+        showToast('Neustart-Befehl gesendet.', 'info');
+      } catch (err) {
+        addLog('ERR', `Reboot Fehler: ${err.message}`);
+        showToast(`Neustart fehlgeschlagen: ${err.message}`, 'error');
+      }
+    }
+
+    /*************************************************************************
+     * Event Listeners Initialization
+     *************************************************************************/
+    function bindEvents() {
+      // Connection Tabs
+      document.querySelectorAll('.conn-tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.connTab = btn.dataset.connTab;
+          renderConnectionTabs();
+        });
+      });
+
+      // Serial Buttons
+      document.getElementById('btn-serial-connect').addEventListener('click', toggleSerialConnection);
+      document.getElementById('btn-serial-read').addEventListener('click', () => sendSerialLine({ cmd: 'getMacros' }));
+      document.getElementById('btn-serial-write').addEventListener('click', () => sendSerialLine({ cmd: 'setMacros', data: buildGp2040Payload() }));
+
+      // BLE Buttons
+      document.getElementById('btn-ble-connect').addEventListener('click', toggleBleConnection);
+      document.getElementById('btn-ble-read').addEventListener('click', () => sendBleChunked({ cmd: 'getMacros' }));
+      document.getElementById('btn-ble-write').addEventListener('click', () => sendBleChunked({ cmd: 'setMacros', data: buildGp2040Payload() }));
+
+      // Bridge Buttons
+      document.getElementById('btn-bridge-get').addEventListener('click', bridgeGetMacros);
+      document.getElementById('btn-bridge-post').addEventListener('click', bridgePostMacros);
+      document.getElementById('btn-bridge-reboot').addEventListener('click', bridgeReboot);
+
+      // Slot Count Dropdown
+      document.getElementById('slot-count-select').addEventListener('change', (e) => {
+        ensureSlotCount(Number(e.target.value));
+        saveState();
+        renderAll();
+      });
+
+      // Duplicate & Clear Slot
+      document.getElementById('btn-duplicate-slot').addEventListener('click', () => {
+        const nextIdx = (state.activeSlot + 1) % state.slotCount;
+        const copy = JSON.parse(JSON.stringify(state.macroList[state.activeSlot]));
+        copy.macroLabel = `${copy.macroLabel} (Kopie)`;
+        state.macroList[nextIdx] = copy;
+        state.activeSlot = nextIdx;
+        saveState();
+        renderAll();
+        showToast(`Slot in Slot #${nextIdx + 1} dupliziert.`, 'info');
+      });
+
+      document.getElementById('btn-clear-slot').addEventListener('click', async () => {
+        const ok = await showConfirm('Slot leeren?', `Möchtest du Slot #${state.activeSlot + 1} wirklich zurücksetzen?`);
+        if (!ok) return;
+        state.macroList[state.activeSlot] = createEmptySlot(state.activeSlot);
+        saveState();
+        renderAll();
+        showToast('Slot wurde geleert.', 'warn');
+      });
+
+      // Slot Settings Inputs
+      document.getElementById('macro-label').addEventListener('input', (e) => {
+        state.macroList[state.activeSlot].macroLabel = e.target.value;
+        saveState();
+        renderSlotList();
+      });
+      document.getElementById('macro-enabled').addEventListener('change', (e) => {
+        state.macroList[state.activeSlot].enabled = e.target.checked;
+        saveState();
+        renderSlotList();
+      });
+      document.getElementById('macro-type').addEventListener('change', (e) => {
+        state.macroList[state.activeSlot].macroType = Number(e.target.value);
+        saveState();
+      });
+      document.getElementById('macro-use-trigger').addEventListener('change', (e) => {
+        state.macroList[state.activeSlot].useMacroTriggerButton = e.target.checked;
+        document.getElementById('macro-trigger-btn').disabled = !e.target.checked;
+        saveState();
+      });
+      document.getElementById('macro-trigger-btn').addEventListener('change', (e) => {
+        state.macroList[state.activeSlot].macroTriggerButton = Number(e.target.value);
+        saveState();
+      });
+      document.getElementById('macro-interruptible').addEventListener('change', (e) => {
+        state.macroList[state.activeSlot].interruptible = e.target.checked;
+        saveState();
+      });
+      document.getElementById('macro-exclusive').addEventListener('change', (e) => {
+        state.macroList[state.activeSlot].exclusive = e.target.checked;
+        saveState();
+      });
+
+      // Time Unit & Label Style Switches
+      document.querySelectorAll('.unit-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.timeUnit = btn.dataset.unit;
+          saveState();
+          renderSlotEditor();
+        });
+      });
+      document.querySelectorAll('.label-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.labelStyle = btn.dataset.labels;
+          saveState();
+          renderSlotEditor();
+        });
+      });
+
+      // P1 <-> P2 Mirror (Swaps LEFT=4 and RIGHT=8)
+      document.getElementById('btn-mirror-p1p2').addEventListener('click', () => {
+        const slot = state.macroList[state.activeSlot];
+        slot.macroInputs.forEach((step) => {
+          const hasLeft = (step.buttonMask & 4) !== 0;
+          const hasRight = (step.buttonMask & 8) !== 0;
+          if (hasLeft !== hasRight) {
+            step.buttonMask ^= (4 | 8);
+          }
+        });
+        saveState();
+        renderSteps();
+        showToast('Richtungen (← ↔ →) erfolgreich gespiegelt!', 'success');
+      });
+
+      // Add Step
+      document.getElementById('btn-add-step').addEventListener('click', () => {
+        state.macroList[state.activeSlot].macroInputs.push({
+          buttonMask: 0,
+          duration: US_PER_FRAME * 2,
+          waitDuration: 0,
+        });
+        saveState();
+        renderAll();
+      });
+
+      // JSON Export
+      document.getElementById('btn-export-json').addEventListener('click', () => {
+        const jsonStr = JSON.stringify(buildGp2040Payload(), null, 2);
+        const blob = new Blob([jsonStr], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `gp2040-macros-${state.slotCount}slots.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('JSON-Datei heruntergeladen.', 'success');
+      });
+
+      // JSON Import
+      const fileInput = document.getElementById('json-file-input');
+      document.getElementById('btn-import-json').addEventListener('click', () => fileInput.click());
+      fileInput.addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            applyImportedData(JSON.parse(reader.result));
+            showToast('JSON erfolgreich importiert!', 'success');
+          } catch (err) {
+            showToast(`Import-Fehler: ${err.message}`, 'error');
+          }
+        };
+        reader.readAsText(file);
+        fileInput.value = '';
+      });
+
+      // Copy JSON to Clipboard (iFrame-safe via execCommand)
+      document.getElementById('btn-copy-json').addEventListener('click', () => {
+        const jsonStr = JSON.stringify(buildGp2040Payload(), null, 2);
+        const ta = document.createElement('textarea');
+        ta.value = jsonStr;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          showToast('JSON in Zwischenablage kopiert!', 'success');
+        } catch (err) {
+          showToast('Kopieren fehlgeschlagen.', 'error');
+        }
+        ta.remove();
+      });
+
+      // Demo Combo Preset (Hadouken 236+B1)
+      document.getElementById('btn-load-demo').addEventListener('click', () => {
+        state.macroList[state.activeSlot] = {
+          enabled: true,
+          exclusive: true,
+          interruptible: true,
+          showFrames: false,
+          macroType: 1,
+          useMacroTriggerButton: false,
+          macroTriggerButton: 0,
+          macroLabel: 'Hadouken (236+B1)',
+          macroInputs: [
+            { buttonMask: 2, duration: US_PER_FRAME * 2, waitDuration: 0 },        // DOWN (2f)
+            { buttonMask: 2 | 8, duration: US_PER_FRAME * 2, waitDuration: 0 },    // DOWN+RIGHT (2f)
+            { buttonMask: 8 | 16, duration: US_PER_FRAME * 3, waitDuration: 0 },   // RIGHT+B1 (3f)
+          ],
+        };
+        saveState();
+        renderAll();
+        showToast('Demo-Combo "Hadouken (236+B1)" geladen!', 'success');
+      });
+
+      // Log Panel Toggle & Clear
+      document.getElementById('btn-toggle-log').addEventListener('click', (e) => {
+        if (e.target.id === 'btn-clear-log') {
+          state.logs = [];
+          renderLogs();
+          return;
+        }
+        state.logOpen = !state.logOpen;
+        document.getElementById('log-panel').classList.toggle('hidden', !state.logOpen);
+        document.getElementById('log-chevron').classList.toggle('rotate-180', state.logOpen);
+      });
+    }
+
+    // Boot App
+    window.addEventListener('DOMContentLoaded', () => {
+      loadState();
+      document.getElementById('slot-count-select').value = String(state.slotCount);
+      checkBrowserApis();
+      bindEvents();
+      renderAll();
+      addLog('INFO', 'GP2040-CE Direct Macro Editor bereit.');
+    });
+  </script>
+</body>
+</html>

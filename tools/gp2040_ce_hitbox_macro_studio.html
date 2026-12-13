@@ -1,0 +1,2866 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GP2040-CE Hitbox Macro Studio</title>
+  <style>
+    /* ==========================================================================
+       DESIGN TOKENS & BASIS-STYLING (Dark-Mode Pro-Tool UI, 100% Offline)
+       ========================================================================== */
+    :root {
+      --bg-base: #0b0f17;
+      --bg-card: #131a26;
+      --bg-card-hover: #192233;
+      --bg-input: #0e141f;
+      --border: #233044;
+      --border-light: #334663;
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+      --cyan: #06b6d4;
+      --cyan-glow: rgba(6, 182, 212, 0.22);
+      --emerald: #10b981;
+      --emerald-glow: rgba(16, 185, 129, 0.22);
+      --amber: #f59e0b;
+      --amber-glow: rgba(245, 158, 11, 0.18);
+      --rose: #f43f5e;
+      --rose-glow: rgba(244, 63, 94, 0.22);
+      --indigo: #6366f1;
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 14px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      height: 100%;
+      background-color: var(--bg-base);
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.45;
+      overflow-x: hidden;
+    }
+
+    /* Scrollbars */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: var(--bg-base); }
+    ::-webkit-scrollbar-thumb { background: #263449; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #364b68; }
+
+    /* ==========================================================================
+       APP-LAYOUT (3-Zonen-Architektur)
+       ========================================================================== */
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+
+    /* 1. TOP HEADER */
+    .top-header {
+      background: linear-gradient(180deg, #111827 0%, #0d131f 100%);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      z-index: 40;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, var(--cyan), var(--indigo));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 15px;
+      color: #fff;
+      box-shadow: 0 0 16px var(--cyan-glow);
+      flex-shrink: 0;
+    }
+
+    .brand-text h1 {
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: #fff;
+    }
+
+    .brand-text span {
+      font-size: 11px;
+      color: var(--text-muted);
+      display: block;
+    }
+
+    .header-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .control-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 4px 8px;
+    }
+
+    .control-group label {
+      font-size: 11px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+    }
+
+    /* Buttons & Inputs */
+    select, input[type="text"], input[type="number"], textarea {
+      background: var(--bg-input);
+      color: var(--text-main);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 6px 9px;
+      font-family: inherit;
+      font-size: 13px;
+      outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+
+    select:focus, input:focus, textarea:focus {
+      border-color: var(--cyan);
+      box-shadow: 0 0 0 2px var(--cyan-glow);
+    }
+
+    .control-group select {
+      border: none;
+      background: transparent;
+      padding: 2px 4px;
+      font-weight: 600;
+      color: var(--cyan);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 7px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text-main);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+      user-select: none;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: var(--bg-card-hover);
+      border-color: var(--border-light);
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #0891b2, #06b6d4);
+      border-color: #22d3ee;
+      color: #04131a;
+    }
+    .btn-primary:hover:not(:disabled) {
+      filter: brightness(1.1);
+      background: linear-gradient(135deg, #0891b2, #06b6d4);
+    }
+
+    .btn-emerald {
+      background: rgba(16, 185, 129, 0.16);
+      border-color: rgba(16, 185, 129, 0.5);
+      color: #34d399;
+    }
+    .btn-emerald:hover:not(:disabled) {
+      background: rgba(16, 185, 129, 0.28);
+    }
+
+    .btn-rose {
+      background: rgba(244, 63, 94, 0.14);
+      border-color: rgba(244, 63, 94, 0.45);
+      color: #fb7185;
+    }
+    .btn-rose:hover:not(:disabled) {
+      background: rgba(244, 63, 94, 0.26);
+    }
+
+    .btn-amber {
+      background: rgba(245, 158, 11, 0.15);
+      border-color: rgba(245, 158, 11, 0.45);
+      color: #fbbf24;
+    }
+    .btn-amber:hover:not(:disabled) {
+      background: rgba(245, 158, 11, 0.26);
+    }
+
+    .btn-sm { padding: 4px 8px; font-size: 11.5px; }
+    .btn-icon { padding: 5px 7px; font-size: 13px; }
+
+    .usb-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      cursor: pointer;
+    }
+
+    .usb-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--text-dim);
+    }
+    .usb-badge.connected {
+      border-color: rgba(16, 185, 129, 0.5);
+      background: rgba(16, 185, 129, 0.12);
+      color: #34d399;
+    }
+    .usb-badge.connected .usb-dot {
+      background: var(--emerald);
+      box-shadow: 0 0 8px var(--emerald);
+    }
+
+    /* 2. WORKSPACE GRID */
+    .workspace {
+      display: grid;
+      grid-template-columns: 320px 1fr;
+      flex: 1;
+      min-height: 0;
+    }
+
+    @media (max-width: 1024px) {
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* LEFT SIDEBAR */
+    .sidebar {
+      background: #0e141f;
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      max-height: calc(100vh - 61px);
+      position: sticky;
+      top: 61px;
+    }
+
+    @media (max-width: 1024px) {
+      .sidebar {
+        max-height: none;
+        position: static;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+      }
+    }
+
+    .sidebar-top {
+      padding: 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .bank-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+    }
+
+    .bank-tab {
+      padding: 5px 4px;
+      font-size: 11px;
+      font-weight: 600;
+      text-align: center;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+    .bank-tab.active {
+      background: var(--cyan-glow);
+      border-color: var(--cyan);
+      color: #fff;
+    }
+
+    .slot-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .slot-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 10px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .slot-card:hover {
+      border-color: var(--border-light);
+      background: var(--bg-card-hover);
+    }
+
+    .slot-card.selected {
+      border-color: var(--cyan);
+      box-shadow: 0 0 0 1px var(--cyan), 0 4px 14px rgba(6, 182, 212, 0.14);
+      background: #162133;
+    }
+
+    .slot-card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+
+    .slot-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+
+    .slot-num {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: #1e293b;
+      color: var(--cyan);
+      flex-shrink: 0;
+    }
+
+    .slot-name {
+      font-weight: 600;
+      font-size: 13px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .slot-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+    }
+
+    .slot-pill {
+      background: #0b0f17;
+      border: 1px solid var(--border);
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-family: var(--font-mono);
+    }
+
+    .slot-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 4px;
+      border-top: 1px solid rgba(35, 48, 68, 0.6);
+      padding-top: 6px;
+    }
+
+    /* Toggle Switch */
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 34px;
+      height: 19px;
+      flex-shrink: 0;
+    }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute;
+      cursor: pointer;
+      inset: 0;
+      background-color: #273449;
+      transition: 0.2s;
+      border-radius: 999px;
+    }
+    .slider:before {
+      position: absolute;
+      content: "";
+      height: 13px;
+      width: 13px;
+      left: 3px;
+      bottom: 3px;
+      background-color: #cbd5e1;
+      transition: 0.2s;
+      border-radius: 50%;
+    }
+    input:checked + .slider { background-color: var(--emerald); }
+    input:checked + .slider:before { transform: translateX(15px); background-color: #fff; }
+    input:disabled + .slider { opacity: 0.4; cursor: not-allowed; }
+
+    /* Sidebar Global Options */
+    .sidebar-footer {
+      border-top: 1px solid var(--border);
+      padding: 12px;
+      background: #0b1019;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .sidebar-footer h3 {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+    }
+
+    .global-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+    }
+
+    .eeprom-box {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 8px;
+      font-size: 11px;
+    }
+
+    .eeprom-bar-bg {
+      height: 6px;
+      background: #1e293b;
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 5px 0;
+    }
+
+    .eeprom-bar-fill {
+      height: 100%;
+      background: var(--cyan);
+      transition: width 0.25s ease;
+    }
+
+    .eeprom-warn {
+      color: var(--amber);
+      font-size: 10.5px;
+      margin-top: 4px;
+      line-height: 1.3;
+    }
+
+    /* 3. MAIN EDITOR AREA */
+    .main-area {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 14px;
+    }
+
+    /* Slot Config Bar */
+    .config-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 12px;
+      align-items: end;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .field label {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .toggle-field {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 7px 10px;
+      min-height: 35px;
+    }
+
+    .toggle-field.disabled {
+      opacity: 0.48;
+      background: #0a0e16;
+    }
+
+    .toggle-field span {
+      font-size: 12.5px;
+      font-weight: 500;
+    }
+
+    /* Main Sub-Tabs */
+    .main-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+    }
+
+    .main-tab {
+      padding: 8px 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-muted);
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .main-tab:hover {
+      color: var(--text-main);
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    .main-tab.active {
+      background: var(--cyan-glow);
+      border-color: var(--cyan);
+      color: #fff;
+    }
+
+    .tab-panel {
+      display: none;
+    }
+    .tab-panel.active {
+      display: block;
+    }
+
+    /* ==========================================================================
+       TAB 1: VISUELLER LINE-EDITOR
+       ========================================================================== */
+    .action-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .toolbar-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .line-table {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .line-row {
+      display: grid;
+      grid-template-columns: 54px 145px 1fr 145px 86px;
+      gap: 10px;
+      align-items: center;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 9px 10px;
+      transition: border-color 0.15s;
+    }
+
+    .line-row:hover {
+      border-color: var(--border-light);
+    }
+
+    @media (max-width: 900px) {
+      .line-row {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .line-idx {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .reorder-btns {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .reorder-btn {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      font-size: 9px;
+      line-height: 1;
+      padding: 2px 4px;
+      border-radius: 3px;
+      cursor: pointer;
+    }
+    .reorder-btn:hover { color: #fff; border-color: var(--cyan); }
+
+    .stepper {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .stepper input {
+      width: 68px;
+      text-align: center;
+      font-family: var(--font-mono);
+      padding: 5px 4px;
+    }
+
+    .stepper-unit {
+      font-size: 11px;
+      color: var(--text-muted);
+      min-width: 18px;
+    }
+
+    .chips-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 5px;
+      min-height: 32px;
+      padding: 4px 6px;
+      background: #0b0f17;
+      border: 1px dashed #263449;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+    }
+
+    .chips-wrap:hover {
+      border-color: var(--cyan);
+    }
+
+    .btn-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+      font-family: var(--font-mono);
+      background: rgba(6, 182, 212, 0.16);
+      border: 1px solid rgba(6, 182, 212, 0.5);
+      color: #67e8f9;
+    }
+
+    .btn-chip.dir {
+      background: rgba(16, 185, 129, 0.16);
+      border-color: rgba(16, 185, 129, 0.5);
+      color: #6ee7b7;
+    }
+
+    .btn-chip.aux {
+      background: rgba(245, 158, 11, 0.16);
+      border-color: rgba(245, 158, 11, 0.5);
+      color: #fcd34d;
+    }
+
+    .chip-empty {
+      font-size: 11.5px;
+      color: var(--text-dim);
+      font-style: italic;
+    }
+
+    .line-header-labels {
+      display: grid;
+      grid-template-columns: 54px 145px 1fr 145px 86px;
+      gap: 10px;
+      padding: 0 10px 6px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    @media (max-width: 900px) {
+      .line-header-labels { display: none; }
+    }
+
+    /* ==========================================================================
+       TAB 2: USB HITBOX LIVE-MONITOR & COMBO-RECORDER
+       ========================================================================== */
+    .hitbox-layout {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+    }
+
+    .hitbox-board {
+      background: radial-gradient(circle at 50% 0%, #1a2436 0%, #0d131f 75%);
+      border: 2px solid #263449;
+      border-radius: 18px;
+      padding: 20px;
+      position: relative;
+      box-shadow: inset 0 0 30px rgba(0, 0, 0, 0.6);
+    }
+
+    .hitbox-aux-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+
+    .hitbox-main-deck {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      gap: 36px;
+      padding: 10px 0;
+    }
+
+    .hb-movement {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .hb-dir-top {
+      display: flex;
+      gap: 12px;
+    }
+
+    .hb-actions {
+      display: grid;
+      grid-template-columns: repeat(4, 58px);
+      gap: 12px;
+    }
+
+    .hb-btn {
+      width: 58px;
+      height: 58px;
+      border-radius: 50%;
+      border: 2px solid #334663;
+      background: radial-gradient(circle at 35% 30%, #243247, #111827);
+      color: var(--text-main);
+      font-weight: 700;
+      font-size: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.06s, box-shadow 0.08s, border-color 0.08s;
+      user-select: none;
+    }
+
+    .hb-btn small {
+      font-size: 9px;
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+
+    .hb-btn.hb-up {
+      width: 68px;
+      height: 68px;
+      border-color: #0e7490;
+    }
+
+    .hb-btn.hb-aux {
+      width: 44px;
+      height: 30px;
+      border-radius: 8px;
+      font-size: 10.5px;
+    }
+
+    .hb-btn.active {
+      transform: scale(0.93);
+      background: radial-gradient(circle at 35% 30%, #22d3ee, #0891b2);
+      border-color: #a5f3fc;
+      color: #04131a;
+      box-shadow: 0 0 20px var(--cyan), 0 0 8px #fff;
+    }
+    .hb-btn.active small { color: #04131a; }
+
+    .hb-btn.dir.active {
+      background: radial-gradient(circle at 35% 30%, #34d399, #059669);
+      border-color: #a7f3d0;
+      box-shadow: 0 0 20px var(--emerald);
+    }
+
+    .recorder-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 12px;
+    }
+
+    .rec-indicator {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-weight: 700;
+      font-size: 12.5px;
+    }
+
+    .rec-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--rose);
+      animation: pulseRec 1s infinite;
+    }
+
+    @keyframes pulseRec {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.3; transform: scale(0.8); }
+    }
+
+    .timeline-bar {
+      height: 10px;
+      background: #0b0f17;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 8px;
+    }
+
+    .timeline-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--cyan), var(--emerald));
+      transition: width 0.05s linear;
+    }
+
+    /* ==========================================================================
+       TAB 3 & TAB 4: CODE EDITOR & USB SYNC
+       ========================================================================== */
+    .code-area {
+      width: 100%;
+      min-height: 220px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.5;
+      background: #080c13;
+      color: #a5f3fc;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 12px;
+      resize: vertical;
+    }
+
+    .alert-box {
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+      font-size: 12.5px;
+      border: 1px solid var(--border);
+      background: rgba(245, 158, 11, 0.1);
+      border-color: rgba(245, 158, 11, 0.4);
+      color: #fde68a;
+    }
+
+    .alert-box.info {
+      background: rgba(6, 182, 212, 0.1);
+      border-color: rgba(6, 182, 212, 0.4);
+      color: #cffafe;
+    }
+
+    /* ==========================================================================
+       MODALS & TOASTS
+       ========================================================================== */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(4, 8, 15, 0.78);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      padding: 16px;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal {
+      background: var(--bg-card);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-lg);
+      width: 100%;
+      max-width: 560px;
+      max-height: 90vh;
+      overflow-y: auto;
+      padding: 18px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .modal-header h2 {
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .picker-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .picker-btn {
+      padding: 8px 6px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--bg-input);
+      color: var(--text-main);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.12s;
+    }
+
+    .picker-btn.selected {
+      background: var(--cyan-glow);
+      border-color: var(--cyan);
+      color: #fff;
+    }
+
+    .picker-btn.dir.selected {
+      background: var(--emerald-glow);
+      border-color: var(--emerald);
+    }
+
+    .toast-container {
+      position: fixed;
+      bottom: 18px;
+      right: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 200;
+      max-width: 360px;
+    }
+
+    .toast {
+      background: #162033;
+      border: 1px solid var(--cyan);
+      color: #fff;
+      padding: 10px 14px;
+      border-radius: var(--radius-md);
+      font-size: 12.5px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+      animation: slideIn 0.2s ease;
+    }
+    .toast.success { border-color: var(--emerald); }
+    .toast.warn { border-color: var(--amber); }
+    .toast.error { border-color: var(--rose); }
+
+    @keyframes slideIn {
+      from { transform: translateY(12px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    .flex-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .justify-between { justify-content: space-between; }
+    .mt-2 { margin-top: 8px; }
+    .mt-3 { margin-top: 12px; }
+    .text-muted { color: var(--text-muted); font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- ======================================================================
+         1. TOP HEADER
+         ====================================================================== -->
+    <header class="top-header">
+      <div class="brand">
+        <div class="brand-icon">GP</div>
+        <div class="brand-text">
+          <h1>GP2040-CE Hitbox Macro Studio</h1>
+          <span>24-Slot Leverless Editor • 60-FPS Frame-Präzise • JSON &amp; USB</span>
+        </div>
+      </div>
+
+      <div class="header-controls">
+        <div class="control-group">
+          <label for="labelPresetSelect">Labels</label>
+          <select id="labelPresetSelect">
+            <option value="gp2040">GP2040</option>
+            <option value="ps">PlayStation</option>
+            <option value="xbox">Xbox</option>
+            <option value="fg">MK / Fighting</option>
+          </select>
+        </div>
+
+        <div class="control-group">
+          <label for="slotCapacitySelect">Slots</label>
+          <select id="slotCapacitySelect">
+            <option value="6">6 (Stock)</option>
+            <option value="8">8 Slots</option>
+            <option value="12">12 Slots</option>
+            <option value="16">16 Slots</option>
+            <option value="24" selected>24 Slots</option>
+          </select>
+        </div>
+
+        <div id="usbStatusBadge" class="usb-badge" title="Klicken für USB Live-Monitor">
+          <span class="usb-dot"></span>
+          <span id="usbStatusText">USB: Kein Controller</span>
+        </div>
+
+        <button class="btn" id="btnImportJson">📥 JSON Import</button>
+        <input type="file" id="fileImportInput" accept=".json,.gp2040" style="display:none" />
+
+        <button class="btn btn-primary" id="btnOpenExportModal">📤 JSON Export</button>
+        <button class="btn btn-emerald" id="btnJumpUsbSync">🔌 USB Sync</button>
+      </div>
+    </header>
+
+    <!-- ======================================================================
+         2. WORKSPACE (SIDEBAR + MAIN EDITOR)
+         ====================================================================== -->
+    <div class="workspace">
+      <!-- LEFT SIDEBAR -->
+      <aside class="sidebar">
+        <div class="sidebar-top">
+          <div class="bank-tabs" id="bankTabs">
+            <button class="bank-tab active" data-bank="all">Alle</button>
+            <button class="bank-tab" data-bank="A">Bank A<br><small>1–8</small></button>
+            <button class="bank-tab" data-bank="B">Bank B<br><small>9–16</small></button>
+            <button class="bank-tab" data-bank="C">Bank C<br><small>17–24</small></button>
+          </div>
+          <input type="text" id="slotSearchInput" placeholder="Makro-Slot suchen..." />
+        </div>
+
+        <div class="slot-list" id="slotList"></div>
+
+        <div class="sidebar-footer">
+          <h3>Globale GP2040-CE Makro-Optionen</h3>
+          <div class="global-row">
+            <span>InputMacroAddonEnabled</span>
+            <label class="switch">
+              <input type="checkbox" id="globalAddonEnabled" />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="global-row">
+            <span>Macro Board LED</span>
+            <label class="switch">
+              <input type="checkbox" id="globalBoardLed" />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="global-row">
+            <span>Global Macro Pin (-1..29)</span>
+            <input type="number" id="globalMacroPin" min="-1" max="29" style="width:74px; text-align:center;" />
+          </div>
+
+          <div class="eeprom-box">
+            <div class="flex-row justify-between">
+              <span>Geschätzte JSON/EEPROM-Größe</span>
+              <strong id="eepromSizeText">0 B</strong>
+            </div>
+            <div class="eeprom-bar-bg">
+              <div class="eeprom-bar-fill" id="eepromBarFill" style="width:10%"></div>
+            </div>
+            <div id="eepromWarning" class="eeprom-warn" style="display:none;">
+              ⚠️ Stock GP2040-CE unterstützt standardmäßig 6 Slots. Für 8–24 Slots wird eine Custom-Firmware (erhöhtes <code>MAX_MACRO_LIMIT</code>) oder Bank-Export benötigt.
+            </div>
+          </div>
+
+          <button class="btn btn-sm btn-amber" id="btnResetExamples" style="width:100%;">
+            🔄 Zurücksetzen / Beispiel-Combos laden
+          </button>
+        </div>
+      </aside>
+
+      <!-- MAIN AREA -->
+      <main class="main-area">
+        <!-- SLOT KONFIGURATIONSLEISTE -->
+        <section class="card">
+          <div class="flex-row justify-between" style="margin-bottom:10px;">
+            <div class="flex-row">
+              <span class="slot-num" id="activeSlotBadge">SLOT 01</span>
+              <strong id="activeSlotHeading" style="font-size:15px;">Makro-Konfiguration</strong>
+            </div>
+            <span class="text-muted" id="activeSlotSummary">0 Zeilen • 0 Frames (0 ms)</span>
+          </div>
+
+          <div class="config-grid">
+            <div class="field">
+              <label for="cfgMacroLabel">Makro-Name (macroLabel)</label>
+              <input type="text" id="cfgMacroLabel" maxlength="64" placeholder="z.B. P1 Hadoken QCF+P" />
+            </div>
+
+            <div class="field">
+              <label for="cfgMacroType">Ausführung (macroType)</label>
+              <select id="cfgMacroType">
+                <option value="1">1 – Press (Einmalig)</option>
+                <option value="2">2 – Hold Repeat (Halten)</option>
+                <option value="3">3 – Toggle (Umschalten)</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label>Aktiviert (enabled)</label>
+              <div class="toggle-field">
+                <span>Makro aktiv</span>
+                <label class="switch">
+                  <input type="checkbox" id="cfgEnabled" />
+                  <span class="slider"></span>
+                </label>
+              </div>
+            </div>
+
+            <div class="field">
+              <label>Unterbrechbar (interruptible)</label>
+              <div class="toggle-field">
+                <span>Interruptible</span>
+                <label class="switch">
+                  <input type="checkbox" id="cfgInterruptible" />
+                  <span class="slider"></span>
+                </label>
+              </div>
+            </div>
+
+            <div class="field">
+              <label>Exklusiv (exclusive)</label>
+              <div class="toggle-field" id="cfgExclusiveWrap">
+                <span>Exclusive</span>
+                <label class="switch">
+                  <input type="checkbox" id="cfgExclusive" />
+                  <span class="slider"></span>
+                </label>
+              </div>
+            </div>
+
+            <div class="field">
+              <label>Zeiteinheit (showFrames)</label>
+              <div class="toggle-field">
+                <span id="cfgUnitLabel">Frames (60 FPS)</span>
+                <label class="switch">
+                  <input type="checkbox" id="cfgShowFrames" />
+                  <span class="slider"></span>
+                </label>
+              </div>
+            </div>
+
+            <div class="field">
+              <label>Trigger-Modus</label>
+              <div class="toggle-field">
+                <span id="cfgTriggerModeLabel">GPIO Pin</span>
+                <label class="switch">
+                  <input type="checkbox" id="cfgUseTriggerBtn" />
+                  <span class="slider"></span>
+                </label>
+              </div>
+            </div>
+
+            <div class="field" id="cfgPinField">
+              <label for="cfgTriggerPin">GPIO Pin (-1 = Aus, 0–29)</label>
+              <input type="number" id="cfgTriggerPin" min="-1" max="29" />
+            </div>
+
+            <div class="field" id="cfgBtnField" style="display:none;">
+              <label for="cfgTriggerButton">Macro-Pin + Gamepad-Button</label>
+              <select id="cfgTriggerButton"></select>
+            </div>
+          </div>
+        </section>
+
+        <!-- SUB-TABS -->
+        <section class="card">
+          <div class="main-tabs" id="mainTabs">
+            <button class="main-tab active" data-tab="editor">🎛️ Visueller Line-Editor</button>
+            <button class="main-tab" data-tab="hitbox">🕹️ USB Hitbox Live-Monitor &amp; Recorder</button>
+            <button class="main-tab" data-tab="json">💻 Advanced JSON &amp; Code</button>
+            <button class="main-tab" data-tab="sync">🔌 USB Direct Sync (192.168.7.1)</button>
+          </div>
+
+          <!-- ================================================================
+               TAB 1: VISUELLER LINE-EDITOR
+               ================================================================ -->
+          <div class="tab-panel active" id="panel-editor">
+            <div class="action-toolbar">
+              <div class="toolbar-group">
+                <button class="btn btn-primary" id="btnAddLine">➕ Zeile hinzufügen</button>
+                <button class="btn btn-emerald" id="btnMirrorSlot" title="Tauscht Links (1<<18) und Rechts (1<<19) in allen Zeilen">
+                  ↔️ P1 ↔ P2 Spiegeln
+                </button>
+                <button class="btn" id="btnSnap60" title="Rundet alle Dauern auf exakte 60-FPS-Schritte (16666 µs)">
+                  ⚡ Auf 60-FPS snappen
+                </button>
+              </div>
+
+              <div class="toolbar-group">
+                <select id="motionPresetSelect" title="Fighting-Game Motion einfügen">
+                  <option value="qcf">QCF (236 ↓ ↘ →)</option>
+                  <option value="qcb">QCB (214 ↓ ↙ ←)</option>
+                  <option value="dp">DP (623 → ↓ ↘)</option>
+                  <option value="dash">Dash (66 → _ →)</option>
+                  <option value="bf">Back-Forward (46 ← →)</option>
+                  <option value="db">Down-Back (24 ↓ ←)</option>
+                </select>
+                <input type="number" id="motionFrameLen" value="2" min="1" max="30" style="width:58px; text-align:center;" title="Frames pro Schritt" />
+                <button class="btn btn-amber" id="btnInsertPreset">✨ Preset einfügen</button>
+              </div>
+            </div>
+
+            <div class="line-header-labels">
+              <span>#</span>
+              <span>Input Duration</span>
+              <span>Gedrückte Buttons (Klicken zum Bearbeiten)</span>
+              <span>Wait Duration</span>
+              <span>Aktionen</span>
+            </div>
+
+            <div class="line-table" id="lineTable"></div>
+          </div>
+
+          <!-- ================================================================
+               TAB 2: USB HITBOX LIVE-MONITOR & COMBO-RECORDER
+               ================================================================ -->
+          <div class="tab-panel" id="panel-hitbox">
+            <div class="hitbox-layout">
+              <div class="recorder-bar">
+                <div class="flex-row">
+                  <button class="btn btn-rose" id="btnToggleRecord">⏺️ Aufnahme starten</button>
+                  <span id="recLiveStatus" class="rec-indicator" style="display:none;">
+                    <span class="rec-dot"></span> AUFNAHME LÄUFT...
+                  </span>
+                  <label class="flex-row" style="font-size:12px; cursor:pointer;">
+                    <input type="checkbox" id="chkRecSnap60" checked />
+                    60-FPS-Snap (16.666 ms)
+                  </label>
+                </div>
+
+                <div class="flex-row">
+                  <button class="btn btn-sm" id="btnWebHidCheck">🔍 WebHID Diagnose</button>
+                  <span class="text-muted" id="gamepadInfoText">Tastatur-Fallback: WASD + U I O P / J K L Ö</span>
+                </div>
+              </div>
+
+              <!-- INTERAKTIVES LEVERLESS / HITBOX DIAGRAMM -->
+              <div class="hitbox-board">
+                <div class="hitbox-aux-row" id="hbAuxRow"></div>
+                <div class="hitbox-main-deck">
+                  <div class="hb-movement">
+                    <div class="hb-dir-top">
+                      <button class="hb-btn dir" data-bit="262144">←<small>LEFT</small></button>
+                      <button class="hb-btn dir" data-bit="131072">↓<small>DOWN</small></button>
+                      <button class="hb-btn dir" data-bit="524288">→<small>RIGHT</small></button>
+                    </div>
+                    <button class="hb-btn dir hb-up" data-bit="65536">↑<small>UP (Daumen)</small></button>
+                  </div>
+                  <div class="hb-actions" id="hbActionGrid"></div>
+                </div>
+              </div>
+
+              <!-- MAKRO-WIEDERGABE-SIMULATOR -->
+              <div class="recorder-bar" style="flex-direction:column; align-items:stretch;">
+                <div class="flex-row justify-between">
+                  <div class="flex-row">
+                    <strong>▶️ Makro-Playback-Simulator</strong>
+                    <button class="btn btn-primary btn-sm" id="btnPlaySim">Abspielen</button>
+                    <button class="btn btn-sm" id="btnStopSim">⏹️ Stopp</button>
+                    <button class="btn btn-sm" id="btnStepSim">⏭️ Frame-Step</button>
+                  </div>
+                  <div class="flex-row">
+                    <label for="simSpeedSelect" class="text-muted">Tempo:</label>
+                    <select id="simSpeedSelect">
+                      <option value="1">100% (Echtzeit)</option>
+                      <option value="0.5">50% (Halb)</option>
+                      <option value="0.25">25% (Slow-Mo)</option>
+                    </select>
+                    <span class="slot-pill" id="simStatusBadge">Bereit</span>
+                  </div>
+                </div>
+                <div class="timeline-bar">
+                  <div class="timeline-fill" id="simTimelineFill"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ================================================================
+               TAB 3: ADVANCED JSON & CODE-EDITOR
+               ================================================================ -->
+          <div class="tab-panel" id="panel-json">
+            <div class="flex-row justify-between" style="margin-bottom:8px;">
+              <div>
+                <strong>Einzel-Makro <code>macroInputs</code> (GP2040-CE Advanced-Tab kompatibel)</strong>
+                <div class="text-muted">Direkt kopierbar in den "Advanced"-Reiter des GP2040-CE Web-Configurators.</div>
+              </div>
+              <div class="flex-row">
+                <button class="btn btn-sm" id="btnCopySingleJson">📋 Kopieren</button>
+                <button class="btn btn-sm btn-emerald" id="btnApplySingleJson">✅ Auf Slot anwenden</button>
+              </div>
+            </div>
+            <textarea class="code-area" id="singleMacroJsonArea" spellcheck="false"></textarea>
+
+            <div class="flex-row justify-between mt-3" style="margin-bottom:8px;">
+              <div>
+                <strong>Komplettes <code>MacroAddonOptions</code> JSON (alle aktiven Slots)</strong>
+                <div class="text-muted">Vollständige GP2040-CE Struktur inkl. globaler Optionen und aller Slots.</div>
+              </div>
+              <div class="flex-row">
+                <button class="btn btn-sm" id="btnCopyFullJson">📋 Kopieren</button>
+                <button class="btn btn-sm btn-emerald" id="btnApplyFullJson">✅ Komplett übernehmen</button>
+              </div>
+            </div>
+            <textarea class="code-area" id="fullMacroJsonArea" spellcheck="false"></textarea>
+          </div>
+
+          <!-- ================================================================
+               TAB 4: USB DIRECT SYNC (192.168.7.1) & BACKUP-ASSISTENT
+               ================================================================ -->
+          <div class="tab-panel" id="panel-sync">
+            <div class="alert-box" style="margin-bottom:14px;">
+              <strong>Hinweis zu Browser-Sicherheitsregeln (CORS / Mixed Content):</strong><br>
+              Wenn diese App über <code>https://</code> geöffnet wird, blockieren Browser aus Sicherheitsgründen direkte HTTP-Anfragen an <code>http://192.168.7.1</code> (GP2040-CE Web-Config-Modus). Öffne die HTML-Datei lokal (<code>file://</code>) oder nutze die <strong>1-Klick Backup-Alternative</strong> unten und lade die Datei unter <code>http://192.168.7.1/backup</code> hoch.
+            </div>
+
+            <div class="card" style="background:var(--bg-input); margin-bottom:14px;">
+              <div class="flex-row" style="margin-bottom:12px;">
+                <div class="field" style="flex:1; min-width:220px;">
+                  <label for="syncBaseUrl">GP2040-CE Controller-URL (Web-Config-Modus: Start/S2 beim Einstecken halten)</label>
+                  <input type="text" id="syncBaseUrl" value="http://192.168.7.1" />
+                </div>
+                <button class="btn btn-primary" id="btnTestConn" style="margin-top:18px;">📡 Verbindung testen</button>
+              </div>
+
+              <div class="flex-row">
+                <button class="btn btn-emerald" id="btnPullHitbox">⬇️ Makros von Hitbox laden (GET)</button>
+                <button class="btn btn-amber" id="btnPushHitbox">⬆️ Makros auf Hitbox schreiben (POST)</button>
+                <button class="btn btn-rose" id="btnRebootHitbox">🔄 Controller neu starten (POST /api/reboot)</button>
+              </div>
+
+              <div id="syncLogBox" class="mt-3 text-muted" style="font-family:var(--font-mono); font-size:11.5px; background:#080c13; padding:10px; border-radius:6px; border:1px solid var(--border);">
+                Bereit für USB Direct Sync...
+              </div>
+            </div>
+
+            <div class="alert-box info flex-row justify-between">
+              <div>
+                <strong>1-Klick Backup-Alternative (100 % zuverlässig):</strong><br>
+                Lade das fertige GP2040-CE Backup-JSON herunter und importiere es direkt unter <code>http://192.168.7.1/backup</code>.
+              </div>
+              <button class="btn btn-primary" id="btnQuickBackupDownload">💾 Voll-Backup herunterladen</button>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       MODAL: BUTTON PICKER FÜR EINE ZEILE
+       ======================================================================== -->
+  <div class="modal-backdrop" id="buttonPickerModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="pickerModalTitle">Buttons für Zeile auswählen</h2>
+        <button class="btn btn-sm" id="btnClosePicker">✕</button>
+      </div>
+      <div class="text-muted" style="margin-bottom:8px;">Richtungen (D-Pad / Leverless)</div>
+      <div class="picker-grid" id="pickerDirGrid"></div>
+
+      <div class="text-muted" style="margin-bottom:8px;">Action-Buttons (B1–B4, L1–R2)</div>
+      <div class="picker-grid" id="pickerActionGrid"></div>
+
+      <div class="text-muted" style="margin-bottom:8px;">System- &amp; Zusatz-Buttons (S1, S2, L3, R3, A1, A2)</div>
+      <div class="picker-grid" id="pickerAuxGrid"></div>
+
+      <div class="flex-row justify-between mt-3">
+        <button class="btn btn-rose btn-sm" id="btnPickerClear">Alle abwählen</button>
+        <div class="flex-row">
+          <span class="slot-pill" id="pickerMaskPreview">Mask: 0</span>
+          <button class="btn btn-primary" id="btnPickerSave">Übernehmen</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       MODAL: JSON EXPORT-OPTIONEN
+       ======================================================================== -->
+  <div class="modal-backdrop" id="exportModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>JSON Export &amp; Backup-Merge</h2>
+        <button class="btn btn-sm" id="btnCloseExport">✕</button>
+      </div>
+
+      <div id="backupMergeStatus" class="alert-box info" style="margin-bottom:12px;">
+        Kein Original-Backup geladen. Export erzeugt ein sauberes GP2040-CE Makro-JSON.
+      </div>
+
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        <button class="btn btn-primary" id="btnExportFullBackup" style="justify-content:flex-start; padding:12px;">
+          💾 GP2040-CE Voll-Backup (Non-Destructive Merge, alle aktiven Slots)
+        </button>
+        <button class="btn btn-emerald" id="btnExportMacrosOnly" style="justify-content:flex-start; padding:12px;">
+          📄 Nur MacroAddonOptions JSON (alle aktiven Slots)
+        </button>
+        <div style="border-top:1px solid var(--border); padding-top:10px;">
+          <div class="text-muted" style="margin-bottom:8px;">Bank-Export (ideal für Stock-Firmware oder getrennte Charakter-Bänke):</div>
+          <div class="flex-row">
+            <button class="btn btn-sm" data-export-bank="0">Bank A (Slots 1–8)</button>
+            <button class="btn btn-sm" data-export-bank="8">Bank B (Slots 9–16)</button>
+            <button class="btn btn-sm" data-export-bank="16">Bank C (Slots 17–24)</button>
+            <button class="btn btn-sm btn-amber" data-export-bank="stock">Stock (Slots 1–6)</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST CONTAINER -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <!-- ========================================================================
+       JAVASCRIPT LOGIK (100% Vanilla JS, Offline-fähig)
+       ======================================================================== -->
+  <script>
+    (function () {
+      "use strict";
+
+      /* ======================================================================
+         1. KONSTANTEN & GP2040-CE BITMASKEN-DEFINITIONEN
+         ====================================================================== */
+      const FRAME_US = 16666; // 1 Frame @ 60 FPS in Mikrosekunden
+      const MAX_SLOTS = 24;
+      const MAX_LINES_PER_MACRO = 30;
+      const STORAGE_KEY = "gp2040_macro_studio_v1";
+
+      // Exakte GP2040-CE 32-Bit buttonMask Definitionen
+      const BUTTON_DEFS = [
+        { key: "UP",    bit: 1 << 16, cat: "dir",    gp2040: "UP",    ps: "↑",    xbox: "↑",    fg: "8 ↑" },
+        { key: "DOWN",  bit: 1 << 17, cat: "dir",    gp2040: "DOWN",  ps: "↓",    xbox: "↓",    fg: "2 ↓" },
+        { key: "LEFT",  bit: 1 << 18, cat: "dir",    gp2040: "LEFT",  ps: "←",    xbox: "←",    fg: "4 ←" },
+        { key: "RIGHT", bit: 1 << 19, cat: "dir",    gp2040: "RIGHT", ps: "→",    xbox: "→",    fg: "6 →" },
+
+        { key: "B3",    bit: 1 << 2,  cat: "action", gp2040: "B3",    ps: "□",    xbox: "X",    fg: "LP / 1" },
+        { key: "B4",    bit: 1 << 3,  cat: "action", gp2040: "B4",    ps: "△",    xbox: "Y",    fg: "MP / 2" },
+        { key: "R1",    bit: 1 << 5,  cat: "action", gp2040: "R1",    ps: "R1",   xbox: "RB",   fg: "HP / 3" },
+        { key: "L1",    bit: 1 << 4,  cat: "action", gp2040: "L1",    ps: "L1",   xbox: "LB",   fg: "3P / L1" },
+
+        { key: "B1",    bit: 1 << 0,  cat: "action", gp2040: "B1",    ps: "✕",    xbox: "A",    fg: "LK / 3" },
+        { key: "B2",    bit: 1 << 1,  cat: "action", gp2040: "B2",    ps: "○",    xbox: "B",    fg: "MK / 4" },
+        { key: "R2",    bit: 1 << 7,  cat: "action", gp2040: "R2",    ps: "R2",   xbox: "RT",   fg: "HK / R2" },
+        { key: "L2",    bit: 1 << 6,  cat: "action", gp2040: "L2",    ps: "L2",   xbox: "LT",   fg: "3K / L2" },
+
+        { key: "S1",    bit: 1 << 8,  cat: "aux",    gp2040: "S1",    ps: "Share",xbox: "View", fg: "Select" },
+        { key: "S2",    bit: 1 << 9,  cat: "aux",    gp2040: "S2",    ps: "Opt",  xbox: "Menu", fg: "Start" },
+        { key: "L3",    bit: 1 << 10, cat: "aux",    gp2040: "L3",    ps: "L3",   xbox: "LS",   fg: "L3" },
+        { key: "R3",    bit: 1 << 11, cat: "aux",    gp2040: "R3",    ps: "R3",   xbox: "RS",   fg: "R3" },
+        { key: "A1",    bit: 1 << 12, cat: "aux",    gp2040: "A1",    ps: "PS",   xbox: "Guide",fg: "Home" },
+        { key: "A2",    bit: 1 << 13, cat: "aux",    gp2040: "A2",    ps: "Touch",xbox: "Share",fg: "Touch" }
+      ];
+
+      // Standard Gamepad API Index -> GP2040 Bit
+      const GAMEPAD_IDX_TO_BIT = {
+        0: 1 << 0,   // B1 (A / Cross)
+        1: 1 << 1,   // B2 (B / Circle)
+        2: 1 << 2,   // B3 (X / Square)
+        3: 1 << 3,   // B4 (Y / Triangle)
+        4: 1 << 4,   // L1
+        5: 1 << 5,   // R1
+        6: 1 << 6,   // L2
+        7: 1 << 7,   // R2
+        8: 1 << 8,   // S1
+        9: 1 << 9,   // S2
+        10: 1 << 10, // L3
+        11: 1 << 11, // R3
+        12: 1 << 16, // UP
+        13: 1 << 17, // DOWN
+        14: 1 << 18, // LEFT
+        15: 1 << 19, // RIGHT
+        16: 1 << 12, // A1
+        17: 1 << 13  // A2
+      };
+
+      // Tastatur-Fallback (WASD + UIOP / JKLÖ)
+      const KEY_TO_BIT = {
+        KeyW: 1 << 16, Space: 1 << 16,
+        KeyS: 1 << 17,
+        KeyA: 1 << 18,
+        KeyD: 1 << 19,
+        KeyU: 1 << 2,  // B3
+        KeyI: 1 << 3,  // B4
+        KeyO: 1 << 5,  // R1
+        KeyP: 1 << 4,  // L1
+        KeyJ: 1 << 0,  // B1
+        KeyK: 1 << 1,  // B2
+        KeyL: 1 << 7,  // R2
+        Semicolon: 1 << 6 // L2 (Ö auf DE-Layout)
+      };
+
+      /* ======================================================================
+         2. ANWENDUNGS-STATE
+         ====================================================================== */
+      function createEmptySlot(index) {
+        return {
+          macroLabel: `Makro ${index + 1}`,
+          enabled: false,
+          interruptible: true,
+          exclusive: false,
+          showFrames: true,
+          macroType: 1,
+          useMacroTriggerButton: false,
+          macroTriggerPin: -1,
+          macroTriggerButton: 0,
+          macroInputs: []
+        };
+      }
+
+      function createDefaultState() {
+        const list = Array.from({ length: MAX_SLOTS }, (_, i) => createEmptySlot(i));
+
+        // Realistische 60-FPS Beispiel-Combos in Slot 1–3
+        list[0] = {
+          macroLabel: "P1 Hadoken (236+LP)",
+          enabled: true,
+          interruptible: true,
+          exclusive: false,
+          showFrames: true,
+          macroType: 1,
+          useMacroTriggerButton: true,
+          macroTriggerPin: -1,
+          macroTriggerButton: 1 << 4, // L1
+          macroInputs: [
+            { buttonMask: 1 << 17, duration: 2 * FRAME_US, waitDuration: 0 },
+            { buttonMask: (1 << 17) | (1 << 19), duration: 2 * FRAME_US, waitDuration: 0 },
+            { buttonMask: (1 << 19) | (1 << 2), duration: 3 * FRAME_US, waitDuration: 2 * FRAME_US }
+          ]
+        };
+
+        list[1] = {
+          macroLabel: "P1 Shoryuken (623+HP)",
+          enabled: true,
+          interruptible: false,
+          exclusive: true,
+          showFrames: true,
+          macroType: 1,
+          useMacroTriggerButton: true,
+          macroTriggerPin: -1,
+          macroTriggerButton: 1 << 6, // L2
+          macroInputs: [
+            { buttonMask: 1 << 19, duration: 2 * FRAME_US, waitDuration: 0 },
+            { buttonMask: 1 << 17, duration: 2 * FRAME_US, waitDuration: 0 },
+            { buttonMask: (1 << 17) | (1 << 19) | (1 << 5), duration: 4 * FRAME_US, waitDuration: 2 * FRAME_US }
+          ]
+        };
+
+        list[2] = {
+          macroLabel: "Instant Forward Dash (66)",
+          enabled: true,
+          interruptible: true,
+          exclusive: false,
+          showFrames: true,
+          macroType: 1,
+          useMacroTriggerButton: false,
+          macroTriggerPin: 26,
+          macroTriggerButton: 0,
+          macroInputs: [
+            { buttonMask: 1 << 19, duration: 2 * FRAME_US, waitDuration: 2 * FRAME_US },
+            { buttonMask: 1 << 19, duration: 2 * FRAME_US, waitDuration: 0 }
+          ]
+        };
+
+        return {
+          labelPreset: "gp2040",
+          slotCapacity: 24,
+          selectedSlot: 0,
+          bankFilter: "all",
+          searchQuery: "",
+          global: {
+            InputMacroAddonEnabled: 1,
+            macroPin: -1,
+            macroBoardLedEnabled: 1
+          },
+          macroList: list,
+          originalBackupJson: null // Für Non-Destructive Backup-Merge
+        };
+      }
+
+      let state = loadState();
+      let pickerLineIndex = null;
+      let pickerTempMask = 0;
+
+      // Live Monitor & Recorder State
+      let keyboardMask = 0;
+      let gamepadMask = 0;
+      let currentLiveMask = 0;
+      let isRecording = false;
+      let recEvents = [];
+      let recLastMask = 0;
+      let recLastTime = 0;
+
+      // Playback Simulator State
+      let simRunning = false;
+      let simRafId = null;
+      let simStepIdx = 0;
+
+      /* ======================================================================
+         3. PERSISTENZ (localStorage) & HILFSFUNKTIONEN
+         ====================================================================== */
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return createDefaultState();
+          const parsed = JSON.parse(raw);
+          const def = createDefaultState();
+          const merged = Object.assign(def, parsed);
+          if (!Array.isArray(merged.macroList)) merged.macroList = def.macroList;
+          while (merged.macroList.length < MAX_SLOTS) {
+            merged.macroList.push(createEmptySlot(merged.macroList.length));
+          }
+          return merged;
+        } catch (e) {
+          return createDefaultState();
+        }
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (e) {
+          // Ignorieren falls Storage voll
+        }
+      }
+
+      function showToast(msg, type = "info") {
+        const container = document.getElementById("toastContainer");
+        const el = document.createElement("div");
+        el.className = `toast ${type}`;
+        el.textContent = msg;
+        container.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = "0";
+          el.style.transition = "opacity 0.25s";
+          setTimeout(() => el.remove(), 260);
+        }, 3200);
+      }
+
+      function getButtonLabel(def) {
+        return def[state.labelPreset] || def.gp2040;
+      }
+
+      function getButtonLabelByBit(bit) {
+        const found = BUTTON_DEFS.find((b) => b.bit === bit);
+        return found ? getButtonLabel(found) : `Bit(${bit})`;
+      }
+
+      function usToDisplay(us, showFrames) {
+        if (showFrames) return Math.round(us / FRAME_US);
+        return Math.round(us / 1000);
+      }
+
+      function displayToUs(val, showFrames) {
+        const num = Math.max(0, parseInt(val, 10) || 0);
+        return showFrames ? num * FRAME_US : num * 1000;
+      }
+
+      function calcSlotStats(slot) {
+        const lines = slot.macroInputs || [];
+        let totalUs = 0;
+        for (const l of lines) {
+          totalUs += (Number(l.duration) || 0) + (Number(l.waitDuration) || 0);
+        }
+        const frames = Math.round(totalUs / FRAME_US);
+        const ms = Math.round(totalUs / 1000);
+        return { count: lines.length, totalUs, frames, ms };
+      }
+
+      function mirrorMask(mask) {
+        const LEFT = 1 << 18;
+        const RIGHT = 1 << 19;
+        const hasLeft = (mask & LEFT) !== 0;
+        const hasRight = (mask & RIGHT) !== 0;
+        let next = mask & ~(LEFT | RIGHT);
+        if (hasLeft) next |= RIGHT;
+        if (hasRight) next |= LEFT;
+        return next;
+      }
+
+      function copyToClipboard(text) {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.left = "-9999px";
+        document.body.appendChild(ta);
+        ta.select();
+        let ok = false;
+        try {
+          ok = document.execCommand("copy");
+        } catch (e) {
+          ok = false;
+        }
+        document.body.removeChild(ta);
+        if (ok) {
+          showToast("In die Zwischenablage kopiert!", "success");
+        } else if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(
+            () => showToast("In die Zwischenablage kopiert!", "success"),
+            () => showToast("Kopieren fehlgeschlagen.", "error")
+          );
+        }
+      }
+
+      function downloadJson(obj, filename) {
+        const blob = new Blob([JSON.stringify(obj, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }
+
+      /* ======================================================================
+         4. RENDERING: HEADER, SIDEBAR, CONFIG, LINE-EDITOR, JSON
+         ====================================================================== */
+      function renderAll() {
+        if (state.selectedSlot >= state.slotCapacity) {
+          state.selectedSlot = 0;
+        }
+        document.getElementById("labelPresetSelect").value = state.labelPreset;
+        document.getElementById("slotCapacitySelect").value = String(state.slotCapacity);
+
+        renderSidebar();
+        renderGlobalOptions();
+        renderSlotConfig();
+        renderLineEditor();
+        renderHitboxLabels();
+        renderJsonPanels();
+        saveState();
+      }
+
+      function renderSidebar() {
+        const listEl = document.getElementById("slotList");
+        listEl.innerHTML = "";
+
+        const q = state.searchQuery.trim().toLowerCase();
+        for (let i = 0; i < state.slotCapacity; i++) {
+          if (state.bankFilter === "A" && i >= 8) continue;
+          if (state.bankFilter === "B" && (i < 8 || i >= 16)) continue;
+          if (state.bankFilter === "C" && i < 16) continue;
+
+          const slot = state.macroList[i];
+          const label = slot.macroLabel || `Makro ${i + 1}`;
+          if (q && !label.toLowerCase().includes(q) && !String(i + 1).includes(q)) continue;
+
+          const stats = calcSlotStats(slot);
+          const triggerTxt = slot.useMacroTriggerButton
+            ? `Macro+${slot.macroTriggerButton ? getButtonLabelByBit(slot.macroTriggerButton) : "Kein Btn"}`
+            : `Pin ${slot.macroTriggerPin}`;
+
+          const card = document.createElement("div");
+          card.className = `slot-card ${i === state.selectedSlot ? "selected" : ""}`;
+          card.innerHTML = `
+            <div class="slot-card-header">
+              <div class="slot-title-wrap">
+                <span class="slot-num">#${String(i + 1).padStart(2, "0")}</span>
+                <span class="slot-name" title="${escapeHtml(label)}">${escapeHtml(label)}</span>
+              </div>
+              <label class="switch" title="Slot aktivieren/deaktivieren">
+                <input type="checkbox" class="slot-enable-chk" data-idx="${i}" ${slot.enabled ? "checked" : ""} />
+                <span class="slider"></span>
+              </label>
+            </div>
+            <div class="slot-meta">
+              <span class="slot-pill">${triggerTxt}</span>
+              <span class="slot-pill">${stats.count} Zeilen</span>
+              <span class="slot-pill">${stats.frames}F / ${stats.ms}ms</span>
+            </div>
+            <div class="slot-actions">
+              <button class="btn btn-sm" data-act="dup" data-idx="${i}" title="In nächsten freien Slot duplizieren">📋 Kopie</button>
+              <button class="btn btn-sm" data-act="mirror" data-idx="${i}" title="P1↔P2 gespiegelt in nächsten Slot kopieren">↔️ P2-Kopie</button>
+              <button class="btn btn-sm btn-rose" data-act="clear" data-idx="${i}" title="Slot leeren">🗑️</button>
+            </div>
+          `;
+
+          card.addEventListener("click", (e) => {
+            if (e.target.closest(".switch") || e.target.closest("button")) return;
+            state.selectedSlot = i;
+            renderAll();
+          });
+
+          listEl.appendChild(card);
+        }
+
+        // Event-Delegation für Sidebar-Controls
+        listEl.querySelectorAll(".slot-enable-chk").forEach((chk) => {
+          chk.addEventListener("change", (e) => {
+            const idx = Number(e.target.dataset.idx);
+            state.macroList[idx].enabled = e.target.checked;
+            renderAll();
+          });
+        });
+
+        listEl.querySelectorAll("button[data-act]").forEach((btn) => {
+          btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const idx = Number(btn.dataset.idx);
+            const act = btn.dataset.act;
+            if (act === "clear") {
+              state.macroList[idx] = createEmptySlot(idx);
+              showToast(`Slot #${idx + 1} wurde geleert.`, "warn");
+              renderAll();
+            } else if (act === "dup" || act === "mirror") {
+              const targetIdx = findNextTargetSlot(idx);
+              if (targetIdx === -1) {
+                showToast("Kein freier Slot innerhalb der aktuellen Kapazität verfügbar.", "warn");
+                return;
+              }
+              const clone = JSON.parse(JSON.stringify(state.macroList[idx]));
+              if (act === "mirror") {
+                clone.macroLabel = (clone.macroLabel || `Makro ${idx + 1}`) + " (P2)";
+                clone.macroInputs.forEach((inp) => {
+                  inp.buttonMask = mirrorMask(inp.buttonMask);
+                });
+              } else {
+                clone.macroLabel = (clone.macroLabel || `Makro ${idx + 1}`) + " (Kopie)";
+              }
+              state.macroList[targetIdx] = clone;
+              state.selectedSlot = targetIdx;
+              showToast(`In Slot #${targetIdx + 1} kopiert!`, "success");
+              renderAll();
+            }
+          });
+        });
+      }
+
+      function findNextTargetSlot(fromIdx) {
+        for (let i = 0; i < state.slotCapacity; i++) {
+          if (i !== fromIdx && state.macroList[i].macroInputs.length === 0) return i;
+        }
+        return fromIdx + 1 < state.slotCapacity ? fromIdx + 1 : -1;
+      }
+
+      function renderGlobalOptions() {
+        document.getElementById("globalAddonEnabled").checked = Boolean(state.global.InputMacroAddonEnabled);
+        document.getElementById("globalBoardLed").checked = Boolean(state.global.macroBoardLedEnabled);
+        document.getElementById("globalMacroPin").value = state.global.macroPin;
+
+        // EEPROM / Größen-Indikator
+        const payload = buildMacroAddonPayload(0, state.slotCapacity);
+        const bytes = new Blob([JSON.stringify(payload)]).size;
+        document.getElementById("eepromSizeText").textContent = `${bytes.toLocaleString("de-DE")} B`;
+        const pct = Math.min(100, Math.round((bytes / 16384) * 100));
+        const fill = document.getElementById("eepromBarFill");
+        fill.style.width = `${pct}%`;
+        fill.style.background = pct > 80 ? "var(--rose)" : pct > 55 ? "var(--amber)" : "var(--cyan)";
+
+        document.getElementById("eepromWarning").style.display = state.slotCapacity > 6 ? "block" : "none";
+      }
+
+      function renderSlotConfig() {
+        const slot = state.macroList[state.selectedSlot];
+        const stats = calcSlotStats(slot);
+
+        document.getElementById("activeSlotBadge").textContent = `SLOT ${String(state.selectedSlot + 1).padStart(2, "0")}`;
+        document.getElementById("activeSlotHeading").textContent = slot.macroLabel || `Makro ${state.selectedSlot + 1}`;
+        document.getElementById("activeSlotSummary").textContent = `${stats.count} / ${MAX_LINES_PER_MACRO} Zeilen • ${stats.frames} Frames (${stats.ms} ms)`;
+
+        document.getElementById("cfgMacroLabel").value = slot.macroLabel || "";
+        document.getElementById("cfgMacroType").value = String(slot.macroType || 1);
+        document.getElementById("cfgEnabled").checked = Boolean(slot.enabled);
+        document.getElementById("cfgInterruptible").checked = Boolean(slot.interruptible);
+
+        // GP2040-CE Regel: Wenn interruptible aktiv ist, ist exclusive automatisch gesperrt!
+        const exChk = document.getElementById("cfgExclusive");
+        const exWrap = document.getElementById("cfgExclusiveWrap");
+        if (slot.interruptible) {
+          slot.exclusive = false;
+          exChk.checked = false;
+          exChk.disabled = true;
+          exWrap.classList.add("disabled");
+        } else {
+          exChk.disabled = false;
+          exChk.checked = Boolean(slot.exclusive);
+          exWrap.classList.remove("disabled");
+        }
+
+        document.getElementById("cfgShowFrames").checked = Boolean(slot.showFrames);
+        document.getElementById("cfgUnitLabel").textContent = slot.showFrames ? "Frames (60 FPS)" : "Millisekunden (ms)";
+
+        document.getElementById("cfgUseTriggerBtn").checked = Boolean(slot.useMacroTriggerButton);
+        document.getElementById("cfgTriggerModeLabel").textContent = slot.useMacroTriggerButton ? "Macro + Button" : "GPIO Pin";
+        document.getElementById("cfgPinField").style.display = slot.useMacroTriggerButton ? "none" : "flex";
+        document.getElementById("cfgBtnField").style.display = slot.useMacroTriggerButton ? "flex" : "none";
+        document.getElementById("cfgTriggerPin").value = slot.macroTriggerPin ?? -1;
+
+        // Trigger-Button Dropdown befüllen
+        const btnSel = document.getElementById("cfgTriggerButton");
+        btnSel.innerHTML = `<option value="0">-- Kein Button --</option>`;
+        BUTTON_DEFS.forEach((b) => {
+          const opt = document.createElement("option");
+          opt.value = String(b.bit);
+          opt.textContent = `${getButtonLabel(b)} (${b.gp2040})`;
+          if (slot.macroTriggerButton === b.bit) opt.selected = true;
+          btnSel.appendChild(opt);
+        });
+      }
+
+      function renderLineEditor() {
+        const slot = state.macroList[state.selectedSlot];
+        const table = document.getElementById("lineTable");
+        table.innerHTML = "";
+
+        if (!slot.macroInputs || slot.macroInputs.length === 0) {
+          table.innerHTML = `
+            <div style="text-align:center; padding:28px; color:var(--text-muted); border:1px dashed var(--border); border-radius:10px;">
+              Noch keine Input-Zeilen in diesem Slot.<br>
+              Klicke auf <strong>"+ Zeile hinzufügen"</strong>, nutze ein <strong>Motion-Preset</strong> oder nimm direkt über deine <strong>USB-Hitbox</strong> auf!
+            </div>
+          `;
+          return;
+        }
+
+        const unit = slot.showFrames ? "F" : "ms";
+
+        slot.macroInputs.forEach((line, idx) => {
+          const row = document.createElement("div");
+          row.className = "line-row";
+
+          const durVal = usToDisplay(line.duration, slot.showFrames);
+          const waitVal = usToDisplay(line.waitDuration, slot.showFrames);
+
+          // Chips bauen
+          const chips = [];
+          BUTTON_DEFS.forEach((b) => {
+            if ((line.buttonMask & b.bit) !== 0) {
+              chips.push(`<span class="btn-chip ${b.cat}">${escapeHtml(getButtonLabel(b))}</span>`);
+            }
+          });
+          const chipsHtml = chips.length > 0
+            ? chips.join("")
+            : `<span class="chip-empty">Neutral / Pause (Klicken zum Wählen)</span>`;
+
+          row.innerHTML = `
+            <div class="line-idx">
+              <span>${String(idx + 1).padStart(2, "0")}</span>
+              <div class="reorder-btns">
+                <button class="reorder-btn" data-move="up" data-idx="${idx}" title="Nach oben">▲</button>
+                <button class="reorder-btn" data-move="down" data-idx="${idx}" title="Nach unten">▼</button>
+              </div>
+            </div>
+
+            <div class="stepper">
+              <button class="btn btn-sm" data-step="dur:-1" data-idx="${idx}">-</button>
+              <input type="number" min="0" value="${durVal}" data-field="duration" data-idx="${idx}" />
+              <button class="btn btn-sm" data-step="dur:1" data-idx="${idx}">+</button>
+              <span class="stepper-unit">${unit}</span>
+            </div>
+
+            <div class="chips-wrap" data-pick="${idx}" title="Buttons bearbeiten">
+              ${chipsHtml}
+            </div>
+
+            <div class="stepper">
+              <button class="btn btn-sm" data-step="wait:-1" data-idx="${idx}">-</button>
+              <input type="number" min="0" value="${waitVal}" data-field="waitDuration" data-idx="${idx}" />
+              <button class="btn btn-sm" data-step="wait:1" data-idx="${idx}">+</button>
+              <span class="stepper-unit">${unit}</span>
+            </div>
+
+            <div class="flex-row" style="justify-content:flex-end; gap:4px;">
+              <button class="btn btn-sm" data-line-act="dup" data-idx="${idx}" title="Zeile duplizieren">📋</button>
+              <button class="btn btn-sm btn-rose" data-line-act="del" data-idx="${idx}" title="Zeile löschen">✕</button>
+            </div>
+          `;
+
+          table.appendChild(row);
+        });
+
+        // Events für Line-Editor
+        table.querySelectorAll(".chips-wrap").forEach((el) => {
+          el.addEventListener("click", () => openButtonPicker(Number(el.dataset.pick)));
+        });
+
+        table.querySelectorAll("input[data-field]").forEach((inp) => {
+          inp.addEventListener("change", () => {
+            const idx = Number(inp.dataset.idx);
+            const field = inp.dataset.field;
+            slot.macroInputs[idx][field] = displayToUs(inp.value, slot.showFrames);
+            renderAll();
+          });
+        });
+
+        table.querySelectorAll("button[data-step]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const idx = Number(btn.dataset.idx);
+            const [type, deltaStr] = btn.dataset.step.split(":");
+            const delta = Number(deltaStr);
+            const field = type === "dur" ? "duration" : "waitDuration";
+            const cur = usToDisplay(slot.macroInputs[idx][field], slot.showFrames);
+            const next = Math.max(0, cur + delta);
+            slot.macroInputs[idx][field] = displayToUs(next, slot.showFrames);
+            renderAll();
+          });
+        });
+
+        table.querySelectorAll("button[data-move]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const idx = Number(btn.dataset.idx);
+            const dir = btn.dataset.move;
+            const target = dir === "up" ? idx - 1 : idx + 1;
+            if (target < 0 || target >= slot.macroInputs.length) return;
+            const tmp = slot.macroInputs[idx];
+            slot.macroInputs[idx] = slot.macroInputs[target];
+            slot.macroInputs[target] = tmp;
+            renderAll();
+          });
+        });
+
+        table.querySelectorAll("button[data-line-act]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const idx = Number(btn.dataset.idx);
+            const act = btn.dataset.lineAct;
+            if (act === "del") {
+              slot.macroInputs.splice(idx, 1);
+            } else if (act === "dup") {
+              if (slot.macroInputs.length >= MAX_LINES_PER_MACRO) {
+                showToast(`Maximal ${MAX_LINES_PER_MACRO} Zeilen pro Makro erlaubt.`, "warn");
+                return;
+              }
+              slot.macroInputs.splice(idx + 1, 0, { ...slot.macroInputs[idx] });
+            }
+            renderAll();
+          });
+        });
+      }
+
+      function renderJsonPanels() {
+        const slot = state.macroList[state.selectedSlot];
+        document.getElementById("singleMacroJsonArea").value = JSON.stringify(slot.macroInputs, null, 2);
+        const fullPayload = buildMacroAddonPayload(0, state.slotCapacity);
+        document.getElementById("fullMacroJsonArea").value = JSON.stringify(fullPayload, null, 2);
+      }
+
+      /* ======================================================================
+         5. BUTTON PICKER MODAL
+         ====================================================================== */
+      function openButtonPicker(lineIdx) {
+        pickerLineIndex = lineIdx;
+        const slot = state.macroList[state.selectedSlot];
+        pickerTempMask = slot.macroInputs[lineIdx].buttonMask || 0;
+        document.getElementById("pickerModalTitle").textContent = `Buttons für Zeile #${lineIdx + 1}`;
+        renderPickerGrids();
+        document.getElementById("buttonPickerModal").classList.add("open");
+      }
+
+      function renderPickerGrids() {
+        const dirGrid = document.getElementById("pickerDirGrid");
+        const actGrid = document.getElementById("pickerActionGrid");
+        const auxGrid = document.getElementById("pickerAuxGrid");
+        dirGrid.innerHTML = "";
+        actGrid.innerHTML = "";
+        auxGrid.innerHTML = "";
+
+        BUTTON_DEFS.forEach((b) => {
+          const btn = document.createElement("button");
+          const isSel = (pickerTempMask & b.bit) !== 0;
+          btn.className = `picker-btn ${b.cat} ${isSel ? "selected" : ""}`;
+          btn.textContent = getButtonLabel(b);
+          btn.addEventListener("click", () => {
+            pickerTempMask ^= b.bit;
+            renderPickerGrids();
+          });
+          if (b.cat === "dir") dirGrid.appendChild(btn);
+          else if (b.cat === "action") actGrid.appendChild(btn);
+          else auxGrid.appendChild(btn);
+        });
+
+        document.getElementById("pickerMaskPreview").textContent = `Mask: ${pickerTempMask}`;
+      }
+
+      /* ======================================================================
+         6. HITBOX DIAGRAMM, GAMEPAD API, LIVE-RECORDER & PLAYBACK SIMULATOR
+         ====================================================================== */
+      function initHitboxDiagram() {
+        const auxRow = document.getElementById("hbAuxRow");
+        const actGrid = document.getElementById("hbActionGrid");
+        auxRow.innerHTML = "";
+        actGrid.innerHTML = "";
+
+        BUTTON_DEFS.filter((b) => b.cat === "aux").forEach((b) => {
+          const btn = document.createElement("button");
+          btn.className = "hb-btn hb-aux";
+          btn.dataset.bit = String(b.bit);
+          btn.textContent = getButtonLabel(b);
+          auxRow.appendChild(btn);
+        });
+
+        BUTTON_DEFS.filter((b) => b.cat === "action").forEach((b) => {
+          const btn = document.createElement("button");
+          btn.className = "hb-btn";
+          btn.dataset.bit = String(b.bit);
+          btn.innerHTML = `<span>${getButtonLabel(b)}</span><small>${b.gp2040}</small>`;
+          actGrid.appendChild(btn);
+        });
+
+        // Maus/Touch-Test direkt auf dem Hitbox-Diagramm
+        document.querySelectorAll(".hb-btn").forEach((el) => {
+          const bit = Number(el.dataset.bit);
+          const press = (e) => {
+            e.preventDefault();
+            keyboardMask |= bit;
+          };
+          const release = () => {
+            keyboardMask &= ~bit;
+          };
+          el.addEventListener("mousedown", press);
+          el.addEventListener("mouseup", release);
+          el.addEventListener("mouseleave", release);
+          el.addEventListener("touchstart", press, { passive: false });
+          el.addEventListener("touchend", release);
+        });
+      }
+
+      function renderHitboxLabels() {
+        document.querySelectorAll(".hb-btn").forEach((el) => {
+          const bit = Number(el.dataset.bit);
+          const def = BUTTON_DEFS.find((b) => b.bit === bit);
+          if (!def) return;
+          if (def.cat === "action") {
+            el.innerHTML = `<span>${getButtonLabel(def)}</span><small>${def.gp2040}</small>`;
+          } else if (def.cat === "aux") {
+            el.textContent = getButtonLabel(def);
+          }
+        });
+      }
+
+      function updateHitboxVisuals(mask) {
+        document.querySelectorAll(".hb-btn").forEach((el) => {
+          const bit = Number(el.dataset.bit);
+          el.classList.toggle("active", (mask & bit) !== 0);
+        });
+      }
+
+      // Kontinuierliches Gamepad API Polling via requestAnimationFrame
+      function pollHardwareLoop() {
+        const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+        let activePad = null;
+        let gpMask = 0;
+
+        for (const p of pads) {
+          if (p && p.connected) {
+            activePad = p;
+            p.buttons.forEach((b, idx) => {
+              if (b.pressed && GAMEPAD_IDX_TO_BIT[idx]) {
+                gpMask |= GAMEPAD_IDX_TO_BIT[idx];
+              }
+            });
+            // Analog-Achsen als D-Pad Fallback
+            if (p.axes && p.axes.length >= 2) {
+              if (p.axes[0] < -0.5) gpMask |= (1 << 18);
+              if (p.axes[0] > 0.5)  gpMask |= (1 << 19);
+              if (p.axes[1] < -0.5) gpMask |= (1 << 16);
+              if (p.axes[1] > 0.5)  gpMask |= (1 << 17);
+            }
+            break;
+          }
+        }
+
+        const badge = document.getElementById("usbStatusBadge");
+        const txt = document.getElementById("usbStatusText");
+        if (activePad) {
+          badge.classList.add("connected");
+          const shortName = activePad.id.length > 22 ? activePad.id.slice(0, 22) + "…" : activePad.id;
+          txt.textContent = `USB: ${shortName}`;
+          document.getElementById("gamepadInfoText").textContent = `Verbunden: ${activePad.id} (${activePad.mapping || "standard"})`;
+        } else {
+          badge.classList.remove("connected");
+          txt.textContent = "USB: Kein Controller";
+        }
+
+        gamepadMask = gpMask;
+        const combined = gamepadMask | keyboardMask;
+        currentLiveMask = combined;
+
+        if (!simRunning) {
+          updateHitboxVisuals(combined);
+        }
+
+        // Live-Recorder Erfassung
+        if (isRecording && combined !== recLastMask) {
+          const now = performance.now();
+          if (recEvents.length > 0 || recLastMask !== 0) {
+            recEvents.push({
+              mask: recLastMask,
+              durMs: now - recLastTime
+            });
+          }
+          recLastMask = combined;
+          recLastTime = now;
+        }
+
+        requestAnimationFrame(pollHardwareLoop);
+      }
+
+      function toggleRecording() {
+        const btn = document.getElementById("btnToggleRecord");
+        const status = document.getElementById("recLiveStatus");
+
+        if (!isRecording) {
+          isRecording = true;
+          recEvents = [];
+          recLastMask = currentLiveMask;
+          recLastTime = performance.now();
+          btn.textContent = "⏹️ Aufnahme stoppen & speichern";
+          status.style.display = "inline-flex";
+          showToast("Aufnahme gestartet! Drücke deine Combo auf der Hitbox oder Tastatur.", "info");
+        } else {
+          isRecording = false;
+          const now = performance.now();
+          if (recLastMask !== 0) {
+            recEvents.push({ mask: recLastMask, durMs: now - recLastTime });
+          }
+          btn.textContent = "⏺️ Aufnahme starten";
+          status.style.display = "none";
+          commitRecordedCombo();
+        }
+      }
+
+      function commitRecordedCombo() {
+        // Leerlauf am Anfang/Ende entfernen
+        while (recEvents.length && recEvents[0].mask === 0) recEvents.shift();
+        while (recEvents.length && recEvents[recEvents.length - 1].mask === 0) recEvents.pop();
+
+        if (recEvents.length === 0) {
+          showToast("Keine Eingaben aufgezeichnet.", "warn");
+          return;
+        }
+
+        const snap60 = document.getElementById("chkRecSnap60").checked;
+        const toUs = (ms) => {
+          const rawUs = Math.max(1000, Math.round(ms * 1000));
+          return snap60 ? Math.max(1, Math.round(rawUs / FRAME_US)) * FRAME_US : rawUs;
+        };
+
+        const lines = [];
+        for (let i = 0; i < recEvents.length; i++) {
+          const ev = recEvents[i];
+          if (ev.mask === 0) {
+            if (lines.length > 0) {
+              lines[lines.length - 1].waitDuration += toUs(ev.durMs);
+            }
+          } else {
+            lines.push({
+              buttonMask: ev.mask,
+              duration: toUs(ev.durMs),
+              waitDuration: 0
+            });
+          }
+          if (lines.length >= MAX_LINES_PER_MACRO) break;
+        }
+
+        state.macroList[state.selectedSlot].macroInputs = lines;
+        showToast(`${lines.length} Input-Zeilen in Slot #${state.selectedSlot + 1} gespeichert!`, "success");
+        renderAll();
+      }
+
+      // Playback Simulator
+      function stopSimulator() {
+        simRunning = false;
+        if (simRafId) cancelAnimationFrame(simRafId);
+        simRafId = null;
+        document.getElementById("simTimelineFill").style.width = "0%";
+        document.getElementById("simStatusBadge").textContent = "Bereit";
+        updateHitboxVisuals(currentLiveMask);
+      }
+
+      function playSimulator() {
+        const slot = state.macroList[state.selectedSlot];
+        if (!slot.macroInputs.length) {
+          showToast("Keine Zeilen zum Abspielen vorhanden.", "warn");
+          return;
+        }
+        stopSimulator();
+        simRunning = true;
+        const speed = parseFloat(document.getElementById("simSpeedSelect").value) || 1;
+
+        // Segmente bauen
+        const segments = [];
+        let totalMs = 0;
+        slot.macroInputs.forEach((l, idx) => {
+          const dMs = (l.duration || 0) / 1000;
+          const wMs = (l.waitDuration || 0) / 1000;
+          if (dMs > 0) {
+            segments.push({ start: totalMs, end: totalMs + dMs, mask: l.buttonMask, label: `Zeile ${idx + 1} (Hold)` });
+            totalMs += dMs;
+          }
+          if (wMs > 0) {
+            segments.push({ start: totalMs, end: totalMs + wMs, mask: 0, label: `Zeile ${idx + 1} (Wait)` });
+            totalMs += wMs;
+          }
+        });
+
+        if (totalMs <= 0) {
+          stopSimulator();
+          return;
+        }
+
+        const startTime = performance.now();
+        function step(now) {
+          if (!simRunning) return;
+          const elapsed = (now - startTime) * speed;
+          if (elapsed >= totalMs) {
+            stopSimulator();
+            document.getElementById("simStatusBadge").textContent = "Fertig";
+            return;
+          }
+          const pct = Math.min(100, (elapsed / totalMs) * 100);
+          document.getElementById("simTimelineFill").style.width = `${pct}%`;
+
+          const seg = segments.find((s) => elapsed >= s.start && elapsed < s.end);
+          if (seg) {
+            updateHitboxVisuals(seg.mask);
+            document.getElementById("simStatusBadge").textContent = seg.label;
+          }
+          simRafId = requestAnimationFrame(step);
+        }
+        simRafId = requestAnimationFrame(step);
+      }
+
+      /* ======================================================================
+         7. JSON PAYLOADS, IMPORT & NON-DESTRUCTIVE BACKUP-MERGE
+         ====================================================================== */
+      function buildMacroAddonPayload(startIdx = 0, count = state.slotCapacity) {
+        const slice = state.macroList.slice(startIdx, startIdx + count).map((s) => ({
+          enabled: Boolean(s.enabled),
+          exclusive: Boolean(s.exclusive),
+          interruptible: Boolean(s.interruptible),
+          showFrames: Boolean(s.showFrames),
+          macroType: Number(s.macroType) || 1,
+          useMacroTriggerButton: Boolean(s.useMacroTriggerButton),
+          macroTriggerPin: Number(s.macroTriggerPin ?? -1),
+          macroTriggerButton: Number(s.macroTriggerButton ?? 0),
+          macroLabel: String(s.macroLabel || ""),
+          macroInputs: (s.macroInputs || []).map((inp) => ({
+            buttonMask: Number(inp.buttonMask) || 0,
+            duration: Number(inp.duration) || 0,
+            waitDuration: Number(inp.waitDuration) || 0
+          }))
+        }));
+
+        return {
+          InputMacroAddonEnabled: Number(state.global.InputMacroAddonEnabled) ? 1 : 0,
+          macroPin: Number(state.global.macroPin ?? -1),
+          macroBoardLedEnabled: Number(state.global.macroBoardLedEnabled) ? 1 : 0,
+          macroList: slice
+        };
+      }
+
+      function importJsonData(parsed) {
+        // Fall 1: Einzelnes macroInputs Array
+        if (Array.isArray(parsed)) {
+          if (parsed.length > 0 && typeof parsed[0].buttonMask !== "undefined") {
+            state.macroList[state.selectedSlot].macroInputs = parsed.slice(0, MAX_LINES_PER_MACRO);
+            showToast(`Einzel-Makro (${parsed.length} Zeilen) in Slot #${state.selectedSlot + 1} importiert!`, "success");
+            renderAll();
+            return;
+          }
+        }
+
+        // Fall 2: GP2040-CE Voll-Backup oder MacroAddonOptions
+        let macroSrc = null;
+        if (parsed && Array.isArray(parsed.macroList)) {
+          macroSrc = parsed;
+          // Wenn zusätzliche Keys (z.B. gamepadOptions, pinMappings) vorhanden -> als Voll-Backup sichern!
+          if (Object.keys(parsed).length > 5) {
+            state.originalBackupJson = JSON.parse(JSON.stringify(parsed));
+          }
+        } else if (parsed && parsed.addonOptions && parsed.addonOptions.macroOptions) {
+          macroSrc = parsed.addonOptions.macroOptions;
+          state.originalBackupJson = JSON.parse(JSON.stringify(parsed));
+        }
+
+        if (!macroSrc) {
+          showToast("Unbekanntes JSON-Format. Erwartet: GP2040-CE Backup, MacroAddonOptions oder macroInputs-Array.", "error");
+          return;
+        }
+
+        if (typeof macroSrc.InputMacroAddonEnabled !== "undefined") {
+          state.global.InputMacroAddonEnabled = Number(macroSrc.InputMacroAddonEnabled) ? 1 : 0;
+        }
+        if (typeof macroSrc.macroPin !== "undefined") {
+          state.global.macroPin = Number(macroSrc.macroPin);
+        }
+        if (typeof macroSrc.macroBoardLedEnabled !== "undefined") {
+          state.global.macroBoardLedEnabled = Number(macroSrc.macroBoardLedEnabled) ? 1 : 0;
+        }
+
+        const incoming = macroSrc.macroList || [];
+        for (let i = 0; i < Math.min(incoming.length, MAX_SLOTS); i++) {
+          state.macroList[i] = Object.assign(createEmptySlot(i), incoming[i]);
+        }
+
+        if (incoming.length > state.slotCapacity) {
+          const nextCap = [6, 8, 12, 16, 24].find((c) => c >= incoming.length) || 24;
+          state.slotCapacity = nextCap;
+        }
+
+        showToast(
+          state.originalBackupJson
+            ? `Voll-Backup geladen (${incoming.length} Slots). Non-Destructive Merge aktiv!`
+            : `Makro-JSON importiert (${incoming.length} Slots).`,
+          "success"
+        );
+        renderAll();
+      }
+
+      function exportFullBackup() {
+        const macroPayload = buildMacroAddonPayload(0, state.slotCapacity);
+        let outObj;
+        if (state.originalBackupJson) {
+          outObj = JSON.parse(JSON.stringify(state.originalBackupJson));
+          if (outObj.addonOptions && outObj.addonOptions.macroOptions) {
+            Object.assign(outObj.addonOptions.macroOptions, macroPayload);
+          } else {
+            Object.assign(outObj, macroPayload);
+          }
+        } else {
+          outObj = macroPayload;
+        }
+        downloadJson(outObj, `gp2040-ce-backup-${state.slotCapacity}slots.json`);
+        showToast("GP2040-CE Voll-Backup exportiert!", "success");
+      }
+
+      /* ======================================================================
+         8. USB DIRECT SYNC (192.168.7.1)
+         ====================================================================== */
+      function setSyncLog(msg) {
+        const box = document.getElementById("syncLogBox");
+        const ts = new Date().toLocaleTimeString("de-DE");
+        box.textContent = `[${ts}] ${msg}`;
+      }
+
+      async function apiRequest(path, method = "GET", bodyObj = null) {
+        const base = document.getElementById("syncBaseUrl").value.replace(/\/+$/, "");
+        const url = `${base}${path}`;
+        setSyncLog(`${method} ${url} ...`);
+        try {
+          const opts = { method, headers: { "Content-Type": "application/json" } };
+          if (bodyObj) opts.body = JSON.stringify(bodyObj);
+          const res = await fetch(url, opts);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json().catch(() => ({}));
+          setSyncLog(`Erfolg (${res.status}) von ${url}`);
+          return data;
+        } catch (err) {
+          setSyncLog(`Fehler bei ${url}: ${err.message} (CORS / Mixed Content oder Controller nicht im Web-Config-Modus).`);
+          showToast("Direktverbindung blockiert oder Controller nicht erreichbar. Nutze den Backup-Download!", "warn");
+          return null;
+        }
+      }
+
+      /* ======================================================================
+         9. EVENT-LISTENER INITIALISIERUNG
+         ====================================================================== */
+      function escapeHtml(str) {
+        return String(str).replace(/[&<>"']/g, (m) => ({
+          "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+        }[m]));
+      }
+
+      function bindEvents() {
+        // Header Controls
+        document.getElementById("labelPresetSelect").addEventListener("change", (e) => {
+          state.labelPreset = e.target.value;
+          renderAll();
+        });
+
+        document.getElementById("slotCapacitySelect").addEventListener("change", (e) => {
+          state.slotCapacity = Number(e.target.value);
+          renderAll();
+        });
+
+        document.getElementById("usbStatusBadge").addEventListener("click", () => switchMainTab("hitbox"));
+        document.getElementById("btnJumpUsbSync").addEventListener("click", () => switchMainTab("sync"));
+
+        // Bank Tabs & Suche
+        document.getElementById("bankTabs").querySelectorAll(".bank-tab").forEach((tab) => {
+          tab.addEventListener("click", () => {
+            document.querySelectorAll(".bank-tab").forEach((t) => t.classList.remove("active"));
+            tab.classList.add("active");
+            state.bankFilter = tab.dataset.bank;
+            renderSidebar();
+          });
+        });
+
+        document.getElementById("slotSearchInput").addEventListener("input", (e) => {
+          state.searchQuery = e.target.value;
+          renderSidebar();
+        });
+
+        // Globale Optionen
+        document.getElementById("globalAddonEnabled").addEventListener("change", (e) => {
+          state.global.InputMacroAddonEnabled = e.target.checked ? 1 : 0;
+          renderAll();
+        });
+        document.getElementById("globalBoardLed").addEventListener("change", (e) => {
+          state.global.macroBoardLedEnabled = e.target.checked ? 1 : 0;
+          renderAll();
+        });
+        document.getElementById("globalMacroPin").addEventListener("change", (e) => {
+          state.global.macroPin = Math.max(-1, Math.min(29, Number(e.target.value) || -1));
+          renderAll();
+        });
+
+        document.getElementById("btnResetExamples").addEventListener("click", () => {
+          state = createDefaultState();
+          showToast("Standard-Beispiel-Combos wiederhergestellt!", "success");
+          renderAll();
+        });
+
+        // Slot Konfigurationsleiste
+        const bindCfg = (id, prop, transform) => {
+          const el = document.getElementById(id);
+          const ev = el.type === "text" ? "input" : "change";
+          el.addEventListener(ev, () => {
+            const slot = state.macroList[state.selectedSlot];
+            slot[prop] = transform(el);
+            renderAll();
+          });
+        };
+
+        bindCfg("cfgMacroLabel", "macroLabel", (el) => el.value);
+        bindCfg("cfgMacroType", "macroType", (el) => Number(el.value));
+        bindCfg("cfgEnabled", "enabled", (el) => el.checked);
+        bindCfg("cfgInterruptible", "interruptible", (el) => el.checked);
+        bindCfg("cfgExclusive", "exclusive", (el) => el.checked);
+        bindCfg("cfgShowFrames", "showFrames", (el) => el.checked);
+        bindCfg("cfgUseTriggerBtn", "useMacroTriggerButton", (el) => el.checked);
+        bindCfg("cfgTriggerPin", "macroTriggerPin", (el) => Math.max(-1, Math.min(29, Number(el.value) || -1)));
+        bindCfg("cfgTriggerButton", "macroTriggerButton", (el) => Number(el.value) || 0);
+
+        // Main Tabs
+        document.getElementById("mainTabs").querySelectorAll(".main-tab").forEach((tab) => {
+          tab.addEventListener("click", () => switchMainTab(tab.dataset.tab));
+        });
+
+        // Line-Editor Toolbar
+        document.getElementById("btnAddLine").addEventListener("click", () => {
+          const slot = state.macroList[state.selectedSlot];
+          if (slot.macroInputs.length >= MAX_LINES_PER_MACRO) {
+            showToast(`Maximal ${MAX_LINES_PER_MACRO} Zeilen pro Makro erlaubt.`, "warn");
+            return;
+          }
+          slot.macroInputs.push({ buttonMask: 0, duration: 2 * FRAME_US, waitDuration: 0 });
+          renderAll();
+        });
+
+        document.getElementById("btnMirrorSlot").addEventListener("click", () => {
+          const slot = state.macroList[state.selectedSlot];
+          slot.macroInputs.forEach((l) => { l.buttonMask = mirrorMask(l.buttonMask); });
+          showToast("Alle Zeilen P1 ↔ P2 gespiegelt!", "success");
+          renderAll();
+        });
+
+        document.getElementById("btnSnap60").addEventListener("click", () => {
+          const slot = state.macroList[state.selectedSlot];
+          slot.macroInputs.forEach((l) => {
+            l.duration = Math.round((l.duration || 0) / FRAME_US) * FRAME_US;
+            l.waitDuration = Math.round((l.waitDuration || 0) / FRAME_US) * FRAME_US;
+          });
+          showToast("Alle Zeiten auf exaktes 60-FPS-Raster (16666 µs) ausgerichtet.", "success");
+          renderAll();
+        });
+
+        document.getElementById("btnInsertPreset").addEventListener("click", () => {
+          const slot = state.macroList[state.selectedSlot];
+          const type = document.getElementById("motionPresetSelect").value;
+          const f = Math.max(1, Number(document.getElementById("motionFrameLen").value) || 2) * FRAME_US;
+          const D = 1 << 17, L = 1 << 18, R = 1 << 19;
+
+          const presets = {
+            qcf:  [{ buttonMask: D, duration: f, waitDuration: 0 }, { buttonMask: D | R, duration: f, waitDuration: 0 }, { buttonMask: R, duration: f, waitDuration: 0 }],
+            qcb:  [{ buttonMask: D, duration: f, waitDuration: 0 }, { buttonMask: D | L, duration: f, waitDuration: 0 }, { buttonMask: L, duration: f, waitDuration: 0 }],
+            dp:   [{ buttonMask: R, duration: f, waitDuration: 0 }, { buttonMask: D, duration: f, waitDuration: 0 }, { buttonMask: D | R, duration: f, waitDuration: 0 }],
+            dash: [{ buttonMask: R, duration: f, waitDuration: f }, { buttonMask: R, duration: f, waitDuration: 0 }],
+            bf:   [{ buttonMask: L, duration: f, waitDuration: 0 }, { buttonMask: R, duration: f, waitDuration: 0 }],
+            db:   [{ buttonMask: D, duration: f, waitDuration: 0 }, { buttonMask: L, duration: f, waitDuration: 0 }]
+          };
+
+          const toAdd = presets[type] || [];
+          if (slot.macroInputs.length + toAdd.length > MAX_LINES_PER_MACRO) {
+            showToast(`Nicht genug Platz (Limit: ${MAX_LINES_PER_MACRO} Zeilen).`, "warn");
+            return;
+          }
+          slot.macroInputs.push(...toAdd);
+          showToast(`Motion-Preset (${type.toUpperCase()}) eingefügt!`, "success");
+          renderAll();
+        });
+
+        // Picker Modal
+        document.getElementById("btnClosePicker").addEventListener("click", () => {
+          document.getElementById("buttonPickerModal").classList.remove("open");
+        });
+        document.getElementById("btnPickerClear").addEventListener("click", () => {
+          pickerTempMask = 0;
+          renderPickerGrids();
+        });
+        document.getElementById("btnPickerSave").addEventListener("click", () => {
+          if (pickerLineIndex !== null) {
+            state.macroList[state.selectedSlot].macroInputs[pickerLineIndex].buttonMask = pickerTempMask;
+            renderAll();
+          }
+          document.getElementById("buttonPickerModal").classList.remove("open");
+        });
+
+        // Hitbox Recorder & Simulator
+        document.getElementById("btnToggleRecord").addEventListener("click", toggleRecording);
+        document.getElementById("btnPlaySim").addEventListener("click", playSimulator);
+        document.getElementById("btnStopSim").addEventListener("click", stopSimulator);
+        document.getElementById("btnStepSim").addEventListener("click", () => {
+          stopSimulator();
+          const lines = state.macroList[state.selectedSlot].macroInputs;
+          if (!lines.length) return;
+          simStepIdx = simStepIdx % lines.length;
+          updateHitboxVisuals(lines[simStepIdx].buttonMask);
+          document.getElementById("simStatusBadge").textContent = `Step: Zeile ${simStepIdx + 1}/${lines.length}`;
+          simStepIdx++;
+        });
+
+        document.getElementById("btnWebHidCheck").addEventListener("click", async () => {
+          if (!("hid" in navigator)) {
+            showToast("WebHID wird von diesem Browser nicht unterstützt (Chrome/Edge empfohlen).", "warn");
+            return;
+          }
+          try {
+            const devices = await navigator.hid.requestDevice({ filters: [] });
+            if (devices.length) {
+              const d = devices[0];
+              showToast(`WebHID erkannt: ${d.productName} (VID: 0x${d.vendorId.toString(16)}, PID: 0x${d.productId.toString(16)})`, "success");
+            }
+          } catch (e) {
+            showToast("WebHID-Auswahl abgebrochen.", "info");
+          }
+        });
+
+        // Tastatur-Fallback für Hitbox-Monitor
+        window.addEventListener("keydown", (e) => {
+          if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) return;
+          if (KEY_TO_BIT[e.code]) keyboardMask |= KEY_TO_BIT[e.code];
+        });
+        window.addEventListener("keyup", (e) => {
+          if (KEY_TO_BIT[e.code]) keyboardMask &= ~KEY_TO_BIT[e.code];
+        });
+
+        // JSON Import & Export
+        document.getElementById("btnImportJson").addEventListener("click", () => {
+          document.getElementById("fileImportInput").click();
+        });
+
+        document.getElementById("fileImportInput").addEventListener("change", (e) => {
+          const file = e.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            try {
+              importJsonData(JSON.parse(reader.result));
+            } catch (err) {
+              showToast("Ungültige JSON-Datei.", "error");
+            }
+          };
+          reader.readAsText(file);
+          e.target.value = "";
+        });
+
+        document.getElementById("btnOpenExportModal").addEventListener("click", () => {
+          const status = document.getElementById("backupMergeStatus");
+          status.textContent = state.originalBackupJson
+            ? "✅ Original GP2040-CE Voll-Backup im Speicher: Beim Export bleiben alle Pins, LEDs & Profile zu 100 % erhalten!"
+            : "ℹ️ Kein Original-Backup geladen. Export erzeugt ein sauberes GP2040-CE MacroAddonOptions-JSON.";
+          document.getElementById("exportModal").classList.add("open");
+        });
+
+        document.getElementById("btnCloseExport").addEventListener("click", () => {
+          document.getElementById("exportModal").classList.remove("open");
+        });
+
+        document.getElementById("btnExportFullBackup").addEventListener("click", () => {
+          exportFullBackup();
+          document.getElementById("exportModal").classList.remove("open");
+        });
+
+        document.getElementById("btnExportMacrosOnly").addEventListener("click", () => {
+          downloadJson(buildMacroAddonPayload(0, state.slotCapacity), `gp2040-macros-${state.slotCapacity}slots.json`);
+          showToast("MacroAddonOptions JSON exportiert!", "success");
+          document.getElementById("exportModal").classList.remove("open");
+        });
+
+        document.querySelectorAll("button[data-export-bank]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const val = btn.dataset.exportBank;
+            if (val === "stock") {
+              downloadJson(buildMacroAddonPayload(0, 6), "gp2040-macros-stock-1-6.json");
+            } else {
+              const start = Number(val);
+              downloadJson(buildMacroAddonPayload(start, 8), `gp2040-macros-bank-${start + 1}-${start + 8}.json`);
+            }
+            showToast("Bank-JSON exportiert!", "success");
+            document.getElementById("exportModal").classList.remove("open");
+          });
+        });
+
+        // Advanced JSON Tab
+        document.getElementById("btnCopySingleJson").addEventListener("click", () => {
+          copyToClipboard(document.getElementById("singleMacroJsonArea").value);
+        });
+        document.getElementById("btnApplySingleJson").addEventListener("click", () => {
+          try {
+            const arr = JSON.parse(document.getElementById("singleMacroJsonArea").value);
+            if (!Array.isArray(arr)) throw new Error();
+            state.macroList[state.selectedSlot].macroInputs = arr.slice(0, MAX_LINES_PER_MACRO);
+            showToast("Einzel-Makro übernommen!", "success");
+            renderAll();
+          } catch (e) {
+            showToast("Ungültiges macroInputs JSON-Array.", "error");
+          }
+        });
+        document.getElementById("btnCopyFullJson").addEventListener("click", () => {
+          copyToClipboard(document.getElementById("fullMacroJsonArea").value);
+        });
+        document.getElementById("btnApplyFullJson").addEventListener("click", () => {
+          try {
+            importJsonData(JSON.parse(document.getElementById("fullMacroJsonArea").value));
+          } catch (e) {
+            showToast("Ungültiges MacroAddonOptions JSON.", "error");
+          }
+        });
+
+        // USB Direct Sync Tab
+        document.getElementById("btnTestConn").addEventListener("click", () => apiRequest("/api/getMacroAddonOptions", "GET"));
+        document.getElementById("btnPullHitbox").addEventListener("click", async () => {
+          const data = await apiRequest("/api/getMacroAddonOptions", "GET");
+          if (data) importJsonData(data);
+        });
+        document.getElementById("btnPushHitbox").addEventListener("click", async () => {
+          const payload = buildMacroAddonPayload(0, state.slotCapacity);
+          const res = await apiRequest("/api/setMacroAddonOptions", "POST", payload);
+          if (res) showToast("Makros erfolgreich auf die Hitbox geschrieben!", "success");
+        });
+        document.getElementById("btnRebootHitbox").addEventListener("click", async () => {
+          const res = await apiRequest("/api/reboot", "POST", { bootMode: 0 });
+          if (res) showToast("Reboot-Befehl gesendet.", "info");
+        });
+        document.getElementById("btnQuickBackupDownload").addEventListener("click", exportFullBackup);
+      }
+
+      function switchMainTab(tabName) {
+        document.querySelectorAll(".main-tab").forEach((t) => {
+          t.classList.toggle("active", t.dataset.tab === tabName);
+        });
+        document.querySelectorAll(".tab-panel").forEach((p) => {
+          p.classList.toggle("active", p.id === `panel-${tabName}`);
+        });
+      }
+
+      /* ======================================================================
+         10. STARTUP
+         ====================================================================== */
+      initHitboxDiagram();
+      bindEvents();
+      renderAll();
+      requestAnimationFrame(pollHardwareLoop);
+    })();
+  </script>
+</body>
+</html>
