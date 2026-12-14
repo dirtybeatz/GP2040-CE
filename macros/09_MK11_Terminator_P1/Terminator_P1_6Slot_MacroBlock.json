@@ -1,0 +1,440 @@
+{
+  "macro": {
+    "macroList": [
+      {
+        "enabled": 1,
+        "exclusive": 1,
+        "interruptible": 1,
+        "showFrames": 1,
+        "macroType": 3,
+        "useMacroTriggerButton": 1,
+        "macroTriggerPin": -1,
+        "macroTriggerButton": 4,
+        "macroLabel": "T800 F32 0Bar BnB",
+        "macroInputs": [
+          {
+            "buttonMask": 524289,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 8,
+            "duration": 49998,
+            "waitDuration": 399984
+          },
+          {
+            "buttonMask": 262152,
+            "duration": 49998,
+            "waitDuration": 399984
+          },
+          {
+            "buttonMask": 524288,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 524288,
+            "duration": 33332,
+            "waitDuration": 83330
+          },
+          {
+            "buttonMask": 4,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 8,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 4,
+            "duration": 49998,
+            "waitDuration": 83330
+          },
+          {
+            "buttonMask": 131072,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 262144,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 524296,
+            "duration": 49998,
+            "waitDuration": 0
+          }
+        ]
+      },
+      {
+        "enabled": 1,
+        "exclusive": 1,
+        "interruptible": 1,
+        "showFrames": 1,
+        "macroType": 3,
+        "useMacroTriggerButton": 1,
+        "macroTriggerPin": -1,
+        "macroTriggerButton": 8,
+        "macroLabel": "T800 F32 1Bar AMP",
+        "macroInputs": [
+          {
+            "buttonMask": 524289,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 8,
+            "duration": 49998,
+            "waitDuration": 399984
+          },
+          {
+            "buttonMask": 262152,
+            "duration": 49998,
+            "waitDuration": 399984
+          },
+          {
+            "buttonMask": 524288,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 524288,
+            "duration": 33332,
+            "waitDuration": 83330
+          },
+          {
+            "buttonMask": 4,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 8,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 4,
+            "duration": 49998,
+            "waitDuration": 83330
+          },
+          {
+            "buttonMask": 131072,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 262144,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 524296,
+            "duration": 49998,
+            "waitDuration": 333320
+          },
+          {
+            "buttonMask": 32,
+            "duration": 49998,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 32,
+            "duration": 49998,
+            "waitDuration": 0
+          }
+        ]
+      },
+      {
+        "enabled": 1,
+        "exclusive": 1,
+        "interruptible": 1,
+        "showFrames": 1,
+        "macroType": 3,
+        "useMacroTriggerButton": 1,
+        "macroTriggerPin": -1,
+        "macroTriggerButton": 32,
+        "macroLabel": "T800 B31 Low RM",
+        "macroInputs": [
+          {
+            "buttonMask": 262145,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 4,
+            "duration": 49998,
+            "waitDuration": 83330
+          },
+          {
+            "buttonMask": 262144,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 524290,
+            "duration": 49998,
+            "waitDuration": 233324
+          },
+          {
+            "buttonMask": 4,
+            "duration": 49998,
+            "waitDuration": 266656
+          },
+          {
+            "buttonMask": 32,
+            "duration": 49998,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 32,
+            "duration": 49998,
+            "waitDuration": 0
+          }
+        ]
+      },
+      {
+        "enabled": 1,
+        "exclusive": 1,
+        "interruptible": 1,
+        "showFrames": 1,
+        "macroType": 3,
+        "useMacroTriggerButton": 1,
+        "macroTriggerPin": -1,
+        "macroTriggerButton": 1,
+        "macroLabel": "T800 Crnr 0B RM",
+        "macroInputs": [
+          {
+            "buttonMask": 524289,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 8,
+            "duration": 49998,
+            "waitDuration": 399984
+          },
+          {
+            "buttonMask": 2,
+            "duration": 49998,
+            "waitDuration": 83330
+          },
+          {
+            "buttonMask": 262144,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 524290,
+            "duration": 49998,
+            "waitDuration": 233324
+          },
+          {
+            "buttonMask": 1,
+            "duration": 49998,
+            "waitDuration": 466648
+          },
+          {
+            "buttonMask": 262152,
+            "duration": 49998,
+            "waitDuration": 399984
+          },
+          {
+            "buttonMask": 4,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 8,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 4,
+            "duration": 49998,
+            "waitDuration": 83330
+          },
+          {
+            "buttonMask": 131072,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 262144,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 524296,
+            "duration": 49998,
+            "waitDuration": 0
+          }
+        ]
+      },
+      {
+        "enabled": 1,
+        "exclusive": 1,
+        "interruptible": 1,
+        "showFrames": 1,
+        "macroType": 3,
+        "useMacroTriggerButton": 1,
+        "macroTriggerPin": -1,
+        "macroTriggerButton": 2,
+        "macroLabel": "T800 KombiA 2KB",
+        "macroInputs": [
+          {
+            "buttonMask": 524289,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 2,
+            "duration": 49998,
+            "waitDuration": 566644
+          },
+          {
+            "buttonMask": 2,
+            "duration": 49998,
+            "waitDuration": 83330
+          },
+          {
+            "buttonMask": 131072,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 262152,
+            "duration": 49998,
+            "waitDuration": 366652
+          },
+          {
+            "buttonMask": 32,
+            "duration": 49998,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 32,
+            "duration": 49998,
+            "waitDuration": 499980
+          },
+          {
+            "buttonMask": 524288,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 524288,
+            "duration": 33332,
+            "waitDuration": 83330
+          },
+          {
+            "buttonMask": 4,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 8,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 4,
+            "duration": 49998,
+            "waitDuration": 83330
+          },
+          {
+            "buttonMask": 131072,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 262144,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 524296,
+            "duration": 49998,
+            "waitDuration": 333320
+          },
+          {
+            "buttonMask": 32,
+            "duration": 49998,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 32,
+            "duration": 49998,
+            "waitDuration": 0
+          }
+        ]
+      },
+      {
+        "enabled": 1,
+        "exclusive": 1,
+        "interruptible": 1,
+        "showFrames": 1,
+        "macroType": 3,
+        "useMacroTriggerButton": 1,
+        "macroTriggerPin": -1,
+        "macroTriggerButton": 128,
+        "macroLabel": "T800 Mid MaxFB",
+        "macroInputs": [
+          {
+            "buttonMask": 524289,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 8,
+            "duration": 49998,
+            "waitDuration": 399984
+          },
+          {
+            "buttonMask": 262152,
+            "duration": 49998,
+            "waitDuration": 399984
+          },
+          {
+            "buttonMask": 524288,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 524288,
+            "duration": 33332,
+            "waitDuration": 83330
+          },
+          {
+            "buttonMask": 4,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 8,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 4,
+            "duration": 49998,
+            "waitDuration": 99996
+          },
+          {
+            "buttonMask": 192,
+            "duration": 49998,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 192,
+            "duration": 49998,
+            "waitDuration": 0
+          }
+        ]
+      }
+    ],
+    "macroBoardLedEnabled": 1
+  }
+}
