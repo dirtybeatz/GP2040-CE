@@ -1,0 +1,82 @@
+{
+  "fps": 60,
+  "banks": [
+    {
+      "id": 1,
+      "name": "Scorpion",
+      "oled_tag": "B1:SCORP",
+      "slots": [
+        {
+          "label": "BnB Midscreen",
+          "trigger": ["SELECT", "L1"],
+          "steps": [
+            { "inputs": ["F", "B4"], "hold_frames": 2, "wait_frames": 10 },
+            { "inputs": ["B3"], "hold_frames": 2, "wait_frames": 8 },
+            { "inputs": ["B"], "hold_frames": 2, "wait_frames": 0 },
+            { "inputs": ["F", "B1"], "hold_frames": 2, "wait_frames": 14 }
+          ]
+        },
+        {
+          "label": "Teleport Ext",
+          "trigger": ["SELECT", "R1"],
+          "steps": [
+            { "inputs": ["D"], "hold_frames": 2, "wait_frames": 0 },
+            { "inputs": ["B", "B3"], "hold_frames": 2, "wait_frames": 10 },
+            { "inputs": ["R1"], "hold_frames": 2, "wait_frames": 16 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Sub-Zero",
+      "oled_tag": "B2:SUBZ",
+      "slots": [
+        {
+          "label": "Ice Ball BnB",
+          "trigger": ["SELECT", "L1"],
+          "steps": [
+            { "inputs": ["B", "B1"], "hold_frames": 2, "wait_frames": 9 },
+            { "inputs": ["B4"], "hold_frames": 2, "wait_frames": 8 },
+            { "inputs": ["D"], "hold_frames": 2, "wait_frames": 0 },
+            { "inputs": ["F", "B1"], "hold_frames": 2, "wait_frames": 18 }
+          ]
+        },
+        {
+          "label": "Slide Ender",
+          "trigger": ["SELECT", "R1"],
+          "steps": [
+            { "inputs": ["B"], "hold_frames": 2, "wait_frames": 0 },
+            { "inputs": ["F", "B3"], "hold_frames": 2, "wait_frames": 12 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Liu Kang",
+      "oled_tag": "B3:LIU",
+      "slots": [
+        {
+          "label": "F43 Flying Kick",
+          "trigger": ["SELECT", "L1"],
+          "steps": [
+            { "inputs": ["F", "B4"], "hold_frames": 2, "wait_frames": 8 },
+            { "inputs": ["B3"], "hold_frames": 2, "wait_frames": 10 },
+            { "inputs": ["B"], "hold_frames": 2, "wait_frames": 0 },
+            { "inputs": ["F", "B3"], "hold_frames": 2, "wait_frames": 14 }
+          ]
+        },
+        {
+          "label": "Bicycle Kick",
+          "trigger": ["SELECT", "R1"],
+          "steps": [
+            { "inputs": ["B"], "hold_frames": 2, "wait_frames": 0 },
+            { "inputs": ["F", "B4"], "hold_frames": 2, "wait_frames": 10 },
+            { "inputs": ["R1"], "hold_frames": 2, "wait_frames": 18 }
+          ]
+        }
+      ]
+    }
+  ]
+}
