@@ -1,0 +1,3330 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GP2040-CE Direct Macro Studio</title>
+  <style>
+    /* =====================================================================
+       GP2040-CE Direct Macro Studio - Offline Single-File Stylesheet
+       Kein CDN, keine externen Fonts, optimiert für Desktop & Mobile
+       ===================================================================== */
+    :root {
+      --bg-app: #0f172a;
+      --bg-panel: #1e293b;
+      --bg-panel-alt: #162032;
+      --bg-input: #0b1220;
+      --bg-hover: #273549;
+      --border: #334155;
+      --border-light: #475569;
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+      --cyan: #38bdf8;
+      --cyan-bg: rgba(56, 189, 248, 0.14);
+      --emerald: #10b981;
+      --emerald-bg: rgba(16, 185, 129, 0.14);
+      --amber: #f59e0b;
+      --amber-bg: rgba(245, 158, 11, 0.15);
+      --rose: #f43f5e;
+      --rose-bg: rgba(244, 63, 94, 0.15);
+      --radius: 10px;
+      --radius-sm: 6px;
+      --shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.45);
+      --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg-app);
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.45;
+      overflow-x: hidden;
+    }
+
+    /* Scrollbars */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: var(--bg-app); }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--border-light); }
+
+    /* App Shell */
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+      max-height: 100vh;
+    }
+
+    /* Top Toolbar */
+    .topbar {
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      z-index: 20;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-logo {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, var(--cyan), var(--emerald));
+      color: #0b1220;
+      font-weight: 800;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      letter-spacing: -0.5px;
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+    }
+
+    .brand-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .toolbar-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .url-box {
+      display: flex;
+      align-items: center;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 2px 8px;
+      gap: 6px;
+    }
+
+    .url-box label {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .url-box input {
+      background: transparent;
+      border: none;
+      color: var(--cyan);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      width: 175px;
+      outline: none;
+      padding: 5px 0;
+    }
+
+    .status-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--text-dim);
+      flex-shrink: 0;
+    }
+    .status-dot.ok { background: var(--emerald); box-shadow: 0 0 8px var(--emerald); }
+    .status-dot.err { background: var(--rose); box-shadow: 0 0 8px var(--rose); }
+    .status-dot.busy { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+
+    /* Buttons & Inputs */
+    button, select, input[type="text"], input[type="number"], textarea {
+      font-family: inherit;
+      font-size: 13px;
+      color: var(--text-main);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 7px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--bg-panel-alt);
+      color: var(--text-main);
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, transform 0.08s;
+      white-space: nowrap;
+      user-select: none;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: var(--bg-hover);
+      border-color: var(--border-light);
+    }
+
+    .btn:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-sm { padding: 4px 9px; font-size: 12px; }
+    .btn-xs { padding: 3px 7px; font-size: 11px; }
+
+    .btn-cyan {
+      background: var(--cyan-bg);
+      border-color: rgba(56, 189, 248, 0.45);
+      color: var(--cyan);
+    }
+    .btn-cyan:hover:not(:disabled) { background: rgba(56, 189, 248, 0.25); }
+
+    .btn-emerald {
+      background: var(--emerald-bg);
+      border-color: rgba(16, 185, 129, 0.45);
+      color: var(--emerald);
+    }
+    .btn-emerald:hover:not(:disabled) { background: rgba(16, 185, 129, 0.25); }
+
+    .btn-amber {
+      background: var(--amber-bg);
+      border-color: rgba(245, 158, 11, 0.45);
+      color: var(--amber);
+    }
+    .btn-amber:hover:not(:disabled) { background: rgba(245, 158, 11, 0.25); }
+
+    .btn-rose {
+      background: var(--rose-bg);
+      border-color: rgba(244, 63, 94, 0.45);
+      color: var(--rose);
+    }
+    .btn-rose:hover:not(:disabled) { background: rgba(244, 63, 94, 0.25); }
+
+    .select-dark, .input-dark {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 6px 9px;
+      color: var(--text-main);
+      outline: none;
+    }
+    .select-dark:focus, .input-dark:focus {
+      border-color: var(--cyan);
+    }
+
+    /* Main 2-Column Workspace */
+    .workspace {
+      display: grid;
+      grid-template-columns: 350px 1fr;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    /* Left Sidebar: Slot List */
+    .sidebar {
+      background: var(--bg-panel-alt);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    .sidebar-header {
+      padding: 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .sidebar-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+    }
+    .badge-cyan { color: var(--cyan); border-color: rgba(56, 189, 248, 0.4); background: var(--cyan-bg); }
+    .badge-emerald { color: var(--emerald); border-color: rgba(16, 185, 129, 0.4); background: var(--emerald-bg); }
+    .badge-amber { color: var(--amber); border-color: rgba(245, 158, 11, 0.4); background: var(--amber-bg); }
+
+    .slot-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .slot-item {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 8px 10px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+      position: relative;
+    }
+
+    .slot-item:hover {
+      background: var(--bg-hover);
+    }
+
+    .slot-item.active {
+      border-color: var(--cyan);
+      background: rgba(56, 189, 248, 0.1);
+    }
+
+    .slot-item.dirty {
+      border-left: 3px solid var(--amber);
+    }
+
+    .slot-item.dragging {
+      opacity: 0.45;
+    }
+
+    .slot-item.drag-over-top {
+      box-shadow: 0 -3px 0 0 var(--cyan);
+    }
+
+    .slot-item.drag-over-bottom {
+      box-shadow: 0 3px 0 0 var(--cyan);
+    }
+
+    .drag-handle {
+      color: var(--text-dim);
+      cursor: grab;
+      font-size: 14px;
+      padding: 2px;
+      user-select: none;
+    }
+    .drag-handle:active { cursor: grabbing; }
+
+    .slot-check {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--emerald);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .slot-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .slot-title-line {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .slot-num {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--cyan);
+      background: var(--bg-input);
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+
+    .slot-name {
+      font-weight: 600;
+      font-size: 13px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .slot-meta {
+      font-size: 11px;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 2px;
+    }
+
+    .slot-actions {
+      display: flex;
+      gap: 3px;
+      flex-shrink: 0;
+    }
+
+    .icon-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--text-muted);
+      border-radius: 4px;
+      padding: 3px 5px;
+      font-size: 12px;
+      cursor: pointer;
+      line-height: 1;
+    }
+    .icon-btn:hover {
+      background: var(--bg-input);
+      border-color: var(--border);
+      color: var(--text-main);
+    }
+    .icon-btn.danger:hover {
+      color: var(--rose);
+      border-color: rgba(244, 63, 94, 0.4);
+    }
+
+    .sidebar-footer {
+      padding: 10px 12px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      background: var(--bg-panel);
+    }
+
+    /* Right Main Editor */
+    .editor {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      min-height: 0;
+    }
+
+    .card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+    }
+
+    .card-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .card-title {
+      font-size: 14px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Slot Settings Grid */
+    .settings-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 12px;
+      align-items: end;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .field label {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+
+    .toggle-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+
+    .check-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 13px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .check-label input {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--cyan);
+      cursor: pointer;
+    }
+
+    /* 60-FPS Visual Timeline */
+    .timeline-wrap {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 12px;
+    }
+
+    .timeline-track {
+      display: flex;
+      align-items: stretch;
+      height: 36px;
+      background: rgba(255, 255, 255, 0.03);
+      border-radius: 6px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      margin-top: 8px;
+    }
+
+    .tl-seg-hold {
+      background: linear-gradient(180deg, #38bdf8, #0284c7);
+      color: #0b1220;
+      font-size: 10px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      white-space: nowrap;
+      border-right: 1px solid rgba(15, 23, 42, 0.6);
+      min-width: 4px;
+      cursor: pointer;
+      transition: filter 0.15s;
+    }
+    .tl-seg-hold:hover { filter: brightness(1.18); }
+
+    .tl-seg-wait {
+      background: repeating-linear-gradient(
+        -45deg,
+        rgba(148, 163, 184, 0.12),
+        rgba(148, 163, 184, 0.12) 4px,
+        rgba(15, 23, 42, 0.4) 4px,
+        rgba(15, 23, 42, 0.4) 8px
+      );
+      border-right: 1px solid rgba(15, 23, 42, 0.5);
+      min-width: 2px;
+    }
+
+    .timeline-legend {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    /* Steps List */
+    .steps-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .step-card {
+      background: var(--bg-panel-alt);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: border-color 0.15s;
+    }
+
+    .step-card.dragging { opacity: 0.45; }
+    .step-card.drag-over-top { box-shadow: 0 -3px 0 0 var(--emerald); }
+    .step-card.drag-over-bottom { box-shadow: 0 3px 0 0 var(--emerald); }
+
+    .step-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .step-id {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      font-size: 13px;
+    }
+
+    .step-timing {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .timing-box {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 3px 8px;
+    }
+
+    .timing-box label {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .timing-box input {
+      width: 64px;
+      background: transparent;
+      border: none;
+      color: var(--text-main);
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 700;
+      text-align: right;
+      outline: none;
+    }
+
+    .timing-us {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-dim);
+    }
+
+    /* Button Matrix inside Step */
+    .btn-matrix {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .btn-group-box {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      padding: 5px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+    }
+
+    .pad-btn {
+      min-width: 34px;
+      height: 28px;
+      padding: 0 7px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      background: var(--bg-panel);
+      color: var(--text-muted);
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.12s;
+      user-select: none;
+    }
+
+    .pad-btn:hover {
+      border-color: var(--border-light);
+      color: var(--text-main);
+    }
+
+    .pad-btn.on-dir {
+      background: var(--amber);
+      border-color: var(--amber);
+      color: #0b1220;
+    }
+
+    .pad-btn.on-act {
+      background: var(--cyan);
+      border-color: var(--cyan);
+      color: #0b1220;
+    }
+
+    .pad-btn.on-sys {
+      background: var(--emerald);
+      border-color: var(--emerald);
+      color: #0b1220;
+    }
+
+    /* Bottom Collapsible Console */
+    .console-bar {
+      background: var(--bg-panel);
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      z-index: 15;
+    }
+
+    .console-header {
+      padding: 7px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      cursor: pointer;
+      user-select: none;
+      font-size: 12px;
+    }
+
+    .console-header:hover { background: var(--bg-hover); }
+
+    .console-body {
+      display: none;
+      border-top: 1px solid var(--border);
+      background: var(--bg-input);
+      height: 210px;
+      grid-template-columns: 1fr 1fr;
+    }
+
+    .console-body.open {
+      display: grid;
+    }
+
+    .console-pane {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      border-right: 1px solid var(--border);
+    }
+    .console-pane:last-child { border-right: none; }
+
+    .console-pane-head {
+      padding: 5px 10px;
+      background: var(--bg-panel-alt);
+      border-bottom: 1px solid var(--border);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .console-log {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px 10px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .log-entry { word-break: break-word; }
+    .log-entry.info { color: var(--text-muted); }
+    .log-entry.ok { color: var(--emerald); }
+    .log-entry.warn { color: var(--amber); }
+    .log-entry.err { color: var(--rose); }
+
+    .payload-pre {
+      flex: 1;
+      overflow: auto;
+      padding: 8px 10px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--cyan);
+      white-space: pre;
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.78);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 100;
+    }
+
+    .modal-backdrop.open { display: flex; }
+
+    .modal {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      width: 100%;
+      max-width: 680px;
+      max-height: 90vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .modal-head {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 700;
+      font-size: 15px;
+    }
+
+    .modal-body {
+      padding: 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .modal-foot {
+      padding: 12px 16px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .dropzone {
+      border: 2px dashed var(--border-light);
+      border-radius: var(--radius-sm);
+      padding: 18px;
+      text-align: center;
+      color: var(--text-muted);
+      background: var(--bg-input);
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .dropzone.over {
+      border-color: var(--cyan);
+      background: var(--cyan-bg);
+      color: var(--text-main);
+    }
+
+    .import-slot-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 240px;
+      overflow-y: auto;
+      padding: 6px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+    }
+
+    .import-slot-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 5px 8px;
+      background: var(--bg-panel);
+      border-radius: 5px;
+      font-size: 12px;
+    }
+
+    /* Toasts */
+    .toast-stack {
+      position: fixed;
+      bottom: 48px;
+      right: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 200;
+      max-width: 360px;
+      pointer-events: none;
+    }
+
+    .toast {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--cyan);
+      border-radius: var(--radius-sm);
+      padding: 10px 14px;
+      box-shadow: var(--shadow);
+      font-size: 13px;
+      pointer-events: auto;
+      animation: toastIn 0.2s ease-out;
+    }
+    .toast.ok { border-left-color: var(--emerald); }
+    .toast.warn { border-left-color: var(--amber); }
+    .toast.err { border-left-color: var(--rose); }
+
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Mock-Controller Toggle Pill */
+    .mock-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--bg-input);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      cursor: pointer;
+      user-select: none;
+      transition: all 0.15s;
+    }
+    .mock-pill input {
+      width: 14px;
+      height: 14px;
+      accent-color: var(--amber);
+      cursor: pointer;
+    }
+    .mock-pill.active {
+      border-color: rgba(245, 158, 11, 0.6);
+      background: var(--amber-bg);
+      color: var(--amber);
+    }
+
+    /* Interaktives Diff-Vorschau-Modal */
+    .modal-lg {
+      max-width: 860px;
+    }
+
+    .diff-stats-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .diff-warn-box {
+      background: var(--amber-bg);
+      border: 1px solid rgba(245, 158, 11, 0.5);
+      color: var(--amber);
+      border-radius: var(--radius-sm);
+      padding: 9px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      display: none;
+    }
+    .diff-warn-box.show { display: block; }
+
+    .diff-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .diff-tabs {
+      display: inline-flex;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 2px;
+      gap: 2px;
+    }
+
+    .diff-tab-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      padding: 5px 12px;
+      border-radius: 4px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .diff-tab-btn.active {
+      background: var(--cyan-bg);
+      color: var(--cyan);
+    }
+
+    .diff-cards-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-height: 46vh;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+
+    .diff-card {
+      background: var(--bg-panel-alt);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+    }
+    .diff-card.status-modified { border-left: 3px solid var(--cyan); }
+    .diff-card.status-unchanged { border-left: 3px solid var(--text-dim); opacity: 0.78; }
+    .diff-card.status-skipped { border-left: 3px solid var(--rose); }
+
+    .diff-card-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .diff-badge {
+      font-size: 10px;
+      font-weight: 800;
+      padding: 2px 8px;
+      border-radius: 999px;
+      letter-spacing: 0.4px;
+      text-transform: uppercase;
+    }
+    .diff-badge.modified { background: var(--cyan-bg); color: var(--cyan); border: 1px solid rgba(56, 189, 248, 0.45); }
+    .diff-badge.unchanged { background: var(--bg-input); color: var(--text-muted); border: 1px solid var(--border); }
+    .diff-badge.skipped { background: var(--rose-bg); color: var(--rose); border: 1px solid rgba(244, 63, 94, 0.45); }
+
+    .diff-summary-line {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+    .diff-summary-line code {
+      color: var(--text-main);
+      background: var(--bg-input);
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-family: var(--font-mono);
+    }
+
+    .diff-field-list {
+      margin: 6px 0 8px 18px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .diff-field-list code {
+      color: var(--amber);
+      font-family: var(--font-mono);
+    }
+
+    .diff-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11px;
+      margin-top: 6px;
+      background: var(--bg-input);
+      border-radius: 5px;
+      overflow: hidden;
+    }
+    .diff-table th, .diff-table td {
+      padding: 5px 8px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+    }
+    .diff-table th {
+      background: rgba(255, 255, 255, 0.03);
+      color: var(--text-muted);
+      font-weight: 700;
+    }
+    .diff-table tr:last-child td { border-bottom: none; }
+    .diff-type-added { color: var(--emerald); font-weight: 700; }
+    .diff-type-removed { color: var(--rose); font-weight: 700; }
+    .diff-type-changed { color: var(--amber); font-weight: 700; }
+
+    .diff-text-pre {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 12px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--cyan);
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-height: 46vh;
+      overflow-y: auto;
+    }
+
+    /* Responsive Adjustments */
+    @media (max-width: 920px) {
+      .app-shell { max-height: none; }
+      .workspace {
+        grid-template-columns: 1fr;
+        overflow: visible;
+      }
+      .sidebar {
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        max-height: 360px;
+      }
+      .console-body.open {
+        grid-template-columns: 1fr;
+        height: 300px;
+      }
+      .console-pane {
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+      }
+    }
+  </style>
+</head>
+<body>
+<div class="app-shell">
+  <!-- ================= TOP TOOLBAR ================= -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo">GP20</div>
+      <div>
+        <div class="brand-title">GP2040-CE Direct Macro Studio</div>
+        <div class="brand-sub">Offline-fähig &bull; Direkte Controller-API &bull; 60 FPS Frame-Editor</div>
+      </div>
+    </div>
+
+    <div class="toolbar-group">
+      <div class="url-box" title="Basis-URL des GP2040-CE Web Configurators (leer = relativer Pfad)">
+        <span id="connDot" class="status-dot" title="Verbindungsstatus"></span>
+        <label for="baseUrlInput">Board-URL:</label>
+        <input id="baseUrlInput" type="text" placeholder="http://192.168.7.1" />
+      </div>
+
+      <label class="mock-pill" id="mockPill" title="Simuliert einen GP2040-CE Controller im Browser inkl. Custom-Feldern zum Offline-Testen von Live-GET, Diff &amp; Merge">
+        <input type="checkbox" id="chkMockController" />
+        <span>Demo-/Mock-Controller</span>
+      </label>
+
+      <button class="btn btn-cyan" id="btnLoadController" title="GET /api/getMacroAddonOptions">
+        &#8681; Vom Controller laden
+      </button>
+      <button class="btn" id="btnDryRunDiff" title="Live-GET + Diff-Vorschau ohne auf den Controller zu schreiben">
+        &#128269; Diff-Vorschau (Dry-Run)
+      </button>
+      <button class="btn btn-emerald" id="btnSaveAll" title="Live-GET + Diff-Bestätigung + POST /api/setMacroAddonOptions">
+        &#8679; Alle senden
+      </button>
+      <button class="btn btn-amber" id="btnSelectivePush" title="Live-GET + nur markierte Slots überschreiben + Diff-Bestätigung + POST">
+        &#9745; Selektiv überschreiben (<span id="selectedCount">0</span>)
+      </button>
+    </div>
+
+    <div class="toolbar-group">
+      <select id="labelSchemeSelect" class="select-dark" title="Button-Beschriftungsschema">
+        <option value="gp2040">Labels: GP2040 (B1-B4)</option>
+        <option value="ps">Labels: PlayStation (✕○□△)</option>
+        <option value="xinput">Labels: XInput (A B X Y)</option>
+        <option value="fgc">Labels: FGC / Num (1 2 3 4)</option>
+      </select>
+      <button class="btn" id="btnOpenImport">&#128229; Import</button>
+      <button class="btn" id="btnExportAll">&#128228; Export</button>
+      <button class="btn btn-sm" id="btnLoadDemo" title="Demo-Combos laden">Demo</button>
+    </div>
+  </header>
+
+  <!-- ================= MAIN 2-COLUMN WORKSPACE ================= -->
+  <main class="workspace">
+    <!-- LEFT: SLOT LIST -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <div class="sidebar-row">
+          <span style="font-weight:700;">Makro-Slots (<span id="slotCountLabel">16</span>)</span>
+          <div style="display:flex; gap:4px;">
+            <button class="btn btn-xs" data-slot-preset="8">8</button>
+            <button class="btn btn-xs" data-slot-preset="12">12</button>
+            <button class="btn btn-xs" data-slot-preset="16">16</button>
+            <button class="btn btn-xs btn-cyan" id="btnAddSlot" title="Neuen Slot anhängen (max. 32)">+ Slot</button>
+            <button class="btn btn-xs btn-rose" id="btnRemoveSlot" title="Letzten Slot entfernen">&minus;</button>
+          </div>
+        </div>
+        <div class="sidebar-row" style="font-size:11px; color:var(--text-muted);">
+          <span>Auswahl für Selektiv-Sync:</span>
+          <div style="display:flex; gap:4px;">
+            <button class="btn btn-xs" id="btnSelAll">Alle</button>
+            <button class="btn btn-xs" id="btnSelNone">Keine</button>
+            <button class="btn btn-xs" id="btnSelDirty">Geänderte</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="slotList" class="slot-list"></div>
+
+      <div class="sidebar-footer">
+        <label class="check-label" style="font-size:12px;">
+          <input type="checkbox" id="chkBoardLed" />
+          <span>Board-LED bei aktivem Makro (<code>macroBoardLedEnabled</code>)</span>
+        </label>
+        <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--text-muted);">
+          <span>Tipp: Slots per Drag &amp; Drop sortieren</span>
+          <span id="sidebarBytes">0 B</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- RIGHT: VISUAL EDITOR -->
+    <section class="editor" id="editorPane">
+      <!-- Slot Properties Card -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">
+            <span class="badge badge-cyan" id="editorSlotBadge">Slot #1</span>
+            <span id="editorSlotHeading">Makro-Konfiguration</span>
+          </div>
+          <div style="display:flex; flex-wrap:wrap; gap:6px;">
+            <button class="btn btn-sm btn-emerald" id="btnPushSingleSlot" title="Nur diesen Slot per Live-Merge auf den Controller schreiben">
+              &#8679; Nur diesen Slot senden
+            </button>
+            <button class="btn btn-sm btn-amber" id="btnMirrorSlot" title="Tauscht LEFT (Bit 18) und RIGHT (Bit 19) in allen Steps">
+              &#8646; P1 &harr; P2 spiegeln
+            </button>
+            <button class="btn btn-sm" id="btnDupSlotEditor" title="Slot in nächsten freien Slot duplizieren">
+              &#10697; Duplizieren
+            </button>
+            <button class="btn btn-sm" id="btnExportSingleSlot" title="Nur diesen Slot als JSON exportieren">
+              &#128228; Slot-JSON
+            </button>
+            <button class="btn btn-sm btn-rose" id="btnClearSlotEditor" title="Alle Steps dieses Slots leeren">
+              &#128465; Leeren
+            </button>
+          </div>
+        </div>
+
+        <div class="settings-grid">
+          <div class="field">
+            <label for="inpMacroLabel">Makro-Label</label>
+            <input type="text" id="inpMacroLabel" class="input-dark" maxlength="64" placeholder="z.B. Hadouken 236+P" />
+          </div>
+          <div class="field">
+            <label for="selMacroType">Trigger-Modus</label>
+            <select id="selMacroType" class="select-dark">
+              <option value="1">1 &ndash; Press (Einmalig)</option>
+              <option value="2">2 &ndash; Hold Repeat (Halten)</option>
+              <option value="3">3 &ndash; Toggle (An/Aus)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="selTriggerButton">Trigger-Button</label>
+            <select id="selTriggerButton" class="select-dark"></select>
+          </div>
+        </div>
+
+        <div class="toggle-row">
+          <label class="check-label">
+            <input type="checkbox" id="chkEnabled" />
+            <span>Aktiv (<code>enabled</code>)</span>
+          </label>
+          <label class="check-label">
+            <input type="checkbox" id="chkExclusive" />
+            <span>Exklusiv (<code>exclusive</code>)</span>
+          </label>
+          <label class="check-label">
+            <input type="checkbox" id="chkInterruptible" />
+            <span>Unterbrechbar (<code>interruptible</code>)</span>
+          </label>
+          <label class="check-label">
+            <input type="checkbox" id="chkShowFrames" />
+            <span>Eingabe in 60-FPS-Frames (<code>showFrames</code>)</span>
+          </label>
+          <label class="check-label">
+            <input type="checkbox" id="chkUseTriggerBtn" />
+            <span>Trigger-Button nutzen (<code>useMacroTriggerButton</code>)</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- 60-FPS Timeline Card -->
+      <div class="card">
+        <div class="timeline-wrap">
+          <div class="timeline-legend">
+            <div>
+              <strong>60-FPS Zeitleiste</strong>
+              <span style="margin-left:8px;">(1 Frame = 16,666 ms = 16666 &micro;s)</span>
+            </div>
+            <div style="display:flex; gap:12px; align-items:center;">
+              <span class="badge badge-cyan" id="tlTotalFrames">0.0 Frames</span>
+              <span class="badge" id="tlTotalMs">0.0 ms</span>
+              <span class="badge" id="tlStepCount">0 Steps</span>
+            </div>
+          </div>
+          <div id="timelineTrack" class="timeline-track"></div>
+        </div>
+      </div>
+
+      <!-- Steps Editor Card -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">
+            <span>Input-Sequenz (<code>macroInputs</code>)</span>
+          </div>
+          <div style="display:flex; flex-wrap:wrap; gap:6px;">
+            <button class="btn btn-sm btn-cyan" id="btnAddStep">+ Step hinzufügen</button>
+            <button class="btn btn-sm btn-amber" id="btnRoundFrames" title="Rundet alle Hold- & Wait-Zeiten auf ganze Vielfache von 16666 µs">
+              &#9201; Alle Steps auf 60-FPS-Frames runden
+            </button>
+          </div>
+        </div>
+
+        <div id="stepsList" class="steps-list"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ================= BOTTOM COLLAPSIBLE API / PAYLOAD CONSOLE ================= -->
+  <footer class="console-bar">
+    <div class="console-header" id="consoleToggle">
+      <div style="display:flex; align-items:center; gap:10px;">
+        <span id="consoleChevron">&#9650;</span>
+        <strong>API- &amp; Payload-Konsole</strong>
+        <span id="consoleLastMsg" style="color:var(--text-muted);">Bereit.</span>
+      </div>
+      <div style="display:flex; align-items:center; gap:12px;">
+        <span class="badge" id="payloadSizeBadge">Payload: 0 Bytes</span>
+        <span style="color:var(--text-dim);">Klicken zum Auf-/Zuklappen</span>
+      </div>
+    </div>
+    <div class="console-body" id="consoleBody">
+      <div class="console-pane">
+        <div class="console-pane-head">
+          <span>Aktivitäts-Log</span>
+          <button class="btn btn-xs" id="btnClearLog">Log leeren</button>
+        </div>
+        <div id="consoleLog" class="console-log"></div>
+      </div>
+      <div class="console-pane">
+        <div class="console-pane-head">
+          <span>Aktuelle GP2040-CE JSON-Payload (Vorschau)</span>
+          <button class="btn btn-xs btn-cyan" id="btnCopyPayload">JSON kopieren</button>
+        </div>
+        <pre id="payloadPreview" class="payload-pre"></pre>
+      </div>
+    </div>
+  </footer>
+</div>
+
+<!-- ================= IMPORT MODAL ================= -->
+<div class="modal-backdrop" id="importModal">
+  <div class="modal">
+    <div class="modal-head">
+      <span>JSON Importieren (Gesamt oder Selektiv)</span>
+      <button class="icon-btn" id="btnCloseImport">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="dropzone" id="importDropzone">
+        <strong>JSON-Datei hier ablegen</strong> oder klicken zum Auswählen<br />
+        <span style="font-size:12px;">Unterstützt <code>macroAddonOptions</code>, volle GP2040-CE-Backups &amp; Einzel-Slot-JSON</span>
+        <input type="file" id="importFileInput" accept=".json,application/json" style="display:none;" />
+      </div>
+
+      <div class="field">
+        <label for="importTextArea">Oder JSON direkt einfügen:</label>
+        <textarea id="importTextArea" class="input-dark" rows="5" style="font-family:var(--font-mono); font-size:12px;" placeholder='{"macroList":[...]}'></textarea>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <button class="btn btn-sm btn-cyan" id="btnParseImport">JSON analysieren</button>
+        <span id="importDetectInfo" style="font-size:12px; color:var(--text-muted);"></span>
+      </div>
+
+      <div id="importPreviewSection" style="display:none; flex-direction:column; gap:8px;">
+        <div style="font-size:12px; font-weight:700; color:var(--emerald);">
+          Erkannte Slots (für selektiven Import Ziel-Slot wählen):
+        </div>
+        <div id="importSlotList" class="import-slot-list"></div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" id="btnCancelImport">Abbrechen</button>
+      <button class="btn btn-amber" id="btnImportSelective" disabled>Selektiv importieren</button>
+      <button class="btn btn-emerald" id="btnImportReplaceAll" disabled>Alle Slots ersetzen</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= OFFLINE / CORS FALLBACK MODAL ================= -->
+<div class="modal-backdrop" id="fallbackModal">
+  <div class="modal">
+    <div class="modal-head">
+      <span style="color:var(--amber);">&#9888; Controller nicht erreichbar / CORS-Hinweis</span>
+      <button class="icon-btn" id="btnCloseFallback">&times;</button>
+    </div>
+    <div class="modal-body">
+      <p id="fallbackReason" style="font-size:13px;"></p>
+      <p style="font-size:12px; color:var(--text-muted);">
+        Hinweis: Wenn diese Datei über <code>file://</code> oder GitHub Pages geöffnet wird, blockieren Browser oft direkte HTTP-Anfragen an <code>http://192.168.7.1</code> (CORS / Mixed Content). Tipp: Aktiviere oben den <strong>Demo-/Mock-Controller</strong> zum Offline-Testen oder kopiere die erzeugte JSON-Payload hier:
+      </p>
+      <textarea id="fallbackJsonArea" class="input-dark" rows="8" readonly style="font-family:var(--font-mono); font-size:11px; color:var(--cyan);"></textarea>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" id="btnFallbackClose">Schließen</button>
+      <button class="btn btn-cyan" id="btnFallbackCopy">JSON kopieren</button>
+      <button class="btn btn-emerald" id="btnFallbackDownload">Als Datei herunterladen</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= INTERAKTIVES DIFF-VORSCHAU-BESTÄTIGUNGSMODAL ================= -->
+<div class="modal-backdrop" id="diffModal">
+  <div class="modal modal-lg">
+    <div class="modal-head">
+      <span id="diffModalTitle">&#128269; Diff-Vorschau vor dem Schreiben</span>
+      <button class="icon-btn" id="btnCloseDiffX">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="diff-stats-bar" id="diffStatsBar"></div>
+      <div class="diff-warn-box" id="diffWarnBox"></div>
+
+      <div class="diff-controls">
+        <div class="diff-tabs">
+          <button type="button" class="diff-tab-btn active" id="btnDiffTabVisual">Visueller Diff</button>
+          <button type="button" class="diff-tab-btn" id="btnDiffTabText">Klartext-Diff (kopierbar)</button>
+        </div>
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+          <label class="check-label" style="font-size:12px;">
+            <input type="checkbox" id="chkDiffOnlyModified" />
+            <span>Nur geänderte Slots anzeigen</span>
+          </label>
+          <button type="button" class="btn btn-xs btn-cyan" id="btnCopyDiffText">&#128203; Klartext kopieren</button>
+        </div>
+      </div>
+
+      <div id="diffVisualContainer" class="diff-cards-wrap"></div>
+      <pre id="diffTextContainer" class="diff-text-pre" style="display:none;"></pre>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn" id="btnDiffCancel">Abbrechen</button>
+      <button type="button" class="btn btn-emerald" id="btnDiffConfirm">&#8679; Jetzt auf Controller schreiben</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= TOAST CONTAINER ================= -->
+<div id="toastStack" class="toast-stack"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* =====================================================================
+     1. KONSTANTEN & GP2040-CE BITMASK-DEFINITIONEN (32-bit unsigned)
+     ===================================================================== */
+  const FRAME_US = 16666; // 1 Frame bei 60 FPS = 16,666 ms
+  const STORAGE_KEY = "gp2040_direct_macro_studio_v1";
+  const MAX_SLOTS = 32;
+
+  // Exakte GP2040-CE Bitmasks (immer >>> 0 verwenden)
+  const BUTTON_DEFS = [
+    // D-Pad (Bits 16..19)
+    { key: "UP",    bit: (1 << 16) >>> 0, group: "dir" },
+    { key: "DOWN",  bit: (1 << 17) >>> 0, group: "dir" },
+    { key: "LEFT",  bit: (1 << 18) >>> 0, group: "dir" },
+    { key: "RIGHT", bit: (1 << 19) >>> 0, group: "dir" },
+    // Action Buttons (Bits 0..7)
+    { key: "B1",    bit: (1 << 0) >>> 0,  group: "act" },
+    { key: "B2",    bit: (1 << 1) >>> 0,  group: "act" },
+    { key: "B3",    bit: (1 << 2) >>> 0,  group: "act" },
+    { key: "B4",    bit: (1 << 3) >>> 0,  group: "act" },
+    { key: "L1",    bit: (1 << 4) >>> 0,  group: "act" },
+    { key: "R1",    bit: (1 << 5) >>> 0,  group: "act" },
+    { key: "L2",    bit: (1 << 6) >>> 0,  group: "act" },
+    { key: "R2",    bit: (1 << 7) >>> 0,  group: "act" },
+    // System / Aux Buttons (Bits 8..13)
+    { key: "S1",    bit: (1 << 8) >>> 0,  group: "sys" },
+    { key: "S2",    bit: (1 << 9) >>> 0,  group: "sys" },
+    { key: "L3",    bit: (1 << 10) >>> 0, group: "sys" },
+    { key: "R3",    bit: (1 << 11) >>> 0, group: "sys" },
+    { key: "A1",    bit: (1 << 12) >>> 0, group: "sys" },
+    { key: "A2",    bit: (1 << 13) >>> 0, group: "sys" }
+  ];
+
+  // Alle Trigger-Button-Optionen (inkl. A3/A4 falls vom Controller genutzt)
+  const TRIGGER_BUTTON_DEFS = [
+    { key: "NONE", bit: 0 },
+    ...BUTTON_DEFS,
+    { key: "A3", bit: (1 << 14) >>> 0 },
+    { key: "A4", bit: (1 << 15) >>> 0 }
+  ];
+
+  const BIT_LEFT  = (1 << 18) >>> 0;
+  const BIT_RIGHT = (1 << 19) >>> 0;
+
+  // Umschaltbare Beschriftungsschemata
+  const LABEL_SCHEMES = {
+    gp2040: {
+      NONE: "Kein Button (0)",
+      UP: "↑", DOWN: "↓", LEFT: "←", RIGHT: "→",
+      B1: "B1", B2: "B2", B3: "B3", B4: "B4",
+      L1: "L1", R1: "R1", L2: "L2", R2: "R2",
+      S1: "S1", S2: "S2", L3: "L3", R3: "R3",
+      A1: "A1", A2: "A2", A3: "A3", A4: "A4"
+    },
+    ps: {
+      NONE: "Kein Button (0)",
+      UP: "↑", DOWN: "↓", LEFT: "←", RIGHT: "→",
+      B1: "✕", B2: "○", B3: "□", B4: "△",
+      L1: "L1", R1: "R1", L2: "L2", R2: "R2",
+      S1: "Share", S2: "Opt", L3: "L3", R3: "R3",
+      A1: "PS", A2: "TP", A3: "A3", A4: "A4"
+    },
+    xinput: {
+      NONE: "Kein Button (0)",
+      UP: "↑", DOWN: "↓", LEFT: "←", RIGHT: "→",
+      B1: "A", B2: "B", B3: "X", B4: "Y",
+      L1: "LB", R1: "RB", L2: "LT", R2: "RT",
+      S1: "Back", S2: "Start", L3: "LS", R3: "RS",
+      A1: "Guide", A2: "Cap", A3: "A3", A4: "A4"
+    },
+    fgc: {
+      NONE: "Kein Button (0)",
+      UP: "8↑", DOWN: "2↓", LEFT: "4←", RIGHT: "6→",
+      B1: "1", B2: "2", B3: "3", B4: "4",
+      L1: "L1", R1: "R1", L2: "L2", R2: "R2",
+      S1: "Sel", S2: "Str", L3: "L3", R3: "R3",
+      A1: "Home", A2: "A2", A3: "A3", A4: "A4"
+    }
+  };
+
+  /* =====================================================================
+     2. ANWENDUNGSZUSTAND (STATE)
+     ===================================================================== */
+  let state = {
+    baseUrl: detectDefaultBaseUrl(),
+    labelScheme: "gp2040",
+    mockMode: false,
+    activeSlotIndex: 0,
+    selectedSlots: new Set(),     // Indizes für selektives Überschreiben
+    dirtySlots: new Set(),        // Lokal geänderte Slot-Indizes
+    // Rohdaten-Container (erhält unbekannte Top-Level-Felder vom Controller!)
+    config: {
+      macroList: [],
+      macroBoardLedEnabled: 1
+    }
+  };
+
+  // Zustand für Import-Modal & Diff-Modal
+  let parsedImport = null;
+  let activeDiffState = {
+    diff: null,
+    isDryRun: false,
+    resolve: null
+  };
+  let mockControllerStore = null;
+  let macroApi = null;
+
+  /* =====================================================================
+     2b. INTEGRIERTE GP2040MacroAPI-KLASSE & DEMO-/MOCK-CONTROLLER
+     ===================================================================== */
+  const EmbeddedGP2040MacroAPI = (function () {
+    const MAX_PAYLOAD_WARN = 16384; // 16 KB Warn-Schwelle für RP2040/RP2350 lwIP HTTP-POST-Buffer
+
+    function deepClone(obj) {
+      return obj == null ? obj : JSON.parse(JSON.stringify(obj));
+    }
+
+    function normalizeStep(step) {
+      const safe = step && typeof step === "object" ? Object.assign({}, step) : {};
+      return Object.assign({}, safe, {
+        buttonMask: (Number(safe.buttonMask) || 0) >>> 0,
+        duration: Math.max(0, Math.round(Number(safe.duration) || 0)),
+        waitDuration: Math.max(0, Math.round(Number(safe.waitDuration) || 0))
+      });
+    }
+
+    function summarizeSlot(slot) {
+      const inputs = Array.isArray(slot && slot.macroInputs) ? slot.macroInputs : [];
+      let totalUs = 0;
+      for (let i = 0; i < inputs.length; i++) {
+        totalUs += Math.max(0, Number(inputs[i].duration) || 0);
+        totalUs += Math.max(0, Number(inputs[i].waitDuration) || 0);
+      }
+      return {
+        macroLabel: (slot && typeof slot.macroLabel === "string") ? slot.macroLabel : "",
+        enabled: Boolean(slot && slot.enabled),
+        exclusive: Boolean(slot && slot.exclusive),
+        interruptible: Boolean(slot && slot.interruptible),
+        showFrames: Boolean(slot && slot.showFrames),
+        macroType: Number(slot && slot.macroType) || 1,
+        useMacroTriggerButton: Boolean(slot && slot.useMacroTriggerButton),
+        macroTriggerButton: (Number(slot && slot.macroTriggerButton) || 0) >>> 0,
+        stepCount: inputs.length,
+        totalUs: totalUs,
+        totalFrames60: +(totalUs / FRAME_US).toFixed(1)
+      };
+    }
+
+    function compareSteps(beforeInputs, afterInputs) {
+      const a = Array.isArray(beforeInputs) ? beforeInputs : [];
+      const b = Array.isArray(afterInputs) ? afterInputs : [];
+      const maxLen = Math.max(a.length, b.length);
+      const diffs = [];
+      for (let i = 0; i < maxLen; i++) {
+        const prev = a[i] ? normalizeStep(a[i]) : null;
+        const next = b[i] ? normalizeStep(b[i]) : null;
+        if (!prev && next) {
+          diffs.push({ stepIndex: i, type: "added", before: null, after: next });
+        } else if (prev && !next) {
+          diffs.push({ stepIndex: i, type: "removed", before: prev, after: null });
+        } else if (
+          prev.buttonMask !== next.buttonMask ||
+          prev.duration !== next.duration ||
+          prev.waitDuration !== next.waitDuration
+        ) {
+          diffs.push({ stepIndex: i, type: "changed", before: prev, after: next });
+        }
+      }
+      return diffs;
+    }
+
+    function compareSlots(beforeSlot, afterSlot) {
+      const beforeSum = summarizeSlot(beforeSlot);
+      const afterSum = summarizeSlot(afterSlot);
+      const knownFields = [
+        "macroLabel", "enabled", "exclusive", "interruptible",
+        "showFrames", "macroType", "useMacroTriggerButton", "macroTriggerButton"
+      ];
+      const fieldChanges = [];
+      knownFields.forEach(function (key) {
+        if (beforeSum[key] !== afterSum[key]) {
+          fieldChanges.push({ field: key, before: beforeSum[key], after: afterSum[key] });
+        }
+      });
+
+      // Auch unbekannte / custom Slot-Felder vergleichen
+      const knownSet = new Set(knownFields.concat(["macroInputs"]));
+      const allKeys = new Set(Object.keys(beforeSlot || {}).concat(Object.keys(afterSlot || {})));
+      allKeys.forEach(function (key) {
+        if (knownSet.has(key)) return;
+        const bVal = JSON.stringify(beforeSlot ? beforeSlot[key] : undefined);
+        const aVal = JSON.stringify(afterSlot ? afterSlot[key] : undefined);
+        if (bVal !== aVal) {
+          fieldChanges.push({
+            field: key,
+            before: beforeSlot ? beforeSlot[key] : undefined,
+            after: afterSlot ? afterSlot[key] : undefined
+          });
+        }
+      });
+
+      const stepChanges = compareSteps(
+        beforeSlot && beforeSlot.macroInputs,
+        afterSlot && afterSlot.macroInputs
+      );
+
+      return {
+        status: (fieldChanges.length > 0 || stepChanges.length > 0) ? "modified" : "unchanged",
+        before: beforeSum,
+        after: afterSum,
+        fieldChanges: fieldChanges,
+        stepChanges: stepChanges
+      };
+    }
+
+    class GP2040MacroAPI {
+      constructor(opts) {
+        const cfg = opts || {};
+        this.baseUrl = String(cfg.baseUrl || "").trim().replace(/\/+$/, "");
+        this.timeoutMs = Number(cfg.timeoutMs) > 0 ? Number(cfg.timeoutMs) : 8000;
+        this.maxPayloadBytesWarn = Number(cfg.maxPayloadBytesWarn) > 0 ? Number(cfg.maxPayloadBytesWarn) : MAX_PAYLOAD_WARN;
+        this.fetchImpl = cfg.fetch || window.fetch.bind(window);
+        this.inFlight = false;
+      }
+
+      setBaseUrl(url) {
+        this.baseUrl = String(url || "").trim().replace(/\/+$/, "");
+      }
+
+      setFetchImpl(fn) {
+        this.fetchImpl = fn || window.fetch.bind(window);
+      }
+
+      async _request(path, options) {
+        if (this.inFlight) {
+          throw new Error("Ein API-Request läuft bereits (parallele Requests werden zum Schutz des Controllers blockiert).");
+        }
+        this.inFlight = true;
+        const controller = new AbortController();
+        const timer = setTimeout(function () { controller.abort(); }, this.timeoutMs);
+        try {
+          const opts = options || {};
+          const res = await this.fetchImpl(this.baseUrl + path, Object.assign({}, opts, {
+            signal: controller.signal,
+            headers: Object.assign(
+              { "Accept": "application/json" },
+              opts.body ? { "Content-Type": "application/json" } : {},
+              opts.headers || {}
+            )
+          }));
+          const text = await res.text();
+          if (!res.ok) {
+            throw new Error("HTTP " + res.status + " bei " + path + (text ? ": " + text.slice(0, 180) : ""));
+          }
+          return text && text.trim() ? JSON.parse(text) : {};
+        } catch (err) {
+          if (err && err.name === "AbortError") {
+            throw new Error("Timeout (" + this.timeoutMs + " ms) bei " + path + " – Controller erreichbar?");
+          }
+          throw err;
+        } finally {
+          clearTimeout(timer);
+          this.inFlight = false;
+        }
+      }
+
+      async getLiveOptions() {
+        const data = await this._request("/api/getMacroAddonOptions", { method: "GET" });
+        if (!data || !Array.isArray(data.macroList)) {
+          throw new Error("Antwort enthält kein gültiges macroList-Array.");
+        }
+        return data;
+      }
+
+      buildMergeAndDiff(liveData, localSlots, selectedIndices, extraTopLevel) {
+        const uniqueIndices = Array.from(new Set(selectedIndices.map(Number)))
+          .filter(function (n) { return Number.isInteger(n); })
+          .sort(function (a, b) { return a - b; });
+
+        const mergedList = deepClone(liveData.macroList);
+        const maxLive = mergedList.length;
+        const slotDiffs = [];
+        const updatedIndices = [];
+        const unchangedIndices = [];
+        const skippedIndices = [];
+
+        uniqueIndices.forEach(function (idx) {
+          if (idx < 0 || idx >= maxLive) {
+            skippedIndices.push(idx);
+            slotDiffs.push({
+              index: idx,
+              slotNumber: idx + 1,
+              status: "skipped",
+              reason: "Slot existiert auf dem Controller nicht (Max: " + maxLive + ").",
+              before: null,
+              after: null,
+              fieldChanges: [],
+              stepChanges: []
+            });
+            return;
+          }
+          const localSlot = localSlots && localSlots[idx];
+          if (!localSlot) {
+            skippedIndices.push(idx);
+            slotDiffs.push({
+              index: idx,
+              slotNumber: idx + 1,
+              status: "skipped",
+              reason: "Kein lokaler Slot für Index " + idx + " vorhanden.",
+              before: summarizeSlot(liveData.macroList[idx]),
+              after: null,
+              fieldChanges: [],
+              stepChanges: []
+            });
+            return;
+          }
+
+          const beforeSlot = liveData.macroList[idx];
+          const clonedLocal = deepClone(localSlot);
+          // Unbekannte Controller-Slot-Felder (z.B. customMirrorGpio) bleiben erhalten!
+          const mergedSlot = Object.assign({}, deepClone(beforeSlot), clonedLocal, {
+            macroInputs: Array.isArray(clonedLocal.macroInputs)
+              ? clonedLocal.macroInputs.map(normalizeStep)
+              : deepClone(beforeSlot.macroInputs || [])
+          });
+
+          const cmp = compareSlots(beforeSlot, mergedSlot);
+          mergedList[idx] = mergedSlot;
+          if (cmp.status === "unchanged") {
+            unchangedIndices.push(idx);
+          }
+          updatedIndices.push(idx);
+
+          slotDiffs.push({
+            index: idx,
+            slotNumber: idx + 1,
+            status: cmp.status,
+            before: cmp.before,
+            after: cmp.after,
+            fieldChanges: cmp.fieldChanges,
+            stepChanges: cmp.stepChanges
+          });
+        });
+
+        // Unbekannte Top-Level-Felder (z.B. macroPin, customFirmwareTag) bleiben erhalten!
+        const payload = Object.assign({}, deepClone(liveData), extraTopLevel || {}, {
+          macroList: mergedList
+        });
+        const body = JSON.stringify(payload); // kompakt ohne Whitespace
+        const payloadBytes = getByteLength(body);
+        const modifiedCount = slotDiffs.filter(function (d) { return d.status === "modified"; }).length;
+
+        return {
+          payload: payload,
+          body: body,
+          payloadBytes: payloadBytes,
+          payloadWarning: payloadBytes > this.maxPayloadBytesWarn
+            ? "Achtung: Payload überschreitet 16 KB (" + payloadBytes.toLocaleString("de-DE") + " Bytes). Der RP2040/RP2350 lwIP HTTP-POST-Buffer könnte große Requests ablehnen."
+            : null,
+          controllerSlotCount: maxLive,
+          selectedIndices: uniqueIndices,
+          updatedIndices: updatedIndices,
+          unchangedIndices: unchangedIndices,
+          skippedIndices: skippedIndices,
+          modifiedCount: modifiedCount,
+          slotDiffs: slotDiffs
+        };
+      }
+
+      async previewDiff(localSlots, selectedIndices, extraTopLevel) {
+        const liveData = await this.getLiveOptions();
+        return this.buildMergeAndDiff(liveData, localSlots, selectedIndices, extraTopLevel);
+      }
+
+      async pushSelectedSlots(localSlots, selectedIndices, options) {
+        const opts = options || {};
+        const liveData = await this.getLiveOptions();
+        const diff = this.buildMergeAndDiff(liveData, localSlots, selectedIndices, opts.extraTopLevel);
+
+        if (diff.updatedIndices.length === 0) {
+          return {
+            pushed: false,
+            aborted: false,
+            reason: "Keiner der gewählten Slots existiert auf dem Controller (Max: " + diff.controllerSlotCount + ").",
+            diff: diff
+          };
+        }
+
+        if (typeof opts.onBeforePush === "function") {
+          const proceed = await opts.onBeforePush(diff);
+          if (proceed === false) {
+            return { pushed: false, aborted: true, reason: "Vorgang im Diff-Modal abgebrochen.", diff: diff };
+          }
+        }
+
+        const response = await this._request("/api/setMacroAddonOptions", {
+          method: "POST",
+          body: diff.body
+        });
+
+        return {
+          pushed: true,
+          aborted: false,
+          response: response,
+          updatedIndices: diff.updatedIndices,
+          skippedIndices: diff.skippedIndices,
+          payloadBytes: diff.payloadBytes,
+          diff: diff
+        };
+      }
+
+      formatDiffText(diff) {
+        if (!diff || !Array.isArray(diff.slotDiffs)) return "Kein Diff vorhanden.";
+        const lines = [
+          "GP2040-CE Diff-Vorschau",
+          "Geändert: " + diff.modifiedCount +
+            " | Unverändert: " + diff.unchangedIndices.length +
+            " | Übersprungen: " + diff.skippedIndices.length +
+            " | Payload: " + diff.payloadBytes + " Bytes"
+        ];
+        if (diff.payloadWarning) lines.push("WARNUNG: " + diff.payloadWarning);
+        lines.push("================================================================");
+
+        diff.slotDiffs.forEach(function (entry) {
+          if (entry.status === "skipped") {
+            lines.push("[Slot #" + entry.slotNumber + "] ÜBERSPRUNGEN: " + entry.reason);
+            return;
+          }
+          const lblOld = entry.before.macroLabel || "(ohne Namen)";
+          const lblNew = entry.after.macroLabel || "(ohne Namen)";
+          if (entry.status === "unchanged") {
+            lines.push("[Slot #" + entry.slotNumber + "] UNVERÄNDERT: \"" + lblNew + "\" (" + entry.after.stepCount + " Steps / " + entry.after.totalFrames60 + "f)");
+            return;
+          }
+          lines.push(
+            "[Slot #" + entry.slotNumber + "] GEÄNDERT: \"" + lblOld + "\" -> \"" + lblNew + "\" " +
+            "(" + entry.before.stepCount + " Steps/" + entry.before.totalFrames60 + "f -> " +
+            entry.after.stepCount + " Steps/" + entry.after.totalFrames60 + "f)"
+          );
+          entry.fieldChanges.forEach(function (fc) {
+            lines.push("   * Feld " + fc.field + ": " + JSON.stringify(fc.before) + " -> " + JSON.stringify(fc.after));
+          });
+          entry.stepChanges.forEach(function (sc) {
+            const bTxt = sc.before
+              ? formatMaskSummary(sc.before.buttonMask) + " (" + (sc.before.duration / FRAME_US).toFixed(1) + "f / w " + (sc.before.waitDuration / FRAME_US).toFixed(1) + "f)"
+              : "—";
+            const aTxt = sc.after
+              ? formatMaskSummary(sc.after.buttonMask) + " (" + (sc.after.duration / FRAME_US).toFixed(1) + "f / w " + (sc.after.waitDuration / FRAME_US).toFixed(1) + "f)"
+              : "—";
+            lines.push("   * Step #" + (sc.stepIndex + 1) + " [" + sc.type + "]: " + bTxt + " -> " + aTxt);
+          });
+        });
+        return lines.join("\n");
+      }
+    }
+
+    return GP2040MacroAPI;
+  })();
+
+  function initMockControllerStore() {
+    const demo = createDemoConfig();
+    // Simulierte unbekannte Top-Level- und Slot-Felder zur Überprüfung des Feld-Erhalts
+    demo.macroPin = 22;
+    demo.customFirmwareTag = "dirtybeatz-gp2040-mock";
+    demo.macroList[0].customMirrorGpio = 14;
+    demo.macroList[1].customMirrorGpio = 15;
+    // Slot 3 als bereits vorhandenes Controller-Makro
+    demo.macroList[2] = normalizeSlot({
+      enabled: 1,
+      exclusive: 1,
+      interruptible: 1,
+      showFrames: 1,
+      macroType: 1,
+      useMacroTriggerButton: 1,
+      macroTriggerButton: (1 << 6) >>> 0, // L2
+      macroLabel: "Controller-Original: Shoryuken (623+B2)",
+      customMirrorGpio: 16,
+      macroInputs: [
+        { buttonMask: (1 << 19) >>> 0, duration: FRAME_US * 2, waitDuration: 0 },
+        { buttonMask: (1 << 17) >>> 0, duration: FRAME_US * 2, waitDuration: 0 },
+        { buttonMask: ((1 << 17) | (1 << 19) | (1 << 1)) >>> 0, duration: FRAME_US * 3, waitDuration: 0 }
+      ]
+    }, 2);
+    mockControllerStore = demo;
+  }
+
+  function createMockFetch() {
+    return async function (url, options) {
+      if (!mockControllerStore) initMockControllerStore();
+      await new Promise(function (r) { setTimeout(r, 120); });
+      const method = (options && options.method) || "GET";
+      if (String(url).includes("/api/getMacroAddonOptions") && method === "GET") {
+        const bodyText = JSON.stringify(mockControllerStore);
+        return { ok: true, status: 200, statusText: "OK", text: async function () { return bodyText; } };
+      }
+      if (String(url).includes("/api/setMacroAddonOptions") && method === "POST") {
+        const parsed = JSON.parse(options.body || "{}");
+        mockControllerStore = parsed;
+        return { ok: true, status: 200, statusText: "OK", text: async function () { return JSON.stringify({ status: "ok", mock: true }); } };
+      }
+      return { ok: false, status: 404, statusText: "Not Found", text: async function () { return "Mock 404"; } };
+    };
+  }
+
+  function getMacroApi() {
+    if (!macroApi) {
+      const ApiClass = (typeof window.GP2040MacroAPI === "function") ? window.GP2040MacroAPI : EmbeddedGP2040MacroAPI;
+      macroApi = new ApiClass({ baseUrl: state.baseUrl, timeoutMs: 8000 });
+    }
+    macroApi.setBaseUrl(state.baseUrl);
+    if (typeof macroApi.setFetchImpl === "function") {
+      macroApi.setFetchImpl(state.mockMode ? createMockFetch() : window.fetch.bind(window));
+    }
+    return macroApi;
+  }
+
+  /* =====================================================================
+     3. HILFSFUNKTIONEN (DATENMODELL, BIT-OPS, FORMATIERUNG)
+     ===================================================================== */
+  function detectDefaultBaseUrl() {
+    try {
+      const proto = window.location.protocol;
+      const host = (window.location.hostname || "").toLowerCase();
+      const isHttp = proto === "http:" || proto === "https:";
+      const isExternal =
+        !host ||
+        host.includes("github.io") ||
+        host.includes("googleusercontent") ||
+        host.includes("localhost") ||
+        host === "127.0.0.1";
+      if (isHttp && !isExternal) {
+        return ""; // Relativer Pfad direkt auf dem GP2040-CE Board
+      }
+    } catch (e) {
+      // Fallback
+    }
+    return "http://192.168.7.1";
+  }
+
+  function createEmptySlot(index) {
+    return {
+      enabled: 0,
+      exclusive: 1,
+      interruptible: 1,
+      showFrames: 1,
+      macroType: 1,
+      useMacroTriggerButton: 0,
+      macroTriggerButton: 0,
+      macroLabel: "Makro " + (index + 1),
+      macroInputs: []
+    };
+  }
+
+  function normalizeSlot(raw, index) {
+    const base = createEmptySlot(index);
+    const merged = Object.assign({}, raw || {});
+    merged.enabled = merged.enabled ? 1 : 0;
+    merged.exclusive = merged.exclusive !== undefined ? (merged.exclusive ? 1 : 0) : base.exclusive;
+    merged.interruptible = merged.interruptible !== undefined ? (merged.interruptible ? 1 : 0) : base.interruptible;
+    merged.showFrames = merged.showFrames !== undefined ? (merged.showFrames ? 1 : 0) : base.showFrames;
+    merged.macroType = [1, 2, 3].includes(Number(merged.macroType)) ? Number(merged.macroType) : 1;
+    merged.useMacroTriggerButton = merged.useMacroTriggerButton ? 1 : 0;
+    merged.macroTriggerButton = (Number(merged.macroTriggerButton) || 0) >>> 0;
+    merged.macroLabel = typeof merged.macroLabel === "string" ? merged.macroLabel : base.macroLabel;
+    merged.macroInputs = Array.isArray(merged.macroInputs)
+      ? merged.macroInputs.map(function (inp) {
+          return {
+            buttonMask: (Number(inp && inp.buttonMask) || 0) >>> 0,
+            duration: Math.max(0, Math.round(Number(inp && inp.duration) || 0)),
+            waitDuration: Math.max(0, Math.round(Number(inp && inp.waitDuration) || 0))
+          };
+        })
+      : [];
+    return merged;
+  }
+
+  function createDemoConfig() {
+    const list = [];
+    for (let i = 0; i < 16; i++) {
+      list.push(createEmptySlot(i));
+    }
+
+    // Demo Slot 1: Hadouken (236 + B1)
+    list[0] = normalizeSlot({
+      enabled: 1,
+      exclusive: 1,
+      interruptible: 1,
+      showFrames: 1,
+      macroType: 1,
+      useMacroTriggerButton: 1,
+      macroTriggerButton: (1 << 5) >>> 0, // R1
+      macroLabel: "Hadouken (236+B1)",
+      macroInputs: [
+        { buttonMask: (1 << 17) >>> 0, duration: FRAME_US * 2, waitDuration: 0 },
+        { buttonMask: ((1 << 17) | (1 << 19)) >>> 0, duration: FRAME_US * 2, waitDuration: 0 },
+        { buttonMask: ((1 << 19) | (1 << 0)) >>> 0, duration: FRAME_US * 3, waitDuration: FRAME_US * 2 }
+      ]
+    }, 0);
+
+    // Demo Slot 2: Dash + Throw (6, 6 + B1+B3)
+    list[1] = normalizeSlot({
+      enabled: 1,
+      exclusive: 1,
+      interruptible: 1,
+      showFrames: 1,
+      macroType: 1,
+      useMacroTriggerButton: 1,
+      macroTriggerButton: (1 << 4) >>> 0, // L1
+      macroLabel: "Dash Grab (66 + B1+B3)",
+      macroInputs: [
+        { buttonMask: (1 << 19) >>> 0, duration: FRAME_US * 2, waitDuration: FRAME_US * 2 },
+        { buttonMask: (1 << 19) >>> 0, duration: FRAME_US * 4, waitDuration: FRAME_US * 1 },
+        { buttonMask: ((1 << 0) | (1 << 2)) >>> 0, duration: FRAME_US * 3, waitDuration: 0 }
+      ]
+    }, 1);
+
+    return {
+      macroList: list,
+      macroBoardLedEnabled: 1
+    };
+  }
+
+  // Zuverlässige P1 <-> P2 Spiegelung (Bit 18 LEFT <-> Bit 19 RIGHT)
+  function mirrorMaskLR(mask) {
+    const u = (mask >>> 0);
+    const hasLeft = (u & BIT_LEFT) !== 0;
+    const hasRight = (u & BIT_RIGHT) !== 0;
+    let out = (u & (~(BIT_LEFT | BIT_RIGHT) >>> 0)) >>> 0;
+    if (hasLeft) out = (out | BIT_RIGHT) >>> 0;
+    if (hasRight) out = (out | BIT_LEFT) >>> 0;
+    return out >>> 0;
+  }
+
+  function getLabel(key) {
+    const scheme = LABEL_SCHEMES[state.labelScheme] || LABEL_SCHEMES.gp2040;
+    return scheme[key] || key;
+  }
+
+  function formatMaskSummary(mask) {
+    const u = mask >>> 0;
+    if (u === 0) return "Neutral";
+    const parts = [];
+    for (let i = 0; i < BUTTON_DEFS.length; i++) {
+      if ((u & BUTTON_DEFS[i].bit) !== 0) {
+        parts.push(getLabel(BUTTON_DEFS[i].key));
+      }
+    }
+    return parts.length ? parts.join("+") : "0x" + u.toString(16);
+  }
+
+  function calcSlotTotalUs(slot) {
+    return (slot.macroInputs || []).reduce(function (sum, s) {
+      return sum + (s.duration || 0) + (s.waitDuration || 0);
+    }, 0);
+  }
+
+  function getPayloadJsonString(obj) {
+    return JSON.stringify(obj || state.config, null, 2);
+  }
+
+  function getByteLength(str) {
+    try {
+      return new Blob([str]).size;
+    } catch (e) {
+      return str.length;
+    }
+  }
+
+  function saveToLocalStorage() {
+    try {
+      const data = {
+        baseUrl: state.baseUrl,
+        labelScheme: state.labelScheme,
+        mockMode: state.mockMode,
+        config: state.config
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    } catch (e) {
+      // Ignorieren falls Storage voll/gesperrt
+    }
+  }
+
+  function loadFromLocalStorage() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return false;
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.config && Array.isArray(parsed.config.macroList)) {
+        state.config = Object.assign({}, parsed.config);
+        state.config.macroList = state.config.macroList.map(normalizeSlot);
+        if (typeof parsed.baseUrl === "string") state.baseUrl = parsed.baseUrl;
+        if (typeof parsed.mockMode === "boolean") state.mockMode = parsed.mockMode;
+        if (parsed.labelScheme && LABEL_SCHEMES[parsed.labelScheme]) {
+          state.labelScheme = parsed.labelScheme;
+        }
+        return true;
+      }
+    } catch (e) {
+      // Fallback auf Demo
+    }
+    return false;
+  }
+
+  /* =====================================================================
+     4. LOGGING, TOASTS & CLIPBOARD
+     ===================================================================== */
+  function addLog(msg, level) {
+    const lv = level || "info";
+    const now = new Date();
+    const ts = now.toTimeString().slice(0, 8);
+    const logEl = document.getElementById("consoleLog");
+    const div = document.createElement("div");
+    div.className = "log-entry " + lv;
+    div.textContent = "[" + ts + "] " + msg;
+    logEl.appendChild(div);
+    logEl.scrollTop = logEl.scrollHeight;
+    document.getElementById("consoleLastMsg").textContent = msg;
+  }
+
+  function showToast(msg, type) {
+    const stack = document.getElementById("toastStack");
+    const el = document.createElement("div");
+    el.className = "toast " + (type || "info");
+    el.textContent = msg;
+    stack.appendChild(el);
+    setTimeout(function () {
+      el.style.opacity = "0";
+      el.style.transition = "opacity 0.25s";
+      setTimeout(function () {
+        if (el.parentNode) el.parentNode.removeChild(el);
+      }, 260);
+    }, 3400);
+  }
+
+  function setConnStatus(status) {
+    const dot = document.getElementById("connDot");
+    dot.className = "status-dot" + (status ? " " + status : "");
+  }
+
+  function copyTextToClipboard(text) {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.left = "-9999px";
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try {
+      ok = document.execCommand("copy");
+    } catch (e) {
+      ok = false;
+    }
+    document.body.removeChild(ta);
+    return ok;
+  }
+
+  function downloadJsonFile(filename, jsonString) {
+    const blob = new Blob([jsonString], { type: "application/json;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
+  function openFallbackModal(reason, payloadObj) {
+    document.getElementById("fallbackReason").textContent = reason;
+    document.getElementById("fallbackJsonArea").value = getPayloadJsonString(payloadObj);
+    document.getElementById("fallbackModal").classList.add("open");
+  }
+
+  /* =====================================================================
+     4b. INTERAKTIVES DIFF-VORSCHAU-BESTÄTIGUNGSMODAL
+     ===================================================================== */
+  function renderDiffModalContent() {
+    const diff = activeDiffState.diff;
+    if (!diff) return;
+
+    const onlyMod = document.getElementById("chkDiffOnlyModified").checked;
+    const statsBar = document.getElementById("diffStatsBar");
+    statsBar.innerHTML =
+      '<span class="badge badge-cyan">Geändert: ' + diff.modifiedCount + '</span>' +
+      '<span class="badge">Unverändert: ' + diff.unchangedIndices.length + '</span>' +
+      '<span class="badge" style="color:var(--rose); border-color:rgba(244,63,94,0.4);">Übersprungen: ' + diff.skippedIndices.length + '</span>' +
+      '<span class="badge badge-emerald">Payload: ' + diff.payloadBytes.toLocaleString("de-DE") + ' Bytes</span>' +
+      (state.mockMode ? '<span class="badge badge-amber">Mock-Controller aktiv</span>' : "");
+
+    const warnBox = document.getElementById("diffWarnBox");
+    if (diff.payloadWarning) {
+      warnBox.textContent = "⚠ " + diff.payloadWarning;
+      warnBox.classList.add("show");
+    } else {
+      warnBox.classList.remove("show");
+    }
+
+    // Klartext-Diff
+    const api = getMacroApi();
+    const plainText = typeof api.formatDiffText === "function"
+      ? api.formatDiffText(diff)
+      : JSON.stringify(diff.slotDiffs, null, 2);
+    document.getElementById("diffTextContainer").textContent = plainText;
+
+    // Visueller Diff
+    const visualEl = document.getElementById("diffVisualContainer");
+    visualEl.innerHTML = "";
+    const filtered = diff.slotDiffs.filter(function (entry) {
+      return !onlyMod || entry.status === "modified";
+    });
+
+    if (filtered.length === 0) {
+      visualEl.innerHTML = '<div style="padding:18px; text-align:center; color:var(--text-muted);">Keine geänderten Slots in der aktuellen Auswahl.</div>';
+      return;
+    }
+
+    filtered.forEach(function (entry) {
+      const card = document.createElement("div");
+      const statusCls = entry.status === "modified" ? "modified" : (entry.status === "unchanged" ? "unchanged" : "skipped");
+      const badgeLabel = statusCls === "modified" ? "GEÄNDERT" : (statusCls === "unchanged" ? "UNVERÄNDERT" : "ÜBERSPRUNGEN");
+      card.className = "diff-card status-" + statusCls;
+
+      let inner =
+        '<div class="diff-card-head">' +
+          '<strong>Slot #' + entry.slotNumber + '</strong>' +
+          '<span class="diff-badge ' + statusCls + '">' + badgeLabel + '</span>' +
+        '</div>';
+
+      if (statusCls === "skipped") {
+        inner += '<div class="diff-summary-line">' + escapeHtml(entry.reason || "Übersprungen") + '</div>';
+      } else {
+        inner +=
+          '<div class="diff-summary-line">' +
+            'Alt: <code>' + escapeHtml(entry.before.macroLabel || "(leer)") + '</code> (' +
+              entry.before.stepCount + ' Steps / ' + entry.before.totalFrames60 + 'f) &rarr; ' +
+            'Neu: <code>' + escapeHtml(entry.after.macroLabel || "(leer)") + '</code> (' +
+              entry.after.stepCount + ' Steps / ' + entry.after.totalFrames60 + 'f)' +
+          '</div>';
+
+        if (entry.fieldChanges && entry.fieldChanges.length > 0) {
+          inner += '<ul class="diff-field-list">' +
+            entry.fieldChanges.map(function (fc) {
+              return '<li><code>' + escapeHtml(fc.field) + '</code>: ' +
+                escapeHtml(JSON.stringify(fc.before)) + ' &rarr; <strong>' +
+                escapeHtml(JSON.stringify(fc.after)) + '</strong></li>';
+            }).join("") +
+          '</ul>';
+        }
+
+        if (entry.stepChanges && entry.stepChanges.length > 0) {
+          const rows = entry.stepChanges.map(function (sc) {
+            const bTxt = sc.before
+              ? formatMaskSummary(sc.before.buttonMask) + " (" + (sc.before.duration / FRAME_US).toFixed(1) + "f / w " + (sc.before.waitDuration / FRAME_US).toFixed(1) + "f)"
+              : "—";
+            const aTxt = sc.after
+              ? formatMaskSummary(sc.after.buttonMask) + " (" + (sc.after.duration / FRAME_US).toFixed(1) + "f / w " + (sc.after.waitDuration / FRAME_US).toFixed(1) + "f)"
+              : "—";
+            return '<tr>' +
+              '<td>#' + (sc.stepIndex + 1) + '</td>' +
+              '<td class="diff-type-' + sc.type + '">' + escapeHtml(sc.type) + '</td>' +
+              '<td><code>' + escapeHtml(bTxt) + '</code></td>' +
+              '<td><code>' + escapeHtml(aTxt) + '</code></td>' +
+            '</tr>';
+          }).join("");
+
+          inner +=
+            '<table class="diff-table">' +
+              '<thead><tr><th>Step</th><th>Typ</th><th>Controller (Alt)</th><th>Lokal (Neu)</th></tr></thead>' +
+              '<tbody>' + rows + '</tbody>' +
+            '</table>';
+        }
+      }
+
+      card.innerHTML = inner;
+      visualEl.appendChild(card);
+    });
+  }
+
+  function openDiffConfirmModal(diff, isDryRun) {
+    return new Promise(function (resolve) {
+      activeDiffState = { diff: diff, isDryRun: !!isDryRun, resolve: resolve };
+      document.getElementById("diffModalTitle").textContent = isDryRun
+        ? "Diff-Vorschau (Dry-Run – kein Schreiben)"
+        : "Diff-Vorschau vor dem Schreiben auf den Controller";
+      document.getElementById("btnDiffConfirm").style.display = isDryRun ? "none" : "inline-flex";
+      document.getElementById("btnDiffCancel").textContent = isDryRun ? "Schließen" : "Abbrechen";
+      document.getElementById("chkDiffOnlyModified").checked = false;
+
+      // Standardmäßig Visuellen Tab aktivieren
+      document.getElementById("btnDiffTabVisual").classList.add("active");
+      document.getElementById("btnDiffTabText").classList.remove("active");
+      document.getElementById("diffVisualContainer").style.display = "flex";
+      document.getElementById("diffTextContainer").style.display = "none";
+
+      renderDiffModalContent();
+      document.getElementById("diffModal").classList.add("open");
+    });
+  }
+
+  function closeDiffModal(confirmed) {
+    document.getElementById("diffModal").classList.remove("open");
+    if (typeof activeDiffState.resolve === "function") {
+      const fn = activeDiffState.resolve;
+      activeDiffState.resolve = null;
+      fn(!!confirmed);
+    }
+  }
+
+  /* =====================================================================
+     5. GP2040-CE API-KOMMUNIKATION (GET / POST / SELEKTIVES MERGING)
+     ===================================================================== */
+  async function handleLoadFromController() {
+    setConnStatus("busy");
+    try {
+      const api = getMacroApi();
+      addLog("GET /api/getMacroAddonOptions" + (state.mockMode ? " [MOCK]" : ""), "info");
+      const data = await api.getLiveOptions();
+      // Alle unbekannten Top-Level-Felder erhalten!
+      const nextConfig = Object.assign({}, data);
+      nextConfig.macroList = data.macroList.map(normalizeSlot);
+      if (nextConfig.macroBoardLedEnabled === undefined) {
+        nextConfig.macroBoardLedEnabled = 1;
+      }
+      state.config = nextConfig;
+      state.dirtySlots.clear();
+      state.selectedSlots.clear();
+      if (state.activeSlotIndex >= state.config.macroList.length) {
+        state.activeSlotIndex = Math.max(0, state.config.macroList.length - 1);
+      }
+      setConnStatus("ok");
+      addLog("Erfolgreich " + state.config.macroList.length + " Slots geladen.", "ok");
+      showToast(state.config.macroList.length + " Makro-Slots geladen" + (state.mockMode ? " (Mock)" : "") + ".", "ok");
+      saveToLocalStorage();
+      renderAll();
+    } catch (err) {
+      setConnStatus("err");
+      const msg = "Laden fehlgeschlagen: " + err.message;
+      addLog(msg, "err");
+      showToast(msg, "err");
+      openFallbackModal(msg, state.config);
+    }
+  }
+
+  async function handleDryRunDiff() {
+    setConnStatus("busy");
+    try {
+      const api = getMacroApi();
+      const targetIndices = state.selectedSlots.size > 0
+        ? Array.from(state.selectedSlots)
+        : state.config.macroList.map(function (_, i) { return i; });
+      addLog("Dry-Run Diff-Vorschau für " + targetIndices.length + " Slot(s)...", "info");
+      const diff = await api.previewDiff(state.config.macroList, targetIndices, {
+        macroBoardLedEnabled: state.config.macroBoardLedEnabled
+      });
+      setConnStatus("ok");
+      await openDiffConfirmModal(diff, true);
+    } catch (err) {
+      setConnStatus("err");
+      const msg = "Diff-Vorschau fehlgeschlagen: " + err.message;
+      addLog(msg, "err");
+      showToast(msg, "err");
+      openFallbackModal(msg, state.config);
+    }
+  }
+
+  async function handleSaveAllToController() {
+    const allIndices = state.config.macroList.map(function (_, i) { return i; });
+    await handleSelectiveOverwrite(allIndices, {
+      macroBoardLedEnabled: state.config.macroBoardLedEnabled
+    });
+  }
+
+  // Selektives Überschreiben: Live-GET -> gezielter Merge -> Diff-Modal -> kompaktes POST
+  async function handleSelectiveOverwrite(indicesArray, extraTopLevel) {
+    const indices = Array.from(new Set(indicesArray)).sort(function (a, b) { return a - b; });
+    if (indices.length === 0) {
+      showToast("Bitte mindestens einen Slot auswählen.", "warn");
+      return;
+    }
+
+    setConnStatus("busy");
+    try {
+      const api = getMacroApi();
+      addLog("Live-GET & Diff für Slot(s): " + indices.map(function (i) { return "#" + (i + 1); }).join(", "), "info");
+      const result = await api.pushSelectedSlots(state.config.macroList, indices, {
+        extraTopLevel: extraTopLevel,
+        onBeforePush: function (diff) {
+          return openDiffConfirmModal(diff, false);
+        }
+      });
+
+      if (result.aborted) {
+        setConnStatus("ok");
+        addLog("Schreibvorgang im Diff-Modal abgebrochen (kein POST gesendet).", "warn");
+        showToast("Abgebrochen – nichts auf den Controller geschrieben.", "warn");
+        return;
+      }
+
+      if (!result.pushed) {
+        setConnStatus("warn");
+        addLog(result.reason || "Nichts gesendet.", "warn");
+        showToast(result.reason || "Nichts gesendet.", "warn");
+        return;
+      }
+
+      result.updatedIndices.forEach(function (idx) { state.dirtySlots.delete(idx); });
+      setConnStatus("ok");
+      addLog(
+        "Erfolgreich " + result.updatedIndices.length + " Slot(s) geschrieben (" +
+        result.payloadBytes + " Bytes" + (state.mockMode ? ", Mock" : "") + ").",
+        "ok"
+      );
+      showToast(
+        result.updatedIndices.length + " Slot(s) auf Controller geschrieben (" + result.payloadBytes + " B).",
+        "ok"
+      );
+      renderAll();
+    } catch (err) {
+      setConnStatus("err");
+      const msg = "Schreiben fehlgeschlagen: " + err.message;
+      addLog(msg, "err");
+      showToast(msg, "err");
+      openFallbackModal(msg + " (Unten siehst du deine lokale Konfiguration als JSON-Fallback.)", state.config);
+    }
+  }
+
+  /* =====================================================================
+     6. SLOT- & STEP-OPERATIONEN
+     ===================================================================== */
+  function markDirty(slotIdx) {
+    state.dirtySlots.add(slotIdx);
+    saveToLocalStorage();
+  }
+
+  function resizeSlotList(targetCount) {
+    const count = Math.max(1, Math.min(MAX_SLOTS, targetCount));
+    const list = state.config.macroList;
+    while (list.length < count) {
+      list.push(createEmptySlot(list.length));
+    }
+    if (list.length > count) {
+      list.length = count;
+    }
+    if (state.activeSlotIndex >= list.length) {
+      state.activeSlotIndex = list.length - 1;
+    }
+    // Ungültige Indizes aus Sets entfernen
+    Array.from(state.selectedSlots).forEach(function (i) {
+      if (i >= list.length) state.selectedSlots.delete(i);
+    });
+    Array.from(state.dirtySlots).forEach(function (i) {
+      if (i >= list.length) state.dirtySlots.delete(i);
+    });
+    saveToLocalStorage();
+    renderAll();
+  }
+
+  function duplicateSlot(index) {
+    const list = state.config.macroList;
+    const src = list[index];
+    if (!src) return;
+    const copy = JSON.parse(JSON.stringify(src));
+    copy.macroLabel = (copy.macroLabel || ("Makro " + (index + 1))) + " (Kopie)";
+
+    // Nächsten freien Slot suchen (0 Steps & deaktiviert)
+    let targetIdx = -1;
+    for (let i = 0; i < list.length; i++) {
+      if (i !== index && list[i].macroInputs.length === 0 && !list[i].enabled) {
+        targetIdx = i;
+        break;
+      }
+    }
+
+    if (targetIdx !== -1) {
+      list[targetIdx] = copy;
+    } else if (list.length < MAX_SLOTS) {
+      targetIdx = list.length;
+      list.push(copy);
+    } else {
+      showToast("Maximal " + MAX_SLOTS + " Slots erreicht und kein freier Slot verfügbar.", "warn");
+      return;
+    }
+
+    state.activeSlotIndex = targetIdx;
+    markDirty(targetIdx);
+    addLog("Slot #" + (index + 1) + " nach Slot #" + (targetIdx + 1) + " dupliziert.", "ok");
+    showToast("In Slot #" + (targetIdx + 1) + " dupliziert.", "ok");
+    renderAll();
+  }
+
+  function mirrorSlot(index) {
+    const slot = state.config.macroList[index];
+    if (!slot) return;
+    slot.macroInputs.forEach(function (step) {
+      step.buttonMask = mirrorMaskLR(step.buttonMask);
+    });
+    markDirty(index);
+    addLog("Slot #" + (index + 1) + " P1 ↔ P2 gespiegelt.", "ok");
+    showToast("Slot #" + (index + 1) + " gespiegelt (LEFT ↔ RIGHT).", "ok");
+    renderAll();
+  }
+
+  function clearSlot(index) {
+    const slot = state.config.macroList[index];
+    if (!slot) return;
+    slot.macroInputs = [];
+    slot.enabled = 0;
+    markDirty(index);
+    addLog("Slot #" + (index + 1) + " geleert.", "info");
+    showToast("Slot #" + (index + 1) + " geleert.", "info");
+    renderAll();
+  }
+
+  function roundSlotStepsTo60Fps(index) {
+    const slot = state.config.macroList[index];
+    if (!slot) return;
+    slot.macroInputs.forEach(function (step) {
+      step.duration = Math.max(1, Math.round((step.duration || 0) / FRAME_US)) * FRAME_US;
+      step.waitDuration = Math.max(0, Math.round((step.waitDuration || 0) / FRAME_US)) * FRAME_US;
+    });
+    markDirty(index);
+    addLog("Slot #" + (index + 1) + ": Alle Steps auf 60-FPS-Frames gerundet.", "ok");
+    showToast("Alle Steps auf ganze 60-FPS-Frames (16666 µs) gerundet.", "ok");
+    renderAll();
+  }
+
+  /* =====================================================================
+     7. RENDERING (SLOT-LISTE, EDITOR, TIMELINE, STEPS, PAYLOAD)
+     ===================================================================== */
+  let dragSlotIndex = null;
+  let dragStepIndex = null;
+
+  function renderAll() {
+    document.getElementById("baseUrlInput").value = state.baseUrl;
+    document.getElementById("labelSchemeSelect").value = state.labelScheme;
+    document.getElementById("chkMockController").checked = !!state.mockMode;
+    document.getElementById("mockPill").classList.toggle("active", !!state.mockMode);
+    document.getElementById("chkBoardLed").checked = !!state.config.macroBoardLedEnabled;
+    document.getElementById("slotCountLabel").textContent = state.config.macroList.length;
+    document.getElementById("selectedCount").textContent = state.selectedSlots.size;
+
+    renderSlotList();
+    renderEditor();
+    renderPayloadPreview();
+  }
+
+  function renderSlotList() {
+    const container = document.getElementById("slotList");
+    container.innerHTML = "";
+
+    state.config.macroList.forEach(function (slot, idx) {
+      const item = document.createElement("div");
+      item.className = "slot-item" +
+        (idx === state.activeSlotIndex ? " active" : "") +
+        (state.dirtySlots.has(idx) ? " dirty" : "");
+      item.draggable = true;
+      item.dataset.index = idx;
+
+      const totalUs = calcSlotTotalUs(slot);
+      const totalFrames = (totalUs / FRAME_US).toFixed(1);
+
+      item.innerHTML =
+        '<span class="drag-handle" title="Ziehen zum Sortieren">&#9776;</span>' +
+        '<input type="checkbox" class="slot-check" ' + (state.selectedSlots.has(idx) ? "checked" : "") + ' title="Für selektives Überschreiben auswählen" />' +
+        '<div class="slot-info">' +
+          '<div class="slot-title-line">' +
+            '<span class="slot-num">#' + (idx + 1) + '</span>' +
+            '<span class="slot-name">' + escapeHtml(slot.macroLabel || ("Makro " + (idx + 1))) + '</span>' +
+          '</div>' +
+          '<div class="slot-meta">' +
+            '<span style="color:' + (slot.enabled ? "var(--emerald)" : "var(--text-dim)") + ';">' + (slot.enabled ? "● Aktiv" : "○ Aus") + '</span>' +
+            '<span>' + slot.macroInputs.length + ' Steps</span>' +
+            '<span>' + totalFrames + 'f</span>' +
+          '</div>' +
+        '</div>' +
+        '<div class="slot-actions">' +
+          '<button class="icon-btn btn-slot-dup" title="Duplizieren">&#10697;</button>' +
+          '<button class="icon-btn btn-slot-mir" title="P1 ↔ P2 spiegeln">&#8646;</button>' +
+          '<button class="icon-btn danger btn-slot-clr" title="Leeren">&#128465;</button>' +
+        '</div>';
+
+      // Auswahl-Checkbox
+      const chk = item.querySelector(".slot-check");
+      chk.addEventListener("click", function (e) {
+        e.stopPropagation();
+        if (chk.checked) state.selectedSlots.add(idx);
+        else state.selectedSlots.delete(idx);
+        document.getElementById("selectedCount").textContent = state.selectedSlots.size;
+      });
+
+      // Slot aktivieren
+      item.addEventListener("click", function () {
+        state.activeSlotIndex = idx;
+        renderSlotList();
+        renderEditor();
+      });
+
+      // Quick Actions
+      item.querySelector(".btn-slot-dup").addEventListener("click", function (e) {
+        e.stopPropagation();
+        duplicateSlot(idx);
+      });
+      item.querySelector(".btn-slot-mir").addEventListener("click", function (e) {
+        e.stopPropagation();
+        mirrorSlot(idx);
+      });
+      item.querySelector(".btn-slot-clr").addEventListener("click", function (e) {
+        e.stopPropagation();
+        clearSlot(idx);
+      });
+
+      // Drag & Drop für Slots
+      item.addEventListener("dragstart", function (e) {
+        dragSlotIndex = idx;
+        item.classList.add("dragging");
+        e.dataTransfer.effectAllowed = "move";
+      });
+      item.addEventListener("dragend", function () {
+        dragSlotIndex = null;
+        item.classList.remove("dragging");
+        container.querySelectorAll(".slot-item").forEach(function (el) {
+          el.classList.remove("drag-over-top", "drag-over-bottom");
+        });
+      });
+      item.addEventListener("dragover", function (e) {
+        if (dragSlotIndex === null || dragSlotIndex === idx) return;
+        e.preventDefault();
+        const rect = item.getBoundingClientRect();
+        const isTop = (e.clientY - rect.top) < rect.height / 2;
+        item.classList.toggle("drag-over-top", isTop);
+        item.classList.toggle("drag-over-bottom", !isTop);
+      });
+      item.addEventListener("dragleave", function () {
+        item.classList.remove("drag-over-top", "drag-over-bottom");
+      });
+      item.addEventListener("drop", function (e) {
+        if (dragSlotIndex === null || dragSlotIndex === idx) return;
+        e.preventDefault();
+        const rect = item.getBoundingClientRect();
+        const isTop = (e.clientY - rect.top) < rect.height / 2;
+        const list = state.config.macroList;
+        const moved = list.splice(dragSlotIndex, 1)[0];
+        let insertAt = idx;
+        if (dragSlotIndex < idx) insertAt--;
+        if (!isTop) insertAt++;
+        list.splice(insertAt, 0, moved);
+        state.activeSlotIndex = insertAt;
+        markDirty(insertAt);
+        markDirty(dragSlotIndex);
+        renderAll();
+      });
+
+      container.appendChild(item);
+    });
+  }
+
+  function renderEditor() {
+    const idx = state.activeSlotIndex;
+    const slot = state.config.macroList[idx];
+    if (!slot) return;
+
+    document.getElementById("editorSlotBadge").textContent = "Slot #" + (idx + 1);
+    document.getElementById("editorSlotHeading").textContent = slot.macroLabel || ("Makro " + (idx + 1));
+
+    document.getElementById("inpMacroLabel").value = slot.macroLabel || "";
+    document.getElementById("selMacroType").value = String(slot.macroType || 1);
+    document.getElementById("chkEnabled").checked = !!slot.enabled;
+    document.getElementById("chkExclusive").checked = !!slot.exclusive;
+    document.getElementById("chkInterruptible").checked = !!slot.interruptible;
+    document.getElementById("chkShowFrames").checked = !!slot.showFrames;
+    document.getElementById("chkUseTriggerBtn").checked = !!slot.useMacroTriggerButton;
+
+    // Trigger-Button Select aktualisieren
+    const trigSel = document.getElementById("selTriggerButton");
+    trigSel.innerHTML = "";
+    TRIGGER_BUTTON_DEFS.forEach(function (b) {
+      const opt = document.createElement("option");
+      opt.value = String(b.bit);
+      opt.textContent = b.bit === 0 ? getLabel("NONE") : getLabel(b.key) + " (Bit " + Math.round(Math.log2(b.bit)) + ")";
+      trigSel.appendChild(opt);
+    });
+    trigSel.value = String(slot.macroTriggerButton >>> 0);
+
+    renderTimeline(slot);
+    renderSteps(slot);
+  }
+
+  function renderTimeline(slot) {
+    const track = document.getElementById("timelineTrack");
+    track.innerHTML = "";
+    const totalUs = calcSlotTotalUs(slot);
+    const totalFrames = totalUs / FRAME_US;
+    const totalMs = totalUs / 1000;
+
+    document.getElementById("tlTotalFrames").textContent = totalFrames.toFixed(1) + " Frames";
+    document.getElementById("tlTotalMs").textContent = totalMs.toFixed(1) + " ms";
+    document.getElementById("tlStepCount").textContent = slot.macroInputs.length + " Steps";
+
+    if (slot.macroInputs.length === 0 || totalUs <= 0) {
+      track.innerHTML = '<div style="width:100%; display:flex; align-items:center; justify-content:center; font-size:12px; color:var(--text-dim);">Keine Steps vorhanden &ndash; füge unten einen Step hinzu.</div>';
+      return;
+    }
+
+    slot.macroInputs.forEach(function (step, sIdx) {
+      if (step.duration > 0) {
+        const pct = (step.duration / totalUs) * 100;
+        const seg = document.createElement("div");
+        seg.className = "tl-seg-hold";
+        seg.style.width = pct + "%";
+        const f = (step.duration / FRAME_US).toFixed(1);
+        seg.title = "Step #" + (sIdx + 1) + " Hold: " + formatMaskSummary(step.buttonMask) + " (" + f + "f / " + (step.duration / 1000).toFixed(1) + "ms)";
+        seg.textContent = pct > 6 ? formatMaskSummary(step.buttonMask) : "";
+        track.appendChild(seg);
+      }
+      if (step.waitDuration > 0) {
+        const pctW = (step.waitDuration / totalUs) * 100;
+        const segW = document.createElement("div");
+        segW.className = "tl-seg-wait";
+        segW.style.width = pctW + "%";
+        const fW = (step.waitDuration / FRAME_US).toFixed(1);
+        segW.title = "Step #" + (sIdx + 1) + " Wait: " + fW + "f / " + (step.waitDuration / 1000).toFixed(1) + "ms";
+        track.appendChild(segW);
+      }
+    });
+  }
+
+  function renderSteps(slot) {
+    const listEl = document.getElementById("stepsList");
+    listEl.innerHTML = "";
+    const inFrames = !!slot.showFrames;
+    const unitLabel = inFrames ? "f" : "ms";
+
+    if (slot.macroInputs.length === 0) {
+      listEl.innerHTML = '<div style="padding:20px; text-align:center; color:var(--text-muted); border:1px dashed var(--border); border-radius:var(--radius-sm);">Noch keine Inputs in diesem Makro-Slot. Klicke auf <strong>+ Step hinzufügen</strong>.</div>';
+      return;
+    }
+
+    slot.macroInputs.forEach(function (step, sIdx) {
+      const card = document.createElement("div");
+      card.className = "step-card";
+      card.draggable = true;
+
+      const holdVal = inFrames ? +(step.duration / FRAME_US).toFixed(2) : +(step.duration / 1000).toFixed(2);
+      const waitVal = inFrames ? +(step.waitDuration / FRAME_US).toFixed(2) : +(step.waitDuration / 1000).toFixed(2);
+
+      // Step Header
+      const top = document.createElement("div");
+      top.className = "step-top";
+      top.innerHTML =
+        '<div class="step-id">' +
+          '<span class="drag-handle" title="Step ziehen zum Sortieren">&#9776;</span>' +
+          '<span class="badge badge-cyan">Step ' + (sIdx + 1) + '</span>' +
+          '<span style="font-size:12px; color:var(--text-muted);">' + escapeHtml(formatMaskSummary(step.buttonMask)) + '</span>' +
+        '</div>' +
+        '<div class="step-timing">' +
+          '<div class="timing-box">' +
+            '<label>Hold (' + unitLabel + ')</label>' +
+            '<input type="number" min="0" step="' + (inFrames ? "1" : "1") + '" class="inp-hold" value="' + holdVal + '" />' +
+            '<span class="timing-us">' + step.duration + ' &micro;s</span>' +
+          '</div>' +
+          '<div class="timing-box">' +
+            '<label>Wait (' + unitLabel + ')</label>' +
+            '<input type="number" min="0" step="' + (inFrames ? "1" : "1") + '" class="inp-wait" value="' + waitVal + '" />' +
+            '<span class="timing-us">' + step.waitDuration + ' &micro;s</span>' +
+          '</div>' +
+          '<div style="display:flex; gap:4px;">' +
+            '<button class="btn btn-xs btn-step-mir" title="Step spiegeln (L ↔ R)">&#8646;</button>' +
+            '<button class="btn btn-xs btn-step-dup" title="Step duplizieren">&#10697;</button>' +
+            '<button class="btn btn-xs btn-rose btn-step-del" title="Step löschen">&times;</button>' +
+          '</div>' +
+        '</div>';
+
+      // Timing Events
+      const inpHold = top.querySelector(".inp-hold");
+      const inpWait = top.querySelector(".inp-wait");
+
+      inpHold.addEventListener("change", function () {
+        const v = Math.max(0, parseFloat(inpHold.value) || 0);
+        step.duration = inFrames ? Math.round(v * FRAME_US) : Math.round(v * 1000);
+        markDirty(state.activeSlotIndex);
+        renderAll();
+      });
+
+      inpWait.addEventListener("change", function () {
+        const v = Math.max(0, parseFloat(inpWait.value) || 0);
+        step.waitDuration = inFrames ? Math.round(v * FRAME_US) : Math.round(v * 1000);
+        markDirty(state.activeSlotIndex);
+        renderAll();
+      });
+
+      // Step Quick Actions
+      top.querySelector(".btn-step-mir").addEventListener("click", function () {
+        step.buttonMask = mirrorMaskLR(step.buttonMask);
+        markDirty(state.activeSlotIndex);
+        renderAll();
+      });
+      top.querySelector(".btn-step-dup").addEventListener("click", function () {
+        slot.macroInputs.splice(sIdx + 1, 0, {
+          buttonMask: step.buttonMask >>> 0,
+          duration: step.duration,
+          waitDuration: step.waitDuration
+        });
+        markDirty(state.activeSlotIndex);
+        renderAll();
+      });
+      top.querySelector(".btn-step-del").addEventListener("click", function () {
+        slot.macroInputs.splice(sIdx, 1);
+        markDirty(state.activeSlotIndex);
+        renderAll();
+      });
+
+      // Button Matrix
+      const matrix = document.createElement("div");
+      matrix.className = "btn-matrix";
+
+      ["dir", "act", "sys"].forEach(function (grp) {
+        const grpBox = document.createElement("div");
+        grpBox.className = "btn-group-box";
+        BUTTON_DEFS.filter(function (b) { return b.group === grp; }).forEach(function (b) {
+          const isOn = ((step.buttonMask >>> 0) & b.bit) !== 0;
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "pad-btn" + (isOn ? " on-" + grp : "");
+          btn.textContent = getLabel(b.key);
+          btn.title = b.key + " (Bit " + Math.round(Math.log2(b.bit)) + " = " + b.bit + ")";
+          btn.addEventListener("click", function () {
+            step.buttonMask = ((step.buttonMask >>> 0) ^ b.bit) >>> 0;
+            markDirty(state.activeSlotIndex);
+            renderAll();
+          });
+          grpBox.appendChild(btn);
+        });
+        matrix.appendChild(grpBox);
+      });
+
+      card.appendChild(top);
+      card.appendChild(matrix);
+
+      // Drag & Drop für Steps
+      card.addEventListener("dragstart", function (e) {
+        dragStepIndex = sIdx;
+        card.classList.add("dragging");
+        e.dataTransfer.effectAllowed = "move";
+      });
+      card.addEventListener("dragend", function () {
+        dragStepIndex = null;
+        card.classList.remove("dragging");
+        listEl.querySelectorAll(".step-card").forEach(function (el) {
+          el.classList.remove("drag-over-top", "drag-over-bottom");
+        });
+      });
+      card.addEventListener("dragover", function (e) {
+        if (dragStepIndex === null || dragStepIndex === sIdx) return;
+        e.preventDefault();
+        const rect = card.getBoundingClientRect();
+        const isTop = (e.clientY - rect.top) < rect.height / 2;
+        card.classList.toggle("drag-over-top", isTop);
+        card.classList.toggle("drag-over-bottom", !isTop);
+      });
+      card.addEventListener("dragleave", function () {
+        card.classList.remove("drag-over-top", "drag-over-bottom");
+      });
+      card.addEventListener("drop", function (e) {
+        if (dragStepIndex === null || dragStepIndex === sIdx) return;
+        e.preventDefault();
+        const rect = card.getBoundingClientRect();
+        const isTop = (e.clientY - rect.top) < rect.height / 2;
+        const moved = slot.macroInputs.splice(dragStepIndex, 1)[0];
+        let insertAt = sIdx;
+        if (dragStepIndex < sIdx) insertAt--;
+        if (!isTop) insertAt++;
+        slot.macroInputs.splice(insertAt, 0, moved);
+        markDirty(state.activeSlotIndex);
+        renderAll();
+      });
+
+      listEl.appendChild(card);
+    });
+  }
+
+  function renderPayloadPreview() {
+    const compact = JSON.stringify(state.config);
+    const bytes = getByteLength(compact);
+    document.getElementById("payloadSizeBadge").textContent = "Payload: " + bytes.toLocaleString("de-DE") + " Bytes";
+    document.getElementById("sidebarBytes").textContent = bytes.toLocaleString("de-DE") + " B";
+    document.getElementById("payloadPreview").textContent = getPayloadJsonString(state.config);
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  /* =====================================================================
+     8. IMPORT-MODAL LOGIK (AUTO-ERKENNUNG & SELEKTIVER IMPORT)
+     ===================================================================== */
+  function parseImportJson(rawText) {
+    const obj = JSON.parse(rawText);
+    let slots = [];
+    let meta = {};
+    let typeLabel = "";
+
+    if (obj && Array.isArray(obj.macroList)) {
+      slots = obj.macroList.map(normalizeSlot);
+      meta = Object.assign({}, obj);
+      typeLabel = "GP2040-CE macroAddonOptions (" + slots.length + " Slots)";
+    } else if (obj && obj.macroOptions && Array.isArray(obj.macroOptions.macroList)) {
+      slots = obj.macroOptions.macroList.map(normalizeSlot);
+      meta = Object.assign({}, obj.macroOptions);
+      typeLabel = "GP2040-CE Voll-Backup -> macroOptions (" + slots.length + " Slots)";
+    } else if (obj && Array.isArray(obj.macroInputs)) {
+      slots = [normalizeSlot(obj, 0)];
+      typeLabel = "Einzel-Slot JSON (1 Slot)";
+    } else {
+      throw new Error("Unbekanntes JSON-Format. Erwartet macroList, macroOptions.macroList oder macroInputs.");
+    }
+
+    parsedImport = { slots: slots, meta: meta, typeLabel: typeLabel };
+    renderImportPreview();
+  }
+
+  function renderImportPreview() {
+    const info = document.getElementById("importDetectInfo");
+    const sec = document.getElementById("importPreviewSection");
+    const listEl = document.getElementById("importSlotList");
+    const btnSel = document.getElementById("btnImportSelective");
+    const btnAll = document.getElementById("btnImportReplaceAll");
+
+    if (!parsedImport) {
+      sec.style.display = "none";
+      btnSel.disabled = true;
+      btnAll.disabled = true;
+      return;
+    }
+
+    info.textContent = "Erkannt: " + parsedImport.typeLabel;
+    sec.style.display = "flex";
+    btnSel.disabled = false;
+    btnAll.disabled = parsedImport.slots.length < 2 && !parsedImport.meta.macroList;
+
+    listEl.innerHTML = "";
+    const maxTarget = Math.max(state.config.macroList.length, parsedImport.slots.length);
+
+    parsedImport.slots.forEach(function (s, idx) {
+      const row = document.createElement("div");
+      row.className = "import-slot-row";
+
+      let targetOptions = "";
+      for (let t = 0; t < maxTarget; t++) {
+        const selected = t === Math.min(idx, maxTarget - 1) ? " selected" : "";
+        targetOptions += '<option value="' + t + '"' + selected + '>Ziel: Slot #' + (t + 1) + '</option>';
+      }
+
+      const defaultChecked = s.macroInputs.length > 0 || s.enabled ? "checked" : "";
+      row.innerHTML =
+        '<label class="check-label" style="font-size:12px;">' +
+          '<input type="checkbox" class="imp-chk" data-src="' + idx + '" ' + defaultChecked + ' />' +
+          '<span><strong>#' + (idx + 1) + '</strong> ' + escapeHtml(s.macroLabel) + ' (' + s.macroInputs.length + ' Steps)</span>' +
+        '</label>' +
+        '<select class="select-dark imp-target" data-src="' + idx + '" style="padding:3px 6px; font-size:11px;">' + targetOptions + '</select>';
+      listEl.appendChild(row);
+    });
+  }
+
+  /* =====================================================================
+     9. EVENT-BINDING & INITIALISIERUNG
+     ===================================================================== */
+  function bindEvents() {
+    // Topbar
+    document.getElementById("baseUrlInput").addEventListener("change", function (e) {
+      state.baseUrl = e.target.value.trim();
+      saveToLocalStorage();
+    });
+
+    document.getElementById("labelSchemeSelect").addEventListener("change", function (e) {
+      state.labelScheme = e.target.value;
+      saveToLocalStorage();
+      renderAll();
+    });
+
+    document.getElementById("chkMockController").addEventListener("change", function (e) {
+      state.mockMode = e.target.checked;
+      if (state.mockMode && !mockControllerStore) initMockControllerStore();
+      saveToLocalStorage();
+      renderAll();
+      addLog("Demo-/Mock-Controller " + (state.mockMode ? "aktiviert" : "deaktiviert") + ".", "info");
+      showToast(state.mockMode ? "Mock-Controller aktiv (Offline-Testmodus)." : "Live-Controller-Modus aktiv.", "info");
+    });
+
+    document.getElementById("btnLoadController").addEventListener("click", handleLoadFromController);
+    document.getElementById("btnDryRunDiff").addEventListener("click", handleDryRunDiff);
+    document.getElementById("btnSaveAll").addEventListener("click", handleSaveAllToController);
+    document.getElementById("btnSelectivePush").addEventListener("click", function () {
+      handleSelectiveOverwrite(Array.from(state.selectedSlots));
+    });
+
+    document.getElementById("btnLoadDemo").addEventListener("click", function () {
+      state.config = createDemoConfig();
+      state.activeSlotIndex = 0;
+      state.dirtySlots.clear();
+      state.selectedSlots.clear();
+      saveToLocalStorage();
+      addLog("Demo-Daten (16 Slots, 2 Beispiel-Combos) geladen.", "info");
+      showToast("Demo-Daten geladen.", "info");
+      renderAll();
+    });
+
+    // Slot Presets & +/-
+    document.querySelectorAll("[data-slot-preset]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        resizeSlotList(Number(btn.dataset.slotPreset));
+      });
+    });
+    document.getElementById("btnAddSlot").addEventListener("click", function () {
+      resizeSlotList(state.config.macroList.length + 1);
+    });
+    document.getElementById("btnRemoveSlot").addEventListener("click", function () {
+      resizeSlotList(state.config.macroList.length - 1);
+    });
+
+    // Auswahl-Buttons für Selektiv-Sync
+    document.getElementById("btnSelAll").addEventListener("click", function () {
+      state.config.macroList.forEach(function (_, i) { state.selectedSlots.add(i); });
+      renderAll();
+    });
+    document.getElementById("btnSelNone").addEventListener("click", function () {
+      state.selectedSlots.clear();
+      renderAll();
+    });
+    document.getElementById("btnSelDirty").addEventListener("click", function () {
+      state.selectedSlots = new Set(state.dirtySlots);
+      renderAll();
+    });
+
+    // Globale Board-LED
+    document.getElementById("chkBoardLed").addEventListener("change", function (e) {
+      state.config.macroBoardLedEnabled = e.target.checked ? 1 : 0;
+      saveToLocalStorage();
+      renderPayloadPreview();
+    });
+
+    // Editor-Eigenschaften
+    document.getElementById("inpMacroLabel").addEventListener("input", function (e) {
+      const slot = state.config.macroList[state.activeSlotIndex];
+      slot.macroLabel = e.target.value;
+      markDirty(state.activeSlotIndex);
+      document.getElementById("editorSlotHeading").textContent = slot.macroLabel || ("Makro " + (state.activeSlotIndex + 1));
+      renderSlotList();
+      renderPayloadPreview();
+    });
+
+    document.getElementById("selMacroType").addEventListener("change", function (e) {
+      state.config.macroList[state.activeSlotIndex].macroType = Number(e.target.value);
+      markDirty(state.activeSlotIndex);
+      renderPayloadPreview();
+    });
+
+    document.getElementById("selTriggerButton").addEventListener("change", function (e) {
+      state.config.macroList[state.activeSlotIndex].macroTriggerButton = (Number(e.target.value) || 0) >>> 0;
+      markDirty(state.activeSlotIndex);
+      renderPayloadPreview();
+    });
+
+    ["chkEnabled", "chkExclusive", "chkInterruptible", "chkShowFrames", "chkUseTriggerBtn"].forEach(function (id) {
+      document.getElementById(id).addEventListener("change", function (e) {
+        const slot = state.config.macroList[state.activeSlotIndex];
+        const val = e.target.checked ? 1 : 0;
+        if (id === "chkEnabled") slot.enabled = val;
+        if (id === "chkExclusive") slot.exclusive = val;
+        if (id === "chkInterruptible") slot.interruptible = val;
+        if (id === "chkShowFrames") slot.showFrames = val;
+        if (id === "chkUseTriggerBtn") slot.useMacroTriggerButton = val;
+        markDirty(state.activeSlotIndex);
+        renderAll();
+      });
+    });
+
+    // Editor Header Actions
+    document.getElementById("btnPushSingleSlot").addEventListener("click", function () {
+      handleSelectiveOverwrite([state.activeSlotIndex]);
+    });
+    document.getElementById("btnMirrorSlot").addEventListener("click", function () {
+      mirrorSlot(state.activeSlotIndex);
+    });
+    document.getElementById("btnDupSlotEditor").addEventListener("click", function () {
+      duplicateSlot(state.activeSlotIndex);
+    });
+    document.getElementById("btnClearSlotEditor").addEventListener("click", function () {
+      clearSlot(state.activeSlotIndex);
+    });
+    document.getElementById("btnExportSingleSlot").addEventListener("click", function () {
+      const slot = state.config.macroList[state.activeSlotIndex];
+      const json = JSON.stringify(slot, null, 2);
+      downloadJsonFile("gp2040-slot-" + (state.activeSlotIndex + 1) + ".json", json);
+      showToast("Einzel-Slot #" + (state.activeSlotIndex + 1) + " exportiert.", "ok");
+    });
+
+    // Steps Actions
+    document.getElementById("btnAddStep").addEventListener("click", function () {
+      const slot = state.config.macroList[state.activeSlotIndex];
+      slot.macroInputs.push({ buttonMask: 0, duration: FRAME_US * 2, waitDuration: 0 });
+      markDirty(state.activeSlotIndex);
+      renderAll();
+    });
+    document.getElementById("btnRoundFrames").addEventListener("click", function () {
+      roundSlotStepsTo60Fps(state.activeSlotIndex);
+    });
+
+    // Export All
+    document.getElementById("btnExportAll").addEventListener("click", function () {
+      const json = getPayloadJsonString(state.config);
+      downloadJsonFile("gp2040-macro-options.json", json);
+      showToast("Gesamte Makro-Konfiguration als JSON heruntergeladen.", "ok");
+    });
+
+    // Console Toggle & Actions
+    document.getElementById("consoleToggle").addEventListener("click", function () {
+      const body = document.getElementById("consoleBody");
+      const open = body.classList.toggle("open");
+      document.getElementById("consoleChevron").innerHTML = open ? "&#9660;" : "&#9650;";
+    });
+    document.getElementById("btnClearLog").addEventListener("click", function () {
+      document.getElementById("consoleLog").innerHTML = "";
+    });
+    document.getElementById("btnCopyPayload").addEventListener("click", function () {
+      const ok = copyTextToClipboard(getPayloadJsonString(state.config));
+      showToast(ok ? "JSON-Payload in Zwischenablage kopiert." : "Kopieren fehlgeschlagen.", ok ? "ok" : "err");
+    });
+
+    // Import Modal
+    const importModal = document.getElementById("importModal");
+    const dropzone = document.getElementById("importDropzone");
+    const fileInput = document.getElementById("importFileInput");
+
+    function closeImport() {
+      importModal.classList.remove("open");
+    }
+
+    document.getElementById("btnOpenImport").addEventListener("click", function () {
+      parsedImport = null;
+      document.getElementById("importTextArea").value = "";
+      document.getElementById("importDetectInfo").textContent = "";
+      renderImportPreview();
+      importModal.classList.add("open");
+    });
+    document.getElementById("btnCloseImport").addEventListener("click", closeImport);
+    document.getElementById("btnCancelImport").addEventListener("click", closeImport);
+
+    dropzone.addEventListener("click", function () { fileInput.click(); });
+    dropzone.addEventListener("dragover", function (e) {
+      e.preventDefault();
+      dropzone.classList.add("over");
+    });
+    dropzone.addEventListener("dragleave", function () { dropzone.classList.remove("over"); });
+    dropzone.addEventListener("drop", function (e) {
+      e.preventDefault();
+      dropzone.classList.remove("over");
+      const file = e.dataTransfer.files && e.dataTransfer.files[0];
+      if (file) readImportFile(file);
+    });
+    fileInput.addEventListener("change", function (e) {
+      if (e.target.files && e.target.files[0]) readImportFile(e.target.files[0]);
+    });
+
+    function readImportFile(file) {
+      const reader = new FileReader();
+      reader.onload = function () {
+        document.getElementById("importTextArea").value = reader.result;
+        try {
+          parseImportJson(reader.result);
+        } catch (err) {
+          showToast("Import-Fehler: " + err.message, "err");
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    document.getElementById("btnParseImport").addEventListener("click", function () {
+      try {
+        parseImportJson(document.getElementById("importTextArea").value);
+      } catch (err) {
+        showToast("JSON-Fehler: " + err.message, "err");
+      }
+    });
+
+    document.getElementById("btnImportReplaceAll").addEventListener("click", function () {
+      if (!parsedImport) return;
+      const next = Object.assign({}, state.config, parsedImport.meta);
+      next.macroList = parsedImport.slots.map(normalizeSlot);
+      state.config = next;
+      state.activeSlotIndex = 0;
+      state.dirtySlots = new Set(state.config.macroList.map(function (_, i) { return i; }));
+      saveToLocalStorage();
+      closeImport();
+      addLog("Alle " + state.config.macroList.length + " Slots durch Import ersetzt.", "ok");
+      showToast("Alle Slots importiert.", "ok");
+      renderAll();
+    });
+
+    document.getElementById("btnImportSelective").addEventListener("click", function () {
+      if (!parsedImport) return;
+      const checks = document.querySelectorAll(".imp-chk:checked");
+      if (checks.length === 0) {
+        showToast("Keine Slots zum Importieren ausgewählt.", "warn");
+        return;
+      }
+      let importedCount = 0;
+      checks.forEach(function (chk) {
+        const srcIdx = Number(chk.dataset.src);
+        const sel = document.querySelector('.imp-target[data-src="' + srcIdx + '"]');
+        const targetIdx = Number(sel.value);
+        while (state.config.macroList.length <= targetIdx) {
+          state.config.macroList.push(createEmptySlot(state.config.macroList.length));
+        }
+        state.config.macroList[targetIdx] = JSON.parse(JSON.stringify(parsedImport.slots[srcIdx]));
+        markDirty(targetIdx);
+        importedCount++;
+      });
+      closeImport();
+      addLog(importedCount + " Slot(s) selektiv importiert.", "ok");
+      showToast(importedCount + " Slot(s) selektiv importiert.", "ok");
+      renderAll();
+    });
+
+    // Fallback Modal
+    const fbModal = document.getElementById("fallbackModal");
+    document.getElementById("btnCloseFallback").addEventListener("click", function () { fbModal.classList.remove("open"); });
+    document.getElementById("btnFallbackClose").addEventListener("click", function () { fbModal.classList.remove("open"); });
+    document.getElementById("btnFallbackCopy").addEventListener("click", function () {
+      const ok = copyTextToClipboard(document.getElementById("fallbackJsonArea").value);
+      showToast(ok ? "Fallback-JSON kopiert." : "Kopieren fehlgeschlagen.", ok ? "ok" : "err");
+    });
+    document.getElementById("btnFallbackDownload").addEventListener("click", function () {
+      downloadJsonFile("gp2040-macro-fallback.json", document.getElementById("fallbackJsonArea").value);
+    });
+
+    // Diff-Vorschau-Bestätigungsmodal Events
+    document.getElementById("btnCloseDiffX").addEventListener("click", function () { closeDiffModal(false); });
+    document.getElementById("btnDiffCancel").addEventListener("click", function () { closeDiffModal(false); });
+    document.getElementById("btnDiffConfirm").addEventListener("click", function () { closeDiffModal(true); });
+    document.getElementById("chkDiffOnlyModified").addEventListener("change", renderDiffModalContent);
+
+    document.getElementById("btnDiffTabVisual").addEventListener("click", function () {
+      document.getElementById("btnDiffTabVisual").classList.add("active");
+      document.getElementById("btnDiffTabText").classList.remove("active");
+      document.getElementById("diffVisualContainer").style.display = "flex";
+      document.getElementById("diffTextContainer").style.display = "none";
+    });
+
+    document.getElementById("btnDiffTabText").addEventListener("click", function () {
+      document.getElementById("btnDiffTabText").classList.add("active");
+      document.getElementById("btnDiffTabVisual").classList.remove("active");
+      document.getElementById("diffVisualContainer").style.display = "none";
+      document.getElementById("diffTextContainer").style.display = "block";
+    });
+
+    document.getElementById("btnCopyDiffText").addEventListener("click", function () {
+      const ok = copyTextToClipboard(document.getElementById("diffTextContainer").textContent);
+      showToast(ok ? "Klartext-Diff in Zwischenablage kopiert." : "Kopieren fehlgeschlagen.", ok ? "ok" : "err");
+    });
+  }
+
+  // Start
+  window.addEventListener("DOMContentLoaded", function () {
+    if (!loadFromLocalStorage()) {
+      state.config = createDemoConfig();
+    }
+    bindEvents();
+    renderAll();
+    addLog("GP2040-CE Direct Macro Studio gestartet (Board-URL: " + (state.baseUrl || "relativ") + ").", "ok");
+  });
+})();
+</script>
+</body>
+</html>
