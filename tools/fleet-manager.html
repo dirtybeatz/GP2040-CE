@@ -1,0 +1,1174 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GP2040-CE Multi-Controller Fleet-Manager</title>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --panel: #161b22;
+      --panel-2: #1c2128;
+      --border: #30363d;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #58a6ff;
+      --accent-soft: rgba(88, 166, 255, 0.14);
+      --green: #3fb950;
+      --yellow: #d29922;
+      --red: #f85149;
+      --purple: #bc8cff;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 13px;
+      line-height: 1.45;
+    }
+
+    header {
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    .brand { font-size: 15px; font-weight: 700; margin-right: auto; }
+    .brand span { color: var(--accent); }
+
+    button, select, input[type="text"], input[type="number"] {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-family: inherit;
+    }
+    button { cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
+    button:hover:not(:disabled) { border-color: var(--accent); color: #fff; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.primary { background: #238636; border-color: rgba(255,255,255,0.14); color: #fff; font-weight: 600; }
+    button.primary:hover:not(:disabled) { background: #2ea043; }
+    button.danger { border-color: rgba(248,81,73,0.45); color: #ffa198; }
+    button.danger:hover:not(:disabled) { background: rgba(248,81,73,0.18); }
+
+    .pill {
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--muted);
+    }
+    .pill.ok { border-color: rgba(63,185,80,0.5); color: #7ee787; background: rgba(63,185,80,0.12); }
+    .pill.warn { border-color: rgba(210,153,34,0.5); color: #e3b341; background: rgba(210,153,34,0.12); }
+
+    #toast {
+      display: none;
+      padding: 8px 18px;
+      font-size: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    #toast.info { display: block; background: var(--accent-soft); color: #a5d6ff; }
+    #toast.ok   { display: block; background: rgba(63,185,80,0.15); color: #7ee787; }
+    #toast.err  { display: block; background: rgba(248,81,73,0.16); color: #ffa198; }
+
+    .container {
+      max-width: 1380px;
+      margin: 0 auto;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    /* Fleet Grid */
+    .fleet-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+      gap: 14px;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      transition: border-color 0.15s;
+    }
+    .card.drag-over { border-color: var(--accent); background: #16202e; }
+    .card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+    .card-title { font-size: 15px; font-weight: 700; }
+    .card-sub { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+    .badges { display: flex; flex-wrap: wrap; gap: 5px; }
+    .badge {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .badge.rp2350 { color: var(--purple); border-color: rgba(188,140,255,0.4); }
+    .badge.rp2040 { color: #79c0ff; border-color: rgba(88,166,255,0.35); }
+
+    .meta-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px 10px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 8px 10px;
+      font-size: 11.5px;
+    }
+    .meta-label { color: var(--muted); font-size: 10.5px; }
+    .meta-val { font-family: var(--mono); font-weight: 600; }
+    .fresh-ok   { color: var(--green); }
+    .fresh-warn { color: var(--yellow); }
+    .fresh-old  { color: var(--red); }
+
+    /* Slot Bar */
+    .slot-box { display: flex; flex-direction: column; gap: 5px; }
+    .slot-head { display: flex; justify-content: space-between; font-size: 11.5px; }
+    .bar-track {
+      height: 8px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .bar-fill { height: 100%; background: var(--accent); transition: width 0.2s; }
+    .bar-fill.full { background: var(--yellow); }
+    .slot-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+    .slot-chip {
+      font-family: var(--mono);
+      font-size: 10px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      max-width: 140px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .slot-chip.empty { color: var(--muted); border-style: dashed; }
+
+    /* Swatches */
+    .swatches { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); }
+    .dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      border: 1px solid rgba(255,255,255,0.25);
+      display: inline-block;
+    }
+
+    .card-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding-top: 6px;
+      border-top: 1px solid var(--border);
+    }
+    .card-actions button { font-size: 11.5px; padding: 5px 8px; }
+
+    /* Sync Panel */
+    .panel-box {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .panel-title { font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+
+    .sync-grid {
+      display: grid;
+      grid-template-columns: 1fr 1.2fr 1.2fr;
+      gap: 14px;
+    }
+    .sync-col {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .sync-col h4 { margin: 0 0 2px 0; font-size: 12px; color: var(--accent); text-transform: uppercase; letter-spacing: 0.4px; }
+
+    .chk-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 7px;
+      cursor: pointer;
+      user-select: none;
+      font-size: 12px;
+    }
+    .chk-row small { display: block; color: var(--muted); font-size: 11px; }
+
+    .guard-banner {
+      background: rgba(63, 185, 80, 0.1);
+      border: 1px solid rgba(63, 185, 80, 0.35);
+      border-radius: 7px;
+      padding: 9px 12px;
+      font-size: 11.5px;
+      color: #a7f3d0;
+    }
+    .warn-banner {
+      background: rgba(210, 153, 34, 0.14);
+      border: 1px solid rgba(210, 153, 34, 0.45);
+      border-radius: 7px;
+      padding: 9px 12px;
+      font-size: 11.5px;
+      color: #f0c674;
+    }
+
+    /* Modal */
+    dialog {
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      width: min(760px, 94vw);
+      max-height: 86vh;
+      padding: 0;
+    }
+    dialog::backdrop { background: rgba(0,0,0,0.68); }
+    .modal-head {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 700;
+    }
+    .modal-body {
+      padding: 14px 16px;
+      overflow-y: auto;
+      max-height: 66vh;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .modal-foot {
+      padding: 10px 16px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .form-field { display: flex; flex-direction: column; gap: 4px; }
+    .form-field label { font-size: 11px; color: var(--muted); }
+
+    table.slot-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: var(--mono);
+      font-size: 11.5px;
+    }
+    table.slot-table th, table.slot-table td {
+      border-bottom: 1px solid var(--border);
+      padding: 6px 8px;
+      text-align: left;
+    }
+    table.slot-table th { color: var(--muted); font-family: var(--sans); font-size: 11px; }
+
+    @media (max-width: 960px) {
+      .sync-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">GP2040-CE <span>Fleet-Manager</span></div>
+    <span id="bridgePill" class="pill">Bridge: Offline-Modus</span>
+    <button id="checkBridgeBtn" title="Verbindung zu tools/fleet-bridge.py und 192.168.7.1 prüfen">Live-Bridge prüfen</button>
+    <button id="addBoardBtn" class="primary">+ Board</button>
+    <button id="exportFleetBtn">Fleet exportieren</button>
+    <button id="importFleetBtn">Fleet importieren</button>
+    <input id="importFleetFile" type="file" accept=".json" hidden />
+  </header>
+
+  <div id="toast"></div>
+
+  <div class="container">
+    <!-- 1. Board-Übersicht -->
+    <section>
+      <div id="fleetGrid" class="fleet-grid"></div>
+    </section>
+
+    <!-- 2. Gezielter Cross-Board-Sync -->
+    <section class="panel-box">
+      <div class="panel-title">
+        Gezielter Cross-Board-Sync
+        <span class="badge">Ohne Pin-Mapping-Überschreibung</span>
+      </div>
+
+      <div class="sync-grid">
+        <div class="sync-col">
+          <h4>1. Quelle wählen</h4>
+          <select id="syncSource"></select>
+          <div id="syncSourceInfo" style="font-size:11.5px; color:var(--muted);"></div>
+        </div>
+
+        <div class="sync-col">
+          <h4>2. Daten-Module</h4>
+          <label class="chk-row">
+            <input id="syncMacros" type="checkbox" checked />
+            <span><strong>Makro-Sets</strong><small>Überträgt <code>macroList</code> inkl. Frame-Timings & Trigger-Flags</small></span>
+          </label>
+          <label class="chk-row" style="margin-left:20px;">
+            <input id="compactMacros" type="checkbox" checked />
+            <span>Aktive Makros nach vorne verdichten<small>Verhindert Verlust bei Wechsel z. B. 16 → 8 Slots</small></span>
+          </label>
+          <label class="chk-row">
+            <input id="syncTheme" type="checkbox" checked />
+            <span><strong>RGB-Farbpalette</strong><small>Überträgt <code>customTheme</code> (Grund- & Press-Farben)</small></span>
+          </label>
+          <label class="chk-row">
+            <input id="syncLedBright" type="checkbox" />
+            <span><strong>LED-Helligkeit</strong><small>Nur <code>brightnessMaximum</code> & <code>brightnessSteps</code> (ohne Data-Pin)</small></span>
+          </label>
+        </div>
+
+        <div class="sync-col">
+          <h4>3. Ziel-Boards</h4>
+          <div id="syncTargets" style="display:flex; flex-direction:column; gap:7px;"></div>
+        </div>
+      </div>
+
+      <div id="syncWarningBox" class="warn-banner" style="display:none;"></div>
+
+      <div class="guard-banner">
+        <strong>Hardware-Schutz aktiv:</strong> Board-spezifische Felder (<code>pinMappings</code>, <code>dataPin</code>, LED-Indizes, OLED-I2C-Pins, <code>USB Host D+</code> und Side-Swap-GPIO) werden beim Sync niemals verändert.
+      </div>
+
+      <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+        <button id="runLocalSyncBtn" class="primary">Sync lokal anwenden</button>
+        <button id="runSyncDownloadBtn">Sync anwenden & Ziel-JSONs herunterladen</button>
+        <button id="runLivePushBtn" disabled title="Erfordert aktive fleet-bridge.py & verbundenen Controller im WebConfig-Modus">
+          Gewählte Quelle direkt auf 192.168.7.1 pushen
+        </button>
+      </div>
+    </section>
+  </div>
+
+  <!-- Hidden File Input für Backup-Import pro Board -->
+  <input id="boardBackupInput" type="file" accept=".json" multiple hidden />
+
+  <!-- Modal: Board bearbeiten / neu anlegen -->
+  <dialog id="boardModal">
+    <div class="modal-head">
+      <span id="boardModalTitle">Board bearbeiten</span>
+      <button type="button" onclick="closeModal('boardModal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="editBoardId" />
+      <div class="form-grid">
+        <div class="form-field">
+          <label>Name</label>
+          <input id="fName" type="text" placeholder="z. B. Flatbox Ultra" />
+        </div>
+        <div class="form-field">
+          <label>BoardConfig-Target</label>
+          <input id="fTarget" type="text" placeholder="FlatboxRev4 / Haute42COSMOX / Pico2W" />
+        </div>
+        <div class="form-field">
+          <label>MCU</label>
+          <select id="fMcu">
+            <option value="RP2040">RP2040</option>
+            <option value="RP2350">RP2350</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label>EEPROM-Budget (KB)</label>
+          <select id="fEeprom">
+            <option value="32">32 KB</option>
+            <option value="64">64 KB</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label>Web-UI Macro-Slots</label>
+          <select id="fMaxSlots">
+            <option value="6">6 Slots (Stock)</option>
+            <option value="8">8 Slots</option>
+            <option value="10">10 Slots</option>
+            <option value="16">16 Slots</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label>Side-Swap GPIO</label>
+          <input id="fSideSwap" type="text" placeholder="GPIO 8 (Slider) / GPIO 27 / aus" />
+        </div>
+        <div class="form-field">
+          <label>Installierte Firmware-Version</label>
+          <input id="fFirmware" type="text" placeholder="z. B. v0.7.11-dirty-10m" />
+        </div>
+        <div class="form-field">
+          <label>Notiz (z. B. Flash-Bänke / BLE)</label>
+          <input id="fNote" type="text" placeholder="3 Flash-Bänke + DDI + USB Host" />
+        </div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button id="deleteBoardBtn" class="danger" style="margin-right:auto">Board löschen</button>
+      <button onclick="closeModal('boardModal')">Abbrechen</button>
+      <button id="saveBoardBtn" class="primary">Speichern</button>
+    </div>
+  </dialog>
+
+  <!-- Modal: Slot- & Theme-Inspector -->
+  <dialog id="inspectModal">
+    <div class="modal-head">
+      <span id="inspectTitle">Board-Details</span>
+      <button type="button" onclick="closeModal('inspectModal')">✕</button>
+    </div>
+    <div id="inspectBody" class="modal-body"></div>
+    <div class="modal-foot">
+      <button id="inspectExportMacrosBtn">↓ macros.json</button>
+      <button id="inspectExportThemeBtn">↓ theme.json</button>
+      <button id="inspectExportFullBtn" class="primary">↓ Komplett-Backup (.json)</button>
+      <button onclick="closeModal('inspectModal')">Schließen</button>
+    </div>
+  </dialog>
+
+  <script>
+    const STORAGE_KEY = "gp2040_fleet_manager_v1";
+
+    const DEFAULT_FLEET = [
+      {
+        id: "flatbox-ultra",
+        name: "Flatbox Ultra",
+        target: "FlatboxRev4",
+        mcu: "RP2040",
+        eepromKb: 32,
+        maxSlots: 10,
+        sideSwapPin: "GPIO 8 (Slider)",
+        firmwareVersion: "v0.7.x-custom",
+        note: "3 Flash-Bänke (Scorp/Sub-Z/Liu-K), DDI, USB Host",
+        lastBackupAt: null,
+        backup: { macros: null, theme: null, leds: null, rawExtras: {} }
+      },
+      {
+        id: "haute42-s16",
+        name: "Haute42 S16",
+        target: "Haute42COSMOX",
+        mcu: "RP2040",
+        eepromKb: 32,
+        maxSlots: 10,
+        sideSwapPin: "GPIO 27 (Button)",
+        firmwareVersion: "v0.7.x-custom",
+        note: "PS4 Auth + DDI + 2-Zonen OLED",
+        lastBackupAt: null,
+        backup: { macros: null, theme: null, leds: null, rawExtras: {} }
+      },
+      {
+        id: "pico2w",
+        name: "Pico 2 W",
+        target: "Pico2W",
+        mcu: "RP2350",
+        eepromKb: 64,
+        maxSlots: 16,
+        sideSwapPin: "Konfigurierbar",
+        firmwareVersion: "v0.7.x-pico2w-ble",
+        note: "WLAN + BTstack BLE, 64 KB Puffer",
+        lastBackupAt: null,
+        backup: { macros: null, theme: null, leds: null, rawExtras: {} }
+      }
+    ];
+
+    let fleet = loadFleet();
+    let pendingUploadBoardId = null;
+    let bridgeOnline = false;
+    let controllerReachable = false;
+    const BRIDGE_BASE = (window.location.protocol === "http:" || window.location.protocol === "https:")
+      ? window.location.origin
+      : "http://127.0.0.1:8765";
+
+    const $ = (id) => document.getElementById(id);
+
+    function loadFleet() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
+      } catch {}
+      return structuredClone(DEFAULT_FLEET);
+    }
+
+    function saveFleet() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(fleet));
+    }
+
+    function toast(msg, type = "info") {
+      const el = $("toast");
+      el.className = type;
+      el.textContent = msg;
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => { el.className = ""; el.textContent = ""; }, 4500);
+    }
+
+    function closeModal(id) { $(id).close(); }
+
+    function escapeHtml(s) {
+      return String(s ?? "")
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    function downloadJson(obj, filename) {
+      const blob = new Blob([JSON.stringify(obj, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    // ==================== BACKUP NORMALISIERUNG ====================
+    function getMacroList(board) {
+      const m = board.backup?.macros;
+      if (!m) return [];
+      if (Array.isArray(m.macroList)) return m.macroList;
+      if (Array.isArray(m.macroOptions?.macroList)) return m.macroOptions.macroList;
+      return [];
+    }
+
+    function isSlotActive(slot) {
+      if (!slot) return false;
+      const inputs = Array.isArray(slot.macroInputs) ? slot.macroInputs : [];
+      return Boolean(slot.enabled) || inputs.length > 0 || Boolean((slot.macroLabel || "").trim());
+    }
+
+    function computeSlotStats(board) {
+      const list = getMacroList(board);
+      const active = list.filter(isSlotActive);
+      const used = active.length;
+      const total = Math.max(board.maxSlots || 8, list.length);
+      const free = Math.max(0, total - used);
+      let maxSteps = 0;
+      for (const s of active) {
+        const len = Array.isArray(s.macroInputs) ? s.macroInputs.length : 0;
+        if (len > maxSteps) maxSteps = len;
+      }
+      return { used, free, total, list, active, maxSteps };
+    }
+
+    function extractThemeSwatches(themeObj) {
+      if (!themeObj || typeof themeObj !== "object") return [];
+      const colors = [];
+      for (const [k, v] of Object.entries(themeObj)) {
+        if (k === "enabled" || k === "hasCustomTheme") continue;
+        if (v && typeof v === "object") {
+          for (const sub of Object.values(v)) {
+            const hex = toHexColor(sub);
+            if (hex && !colors.includes(hex)) colors.push(hex);
+          }
+        } else {
+          const hex = toHexColor(v);
+          if (hex && !colors.includes(hex)) colors.push(hex);
+        }
+        if (colors.length >= 6) break;
+      }
+      return colors.slice(0, 6);
+    }
+
+    function toHexColor(val) {
+      if (typeof val === "number" && val >= 0 && val <= 0xFFFFFF) {
+        return "#" + val.toString(16).padStart(6, "0");
+      }
+      if (typeof val === "string" && /^#[0-9a-f]{6}$/i.test(val)) return val;
+      return null;
+    }
+
+    function mergeBackupPayload(board, jsonObj, filename = "") {
+      if (!board.backup) board.backup = { macros: null, theme: null, leds: null, rawExtras: {} };
+      const lower = filename.toLowerCase();
+      let importedKinds = [];
+
+      // 1. Version erkennen
+      const ver = jsonObj.version || jsonObj.firmwareVersion || jsonObj.boardVersion;
+      if (typeof ver === "string" && ver.trim()) {
+        board.firmwareVersion = ver.trim();
+      }
+
+      // 2. Makros erkennen (entweder Direkt-Endpoint oder Komplett-Backup)
+      if (Array.isArray(jsonObj.macroList)) {
+        board.backup.macros = structuredClone(jsonObj);
+        importedKinds.push(`Makros (${jsonObj.macroList.length} Slots)`);
+      } else if (jsonObj.macroOptions && Array.isArray(jsonObj.macroOptions.macroList)) {
+        board.backup.macros = structuredClone(jsonObj.macroOptions);
+        importedKinds.push(`Makros (${jsonObj.macroOptions.macroList.length} Slots)`);
+      }
+
+      // 3. Custom RGB Theme erkennen
+      if (jsonObj.customTheme && typeof jsonObj.customTheme === "object") {
+        board.backup.theme = structuredClone(jsonObj.customTheme);
+        importedKinds.push("RGB-Theme");
+      } else if (lower.includes("theme") || ("hasCustomTheme" in jsonObj) || ("Up" in jsonObj && "B1" in jsonObj)) {
+        board.backup.theme = structuredClone(jsonObj);
+        importedKinds.push("RGB-Theme");
+      }
+
+      // 4. LED-Optionen erkennen
+      if (jsonObj.ledOptions && typeof jsonObj.ledOptions === "object") {
+        board.backup.leds = structuredClone(jsonObj.ledOptions);
+        importedKinds.push("LED-Optionen");
+      } else if (lower.includes("led") || ("brightnessMaximum" in jsonObj && "dataPin" in jsonObj)) {
+        board.backup.leds = structuredClone(jsonObj);
+        importedKinds.push("LED-Optionen");
+      }
+
+      // 5. Restliche Board-Daten (Pins, Display, Gamepad etc.) sicher mitführen
+      for (const key of ["gamepadOptions", "pinMappings", "profileOptions", "displayOptions", "addonOptions", "peripheralOptions"]) {
+        if (jsonObj[key]) board.backup.rawExtras[key] = structuredClone(jsonObj[key]);
+      }
+
+      board.lastBackupAt = new Date().toISOString();
+      return importedKinds;
+    }
+
+    async function handleFilesForBoard(boardId, fileList) {
+      const board = fleet.find((b) => b.id === boardId);
+      if (!board) return;
+      const summary = [];
+      for (const file of Array.from(fileList)) {
+        try {
+          const text = await file.text();
+          const parsed = JSON.parse(text);
+          const kinds = mergeBackupPayload(board, parsed, file.name);
+          summary.push(`${file.name}: ${kinds.length ? kinds.join(", ") : "Metadaten gespeichert"}`);
+        } catch (err) {
+          toast(`Ungültiges JSON in ${file.name}: ${err.message}`, "err");
+          return;
+        }
+      }
+      saveFleet();
+      renderAll();
+      toast(`${board.name} aktualisiert (${summary.join(" | ")})`, "ok");
+    }
+
+    function formatBackupAge(iso) {
+      if (!iso) return { text: "Kein Backup", cls: "fresh-old" };
+      const diffMs = Date.now() - new Date(iso).getTime();
+      const days = Math.floor(diffMs / 86400000);
+      const dateStr = new Date(iso).toLocaleString("de-DE", {
+        day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit"
+      });
+      if (days <= 7)  return { text: dateStr, cls: "fresh-ok" };
+      if (days <= 30) return { text: `${dateStr} (${days}d)`, cls: "fresh-warn" };
+      return { text: `${dateStr} (${days}d)`, cls: "fresh-old" };
+    }
+
+    // ==================== LIVE BRIDGE (OPTIONAL) ====================
+    async function checkBridge(silent = false) {
+      try {
+        const res = await fetch(`${BRIDGE_BASE}/bridge/status`, { cache: "no-store" });
+        if (!res.ok) throw new Error("Bridge nicht erreichbar");
+        const data = await res.json();
+        bridgeOnline = true;
+        controllerReachable = Boolean(data.controller_reachable);
+        const pill = $("bridgePill");
+        if (controllerReachable) {
+          pill.className = "pill ok";
+          pill.textContent = `Bridge OK • Controller bereit (${data.firmware || "192.168.7.1"})`;
+        } else {
+          pill.className = "pill warn";
+          pill.textContent = "Bridge OK • Warte auf 192.168.7.1";
+        }
+        $("runLivePushBtn").disabled = !controllerReachable;
+        renderFleetGrid();
+        if (!silent) toast(controllerReachable ? "Live-Bridge und Controller verbunden." : "Bridge läuft, aber kein Controller im WebConfig-Modus erkannt.", controllerReachable ? "ok" : "info");
+      } catch {
+        bridgeOnline = false;
+        controllerReachable = false;
+        const pill = $("bridgePill");
+        pill.className = "pill";
+        pill.textContent = "Bridge: Offline-Modus";
+        $("runLivePushBtn").disabled = true;
+        renderFleetGrid();
+        if (!silent) toast("Keine lokale Bridge gefunden – starte bei Bedarf 'python tools/fleet-bridge.py'.", "info");
+      }
+    }
+
+    async function livePullBoard(boardId) {
+      const board = fleet.find((b) => b.id === boardId);
+      if (!board) return;
+      try {
+        toast(`Lese Live-Daten von 192.168.7.1 für ${board.name} ...`, "info");
+        const endpoints = [
+          { path: "getFirmwareVersion", name: "version.json" },
+          { path: "getMacroAddonOptions", name: "macros.json" },
+          { path: "getCustomTheme", name: "theme.json" },
+          { path: "getLedOptions", name: "leds.json" }
+        ];
+        for (const ep of endpoints) {
+          const r = await fetch(`${BRIDGE_BASE}/bridge/api/${ep.path}`);
+          if (r.ok) {
+            const json = await r.json();
+            mergeBackupPayload(board, json, ep.name);
+          }
+        }
+        saveFleet();
+        renderAll();
+        toast(`Live-Snapshot für ${board.name} erfolgreich gespeichert.`, "ok");
+      } catch (err) {
+        toast(`Live-Abruf fehlgeschlagen: ${err.message}`, "err");
+      }
+    }
+
+    async function livePushFromSource() {
+      const src = fleet.find((b) => b.id === $("syncSource").value);
+      if (!src) return;
+      try {
+        let pushed = [];
+        if ($("syncMacros").checked && src.backup?.macros) {
+          const r = await fetch(`${BRIDGE_BASE}/bridge/api/setMacroAddonOptions`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(src.backup.macros)
+          });
+          if (!r.ok) throw new Error(`setMacroAddonOptions HTTP ${r.status}`);
+          pushed.push("Makros");
+        }
+        if ($("syncTheme").checked && src.backup?.theme) {
+          const r = await fetch(`${BRIDGE_BASE}/bridge/api/setCustomTheme`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(src.backup.theme)
+          });
+          if (!r.ok) throw new Error(`setCustomTheme HTTP ${r.status}`);
+          pushed.push("RGB-Theme");
+        }
+        if (pushed.length === 0) {
+          toast("Keine aktivierten Daten zum Pushen in der Quelle vorhanden.", "err");
+          return;
+        }
+        toast(`Live auf 192.168.7.1 geschrieben: ${pushed.join(" + ")}`, "ok");
+      } catch (err) {
+        toast(`Live-Push fehlgeschlagen: ${err.message}`, "err");
+      }
+    }
+
+    // ==================== SYNC ENGINE ====================
+    function adaptMacroListForTarget(sourceMacros, targetMaxSlots, compactActive) {
+      const out = structuredClone(sourceMacros);
+      let list = Array.isArray(out.macroList) ? structuredClone(out.macroList) : [];
+
+      if (compactActive) {
+        const active = list.filter(isSlotActive);
+        list = active;
+      }
+
+      let dropped = 0;
+      if (list.length > targetMaxSlots) {
+        const tail = list.slice(targetMaxSlots);
+        dropped = tail.filter(isSlotActive).length;
+        list = list.slice(0, targetMaxSlots);
+      }
+
+      while (list.length < targetMaxSlots) {
+        list.push({
+          enabled: false,
+          exclusive: true,
+          interruptible: true,
+          showFrames: true,
+          macroType: 1,
+          useMacroTriggerButton: false,
+          macroTriggerButton: 0,
+          macroLabel: "",
+          macroInputs: []
+        });
+      }
+
+      out.macroList = list;
+      return { payload: out, droppedActiveCount: dropped };
+    }
+
+    function updateSyncWarnings() {
+      const src = fleet.find((b) => b.id === $("syncSource").value);
+      const box = $("syncWarningBox");
+      if (!src) { box.style.display = "none"; return; }
+
+      const stats = computeSlotStats(src);
+      const hasTheme = Boolean(src.backup?.theme);
+      $("syncSourceInfo").innerHTML =
+        `Stand: <strong>${formatBackupAge(src.lastBackupAt).text}</strong><br>` +
+        `Aktive Makros: <strong>${stats.used}/${stats.total}</strong> • RGB-Theme: <strong>${hasTheme ? "Vorhanden" : "Leer"}</strong>`;
+
+      const warnings = [];
+      if ($("syncMacros").checked && src.backup?.macros) {
+        const targets = getSelectedSyncTargets();
+        const compact = $("compactMacros").checked;
+        for (const t of targets) {
+          const check = adaptMacroListForTarget(src.backup.macros, t.maxSlots, compact);
+          if (check.droppedActiveCount > 0) {
+            warnings.push(`${t.name} (${t.maxSlots} Slots): ${check.droppedActiveCount} aktive Makros passen nicht und würden abgeschnitten.`);
+          }
+        }
+      }
+
+      if (warnings.length) {
+        box.style.display = "block";
+        box.innerHTML = `<strong>Slot-Hinweis:</strong><br>${warnings.map(escapeHtml).join("<br>")}`;
+      } else {
+        box.style.display = "none";
+      }
+    }
+
+    function getSelectedSyncTargets() {
+      const checkedIds = Array.from(document.querySelectorAll(".sync-target-chk:checked")).map((c) => c.value);
+      return fleet.filter((b) => checkedIds.includes(b.id));
+    }
+
+    function runSync(alsoDownload) {
+      const src = fleet.find((b) => b.id === $("syncSource").value);
+      const targets = getSelectedSyncTargets();
+      if (!src) return toast("Keine Quelle gewählt.", "err");
+      if (!targets.length) return toast("Mindestens ein Ziel-Board auswählen.", "err");
+
+      const doMacros = $("syncMacros").checked;
+      const doTheme = $("syncTheme").checked;
+      const doBright = $("syncLedBright").checked;
+      const compact = $("compactMacros").checked;
+
+      let updatedCount = 0;
+      for (const target of targets) {
+        if (!target.backup) target.backup = { macros: null, theme: null, leds: null, rawExtras: {} };
+
+        if (doMacros && src.backup?.macros) {
+          const { payload } = adaptMacroListForTarget(src.backup.macros, target.maxSlots, compact);
+          target.backup.macros = payload;
+        }
+        if (doTheme && src.backup?.theme) {
+          target.backup.theme = structuredClone(src.backup.theme);
+        }
+        if (doBright && src.backup?.leds) {
+          const tLed = target.backup.leds ? structuredClone(target.backup.leds) : {};
+          if ("brightnessMaximum" in src.backup.leds) tLed.brightnessMaximum = src.backup.leds.brightnessMaximum;
+          if ("brightnessSteps" in src.backup.leds) tLed.brightnessSteps = src.backup.leds.brightnessSteps;
+          if ("turnOffWhenSuspended" in src.backup.leds) tLed.turnOffWhenSuspended = src.backup.leds.turnOffWhenSuspended;
+          target.backup.leds = tLed;
+        }
+
+        target.lastBackupAt = new Date().toISOString();
+        updatedCount++;
+
+        if (alsoDownload) {
+          downloadJson(buildExportBundle(target), `${target.target}_synced_backup.json`);
+        }
+      }
+
+      saveFleet();
+      renderAll();
+      toast(`Sync von '${src.name}' auf ${updatedCount} Board(s) abgeschlossen.`, "ok");
+    }
+
+    function buildExportBundle(board) {
+      const bundle = {
+        boardName: board.name,
+        boardTarget: board.target,
+        firmwareVersion: board.firmwareVersion,
+        exportedAt: new Date().toISOString(),
+        ...(board.backup?.rawExtras || {})
+      };
+      if (board.backup?.macros) bundle.macroOptions = board.backup.macros;
+      if (board.backup?.theme)  bundle.customTheme = board.backup.theme;
+      if (board.backup?.leds)   bundle.ledOptions = board.backup.leds;
+      return bundle;
+    }
+
+    // ==================== RENDERING ====================
+    function renderFleetGrid() {
+      const grid = $("fleetGrid");
+      grid.innerHTML = "";
+
+      for (const b of fleet) {
+        const stats = computeSlotStats(b);
+        const pct = stats.total > 0 ? Math.min(100, Math.round((stats.used / stats.total) * 100)) : 0;
+        const age = formatBackupAge(b.lastBackupAt);
+        const swatches = extractThemeSwatches(b.backup?.theme);
+
+        const chipsHtml = Array.from({ length: Math.min(stats.total, 16) }, (_, idx) => {
+          const s = stats.list[idx];
+          if (isSlotActive(s)) {
+            const lbl = (s.macroLabel || "").trim() || `Slot ${idx + 1}`;
+            return `<span class="slot-chip" title="Slot ${idx + 1}: ${escapeHtml(lbl)}">${idx + 1}: ${escapeHtml(lbl)}</span>`;
+          }
+          return `<span class="slot-chip empty">${idx + 1}: frei</span>`;
+        }).join("");
+
+        const card = document.createElement("div");
+        card.className = "card";
+        card.innerHTML = `
+          <div class="card-head">
+            <div>
+              <div class="card-title">${escapeHtml(b.name)}</div>
+              <div class="card-sub">${escapeHtml(b.target)} • ${escapeHtml(b.note || "–")}</div>
+            </div>
+            <div class="badges">
+              <span class="badge ${b.mcu === "RP2350" ? "rp2350" : "rp2040"}">${escapeHtml(b.mcu)}</span>
+              <span class="badge">${b.eepromKb} KB</span>
+            </div>
+          </div>
+
+          <div class="meta-grid">
+            <div>
+              <div class="meta-label">Firmware</div>
+              <div class="meta-val">${escapeHtml(b.firmwareVersion || "unbekannt")}</div>
+            </div>
+            <div>
+              <div class="meta-label">Letztes Backup</div>
+              <div class="meta-val ${age.cls}">${escapeHtml(age.text)}</div>
+            </div>
+            <div>
+              <div class="meta-label">Side-Swap Pin</div>
+              <div class="meta-val">${escapeHtml(b.sideSwapPin || "–")}</div>
+            </div>
+            <div>
+              <div class="meta-label">Max. Steps / Slot</div>
+              <div class="meta-val">${stats.maxSteps > 0 ? stats.maxSteps + " Steps" : "–"}</div>
+            </div>
+          </div>
+
+          <div class="slot-box">
+            <div class="slot-head">
+              <span><strong>${stats.used} / ${stats.total}</strong> Makro-Slots belegt</span>
+              <span style="color:${stats.free === 0 ? "var(--yellow)" : "var(--green)"}">${stats.free} frei</span>
+            </div>
+            <div class="bar-track"><div class="bar-fill ${stats.free === 0 ? "full" : ""}" style="width:${pct}%"></div></div>
+            <div class="slot-chips">${chipsHtml}</div>
+          </div>
+
+          <div class="swatches">
+            <span>RGB-Palette:</span>
+            ${swatches.length
+              ? swatches.map((c) => `<span class="dot" style="background:${c}" title="${c}"></span>`).join("")
+              : "<span>Kein Theme geladen (JSON hier ablegen)</span>"}
+          </div>
+
+          <div class="card-actions">
+            <button data-act="upload">JSON laden</button>
+            <button data-act="live" ${controllerReachable ? "" : "disabled"} title="Liest aktuelle Daten direkt von 192.168.7.1">Live lesen</button>
+            <button data-act="inspect">Slots & Export</button>
+            <button data-act="edit" style="margin-left:auto">Bearbeiten</button>
+          </div>
+        `;
+
+        // Drag & Drop direkt auf die Board-Karte
+        card.addEventListener("dragover", (e) => { e.preventDefault(); card.classList.add("drag-over"); });
+        card.addEventListener("dragleave", () => card.classList.remove("drag-over"));
+        card.addEventListener("drop", (e) => {
+          e.preventDefault();
+          card.classList.remove("drag-over");
+          if (e.dataTransfer.files?.length) handleFilesForBoard(b.id, e.dataTransfer.files);
+        });
+
+        card.querySelector('[data-act="upload"]').addEventListener("click", () => {
+          pendingUploadBoardId = b.id;
+          $("boardBackupInput").value = "";
+          $("boardBackupInput").click();
+        });
+        card.querySelector('[data-act="live"]').addEventListener("click", () => livePullBoard(b.id));
+        card.querySelector('[data-act="inspect"]').addEventListener("click", () => openInspectModal(b.id));
+        card.querySelector('[data-act="edit"]').addEventListener("click", () => openBoardModal(b.id));
+
+        grid.appendChild(card);
+      }
+    }
+
+    function renderSyncControls() {
+      const sel = $("syncSource");
+      const prevVal = sel.value;
+      sel.innerHTML = fleet.map((b) => `<option value="${escapeHtml(b.id)}">${escapeHtml(b.name)} (${escapeHtml(b.target)})</option>`).join("");
+      if (fleet.some((b) => b.id === prevVal)) sel.value = prevVal;
+
+      const srcId = sel.value;
+      const targetsEl = $("syncTargets");
+      targetsEl.innerHTML = "";
+      for (const b of fleet) {
+        if (b.id === srcId) continue;
+        const lbl = document.createElement("label");
+        lbl.className = "chk-row";
+        lbl.innerHTML = `
+          <input class="sync-target-chk" type="checkbox" value="${escapeHtml(b.id)}" checked />
+          <span><strong>${escapeHtml(b.name)}</strong><small>${escapeHtml(b.target)} • ${b.maxSlots} Slots • ${b.eepromKb} KB</small></span>
+        `;
+        lbl.querySelector("input").addEventListener("change", updateSyncWarnings);
+        targetsEl.appendChild(lbl);
+      }
+      updateSyncWarnings();
+    }
+
+    function openBoardModal(boardId = null) {
+      const b = boardId ? fleet.find((x) => x.id === boardId) : null;
+      $("boardModalTitle").textContent = b ? `Board bearbeiten: ${b.name}` : "Neues Board hinzufügen";
+      $("editBoardId").value = b ? b.id : "";
+      $("fName").value = b ? b.name : "";
+      $("fTarget").value = b ? b.target : "";
+      $("fMcu").value = b ? b.mcu : "RP2040";
+      $("fEeprom").value = b ? String(b.eepromKb) : "32";
+      $("fMaxSlots").value = b ? String(b.maxSlots) : "8";
+      $("fSideSwap").value = b ? (b.sideSwapPin || "") : "";
+      $("fFirmware").value = b ? (b.firmwareVersion || "") : "";
+      $("fNote").value = b ? (b.note || "") : "";
+      $("deleteBoardBtn").style.display = b ? "inline-flex" : "none";
+      $("boardModal").showModal();
+    }
+
+    function openInspectModal(boardId) {
+      const b = fleet.find((x) => x.id === boardId);
+      if (!b) return;
+      const stats = computeSlotStats(b);
+      $("inspectTitle").textContent = `${b.name} (${b.target}) — ${stats.used}/${stats.total} Slots`;
+
+      const rows = Array.from({ length: stats.total }, (_, idx) => {
+        const s = stats.list[idx];
+        const active = isSlotActive(s);
+        const inputs = Array.isArray(s?.macroInputs) ? s.macroInputs : [];
+        const totalUs = inputs.reduce((acc, st) => acc + (st.duration || 0) + (st.waitDuration || 0), 0);
+        const frames = Math.round(totalUs / 16666.666);
+        return `<tr>
+          <td>#${idx + 1}</td>
+          <td>${active ? '<span style="color:var(--green)">Aktiv</span>' : '<span style="color:var(--muted)">Frei</span>'}</td>
+          <td>${escapeHtml(s?.macroLabel || "–")}</td>
+          <td>${inputs.length}</td>
+          <td>${frames > 0 ? frames + " F" : "–"}</td>
+        </tr>`;
+      }).join("");
+
+      $("inspectBody").innerHTML = `
+        <table class="slot-table">
+          <thead><tr><th>Slot</th><th>Status</th><th>Label</th><th>Steps</th><th>Dauer (60 FPS)</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      `;
+
+      $("inspectExportMacrosBtn").disabled = !b.backup?.macros;
+      $("inspectExportThemeBtn").disabled = !b.backup?.theme;
+      $("inspectExportMacrosBtn").onclick = () => b.backup?.macros && downloadJson(b.backup.macros, `${b.target}_macros.json`);
+      $("inspectExportThemeBtn").onclick = () => b.backup?.theme && downloadJson(b.backup.theme, `${b.target}_theme.json`);
+      $("inspectExportFullBtn").onclick = () => downloadJson(buildExportBundle(b), `${b.target}_backup.json`);
+      $("inspectModal").showModal();
+    }
+
+    function renderAll() {
+      renderFleetGrid();
+      renderSyncControls();
+    }
+
+    // ==================== EVENTS ====================
+    $("addBoardBtn").addEventListener("click", () => openBoardModal(null));
+    $("checkBridgeBtn").addEventListener("click", () => checkBridge(false));
+    $("boardBackupInput").addEventListener("change", (e) => {
+      if (pendingUploadBoardId && e.target.files?.length) {
+        handleFilesForBoard(pendingUploadBoardId, e.target.files);
+      }
+    });
+
+    $("saveBoardBtn").addEventListener("click", () => {
+      const id = $("editBoardId").value;
+      const name = $("fName").value.trim();
+      if (!name) return toast("Bitte einen Board-Namen angeben.", "err");
+
+      const data = {
+        name,
+        target: $("fTarget").value.trim() || "CustomBoard",
+        mcu: $("fMcu").value,
+        eepromKb: Number($("fEeprom").value),
+        maxSlots: Number($("fMaxSlots").value),
+        sideSwapPin: $("fSideSwap").value.trim(),
+        firmwareVersion: $("fFirmware").value.trim(),
+        note: $("fNote").value.trim()
+      };
+
+      if (id) {
+        const idx = fleet.findIndex((b) => b.id === id);
+        if (idx >= 0) fleet[idx] = { ...fleet[idx], ...data };
+      } else {
+        fleet.push({
+          id: "board-" + Date.now(),
+          ...data,
+          lastBackupAt: null,
+          backup: { macros: null, theme: null, leds: null, rawExtras: {} }
+        });
+      }
+      saveFleet();
+      closeModal("boardModal");
+      renderAll();
+      toast(`Board '${name}' gespeichert.`, "ok");
+    });
+
+    $("deleteBoardBtn").addEventListener("click", () => {
+      const id = $("editBoardId").value;
+      fleet = fleet.filter((b) => b.id !== id);
+      saveFleet();
+      closeModal("boardModal");
+      renderAll();
+      toast("Board entfernt.", "info");
+    });
+
+    $("exportFleetBtn").addEventListener("click", () => {
+      downloadJson(fleet, `gp2040-fleet_${new Date().toISOString().slice(0,10)}.json`);
+    });
+    $("importFleetBtn").addEventListener("click", () => $("importFleetFile").click());
+    $("importFleetFile").addEventListener("change", async (e) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      try {
+        const parsed = JSON.parse(await f.text());
+        if (!Array.isArray(parsed)) throw new Error("Erwartet ein Fleet-Array.");
+        fleet = parsed;
+        saveFleet();
+        renderAll();
+        toast(`Fleet importiert (${fleet.length} Boards).`, "ok");
+      } catch (err) {
+        toast(`Import fehlgeschlagen: ${err.message}`, "err");
+      }
+    });
+
+    $("syncSource").addEventListener("change", renderSyncControls);
+    $("syncMacros").addEventListener("change", updateSyncWarnings);
+    $("compactMacros").addEventListener("change", updateSyncWarnings);
+    $("runLocalSyncBtn").addEventListener("click", () => runSync(false));
+    $("runSyncDownloadBtn").addEventListener("click", () => runSync(true));
+    $("runLivePushBtn").addEventListener("click", livePushFromSource);
+
+    renderAll();
+    checkBridge(true);
+  </script>
+</body>
+</html>
