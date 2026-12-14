@@ -1,0 +1,640 @@
+{
+  "macro": {
+    "macroList": [
+      {
+        "enabled": 1,
+        "exclusive": 1,
+        "interruptible": 1,
+        "showFrames": 1,
+        "macroType": 3,
+        "useMacroTriggerButton": 1,
+        "macroTriggerPin": -1,
+        "macroTriggerButton": 4,
+        "macroLabel": "KungLao 1Bar BnB",
+        "macroInputs": [
+          {
+            "buttonMask": 524292,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 1,
+            "duration": 49998,
+            "waitDuration": 83330
+          },
+          {
+            "buttonMask": 131072,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 524292,
+            "duration": 49998,
+            "waitDuration": 666640
+          },
+          {
+            "buttonMask": 589824,
+            "duration": 49998,
+            "waitDuration": 233324
+          },
+          {
+            "buttonMask": 1,
+            "duration": 49998,
+            "waitDuration": 83330
+          },
+          {
+            "buttonMask": 131074,
+            "duration": 49998,
+            "waitDuration": 199992
+          },
+          {
+            "buttonMask": 32,
+            "duration": 49998,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 32,
+            "duration": 49998,
+            "waitDuration": 0
+          }
+        ]
+      },
+      {
+        "enabled": 1,
+        "exclusive": 1,
+        "interruptible": 1,
+        "showFrames": 1,
+        "macroType": 3,
+        "useMacroTriggerButton": 1,
+        "macroTriggerPin": -1,
+        "macroTriggerButton": 8,
+        "macroLabel": "KungLao Low B32",
+        "macroInputs": [
+          {
+            "buttonMask": 262145,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 8,
+            "duration": 49998,
+            "waitDuration": 83330
+          },
+          {
+            "buttonMask": 131072,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 524292,
+            "duration": 49998,
+            "waitDuration": 666640
+          },
+          {
+            "buttonMask": 589824,
+            "duration": 49998,
+            "waitDuration": 233324
+          },
+          {
+            "buttonMask": 1,
+            "duration": 49998,
+            "waitDuration": 83330
+          },
+          {
+            "buttonMask": 131074,
+            "duration": 49998,
+            "waitDuration": 199992
+          },
+          {
+            "buttonMask": 32,
+            "duration": 49998,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 32,
+            "duration": 49998,
+            "waitDuration": 0
+          }
+        ]
+      },
+      {
+        "enabled": 1,
+        "exclusive": 1,
+        "interruptible": 1,
+        "showFrames": 1,
+        "macroType": 3,
+        "useMacroTriggerButton": 1,
+        "macroTriggerPin": -1,
+        "macroTriggerButton": 32,
+        "macroLabel": "KungLao 7f 121",
+        "macroInputs": [
+          {
+            "buttonMask": 4,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 8,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 4,
+            "duration": 49998,
+            "waitDuration": 83330
+          },
+          {
+            "buttonMask": 131072,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 524292,
+            "duration": 49998,
+            "waitDuration": 666640
+          },
+          {
+            "buttonMask": 589824,
+            "duration": 49998,
+            "waitDuration": 233324
+          },
+          {
+            "buttonMask": 1,
+            "duration": 49998,
+            "waitDuration": 83330
+          },
+          {
+            "buttonMask": 131074,
+            "duration": 49998,
+            "waitDuration": 199992
+          },
+          {
+            "buttonMask": 32,
+            "duration": 49998,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 32,
+            "duration": 49998,
+            "waitDuration": 0
+          }
+        ]
+      },
+      {
+        "enabled": 1,
+        "exclusive": 1,
+        "interruptible": 1,
+        "showFrames": 1,
+        "macroType": 3,
+        "useMacroTriggerButton": 1,
+        "macroTriggerPin": -1,
+        "macroTriggerButton": 16,
+        "macroLabel": "KungLao KombiA 2Sp",
+        "macroInputs": [
+          {
+            "buttonMask": 8,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 4,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 8,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 4,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 8,
+            "duration": 49998,
+            "waitDuration": 83330
+          },
+          {
+            "buttonMask": 131072,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 524292,
+            "duration": 49998,
+            "waitDuration": 666640
+          },
+          {
+            "buttonMask": 524290,
+            "duration": 49998,
+            "waitDuration": 199992
+          },
+          {
+            "buttonMask": 131072,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 524292,
+            "duration": 49998,
+            "waitDuration": 199992
+          },
+          {
+            "buttonMask": 32,
+            "duration": 49998,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 32,
+            "duration": 49998,
+            "waitDuration": 733304
+          },
+          {
+            "buttonMask": 589824,
+            "duration": 49998,
+            "waitDuration": 233324
+          },
+          {
+            "buttonMask": 1,
+            "duration": 49998,
+            "waitDuration": 83330
+          },
+          {
+            "buttonMask": 131074,
+            "duration": 49998,
+            "waitDuration": 199992
+          },
+          {
+            "buttonMask": 32,
+            "duration": 49998,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 32,
+            "duration": 49998,
+            "waitDuration": 0
+          }
+        ]
+      },
+      {
+        "enabled": 1,
+        "exclusive": 1,
+        "interruptible": 1,
+        "showFrames": 1,
+        "macroType": 3,
+        "useMacroTriggerButton": 1,
+        "macroTriggerPin": -1,
+        "macroTriggerButton": 1,
+        "macroLabel": "KungLao KombiB Hat",
+        "macroInputs": [
+          {
+            "buttonMask": 524296,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 4,
+            "duration": 49998,
+            "waitDuration": 83330
+          },
+          {
+            "buttonMask": 131072,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 262148,
+            "duration": 49998,
+            "waitDuration": 299988
+          },
+          {
+            "buttonMask": 32,
+            "duration": 49998,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 32,
+            "duration": 49998,
+            "waitDuration": 599976
+          },
+          {
+            "buttonMask": 524292,
+            "duration": 49998,
+            "waitDuration": 83330
+          },
+          {
+            "buttonMask": 131072,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 524292,
+            "duration": 49998,
+            "waitDuration": 666640
+          },
+          {
+            "buttonMask": 524290,
+            "duration": 49998,
+            "waitDuration": 199992
+          },
+          {
+            "buttonMask": 131072,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 524292,
+            "duration": 49998,
+            "waitDuration": 199992
+          },
+          {
+            "buttonMask": 32,
+            "duration": 49998,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 32,
+            "duration": 49998,
+            "waitDuration": 733304
+          },
+          {
+            "buttonMask": 589824,
+            "duration": 49998,
+            "waitDuration": 233324
+          },
+          {
+            "buttonMask": 1,
+            "duration": 49998,
+            "waitDuration": 83330
+          },
+          {
+            "buttonMask": 131074,
+            "duration": 49998,
+            "waitDuration": 0
+          }
+        ]
+      },
+      {
+        "enabled": 1,
+        "exclusive": 1,
+        "interruptible": 1,
+        "showFrames": 1,
+        "macroType": 3,
+        "useMacroTriggerButton": 1,
+        "macroTriggerPin": -1,
+        "macroTriggerButton": 2,
+        "macroLabel": "KungLao KombiC KBF",
+        "macroInputs": [
+          {
+            "buttonMask": 524296,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 4,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 2,
+            "duration": 49998,
+            "waitDuration": 799968
+          },
+          {
+            "buttonMask": 8,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 4,
+            "duration": 49998,
+            "waitDuration": 83330
+          },
+          {
+            "buttonMask": 131072,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 524292,
+            "duration": 49998,
+            "waitDuration": 666640
+          },
+          {
+            "buttonMask": 524290,
+            "duration": 49998,
+            "waitDuration": 199992
+          },
+          {
+            "buttonMask": 131072,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 524292,
+            "duration": 49998,
+            "waitDuration": 199992
+          },
+          {
+            "buttonMask": 32,
+            "duration": 49998,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 32,
+            "duration": 49998,
+            "waitDuration": 733304
+          },
+          {
+            "buttonMask": 524290,
+            "duration": 49998,
+            "waitDuration": 199992
+          },
+          {
+            "buttonMask": 192,
+            "duration": 49998,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 192,
+            "duration": 49998,
+            "waitDuration": 0
+          }
+        ]
+      },
+      {
+        "enabled": 1,
+        "exclusive": 1,
+        "interruptible": 1,
+        "showFrames": 1,
+        "macroType": 3,
+        "useMacroTriggerButton": 1,
+        "macroTriggerPin": -1,
+        "macroTriggerButton": 128,
+        "macroLabel": "KungLao KombiD Spi",
+        "macroInputs": [
+          {
+            "buttonMask": 8,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 4,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 8,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 4,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 8,
+            "duration": 49998,
+            "waitDuration": 83330
+          },
+          {
+            "buttonMask": 131072,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 262146,
+            "duration": 49998,
+            "waitDuration": 199992
+          },
+          {
+            "buttonMask": 8,
+            "duration": 49998,
+            "waitDuration": 633308
+          },
+          {
+            "buttonMask": 524290,
+            "duration": 49998,
+            "waitDuration": 199992
+          },
+          {
+            "buttonMask": 131072,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 524292,
+            "duration": 49998,
+            "waitDuration": 666640
+          },
+          {
+            "buttonMask": 524290,
+            "duration": 49998,
+            "waitDuration": 199992
+          },
+          {
+            "buttonMask": 131072,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 524292,
+            "duration": 49998,
+            "waitDuration": 199992
+          },
+          {
+            "buttonMask": 32,
+            "duration": 49998,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 32,
+            "duration": 49998,
+            "waitDuration": 733304
+          },
+          {
+            "buttonMask": 589824,
+            "duration": 49998,
+            "waitDuration": 233324
+          },
+          {
+            "buttonMask": 1,
+            "duration": 49998,
+            "waitDuration": 83330
+          },
+          {
+            "buttonMask": 131074,
+            "duration": 49998,
+            "waitDuration": 0
+          }
+        ]
+      },
+      {
+        "enabled": 1,
+        "exclusive": 1,
+        "interruptible": 1,
+        "showFrames": 1,
+        "macroType": 3,
+        "useMacroTriggerButton": 1,
+        "macroTriggerPin": -1,
+        "macroTriggerButton": 64,
+        "macroLabel": "KungLao Mid MaxFB",
+        "macroInputs": [
+          {
+            "buttonMask": 8,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 4,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 8,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 4,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 8,
+            "duration": 49998,
+            "waitDuration": 83330
+          },
+          {
+            "buttonMask": 131072,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 524292,
+            "duration": 49998,
+            "waitDuration": 666640
+          },
+          {
+            "buttonMask": 524290,
+            "duration": 49998,
+            "waitDuration": 199992
+          },
+          {
+            "buttonMask": 192,
+            "duration": 49998,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 192,
+            "duration": 49998,
+            "waitDuration": 0
+          }
+        ]
+      }
+    ]
+  }
+}
