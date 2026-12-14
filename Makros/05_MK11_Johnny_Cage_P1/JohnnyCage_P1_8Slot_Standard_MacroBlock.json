@@ -1,0 +1,691 @@
+{
+  "macro": {
+    "macroList": [
+      {
+        "enabled": 1,
+        "exclusive": 1,
+        "interruptible": 1,
+        "showFrames": 1,
+        "macroType": 3,
+        "useMacroTriggerButton": 1,
+        "macroTriggerPin": -1,
+        "macroTriggerButton": 4,
+        "macroLabel": "JC F344 1Bar BnB",
+        "macroInputs": [
+          {
+            "buttonMask": 524289,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 2,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 2,
+            "duration": 49998,
+            "waitDuration": 83330
+          },
+          {
+            "buttonMask": 262144,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 131073,
+            "duration": 49998,
+            "waitDuration": 299988
+          },
+          {
+            "buttonMask": 32,
+            "duration": 49998,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 32,
+            "duration": 49998,
+            "waitDuration": 533312
+          },
+          {
+            "buttonMask": 524288,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 524288,
+            "duration": 33332,
+            "waitDuration": 83330
+          },
+          {
+            "buttonMask": 4,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 8,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 4,
+            "duration": 49998,
+            "waitDuration": 83330
+          },
+          {
+            "buttonMask": 262144,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 524290,
+            "duration": 49998,
+            "waitDuration": 0
+          }
+        ]
+      },
+      {
+        "enabled": 1,
+        "exclusive": 1,
+        "interruptible": 1,
+        "showFrames": 1,
+        "macroType": 3,
+        "useMacroTriggerButton": 1,
+        "macroTriggerPin": -1,
+        "macroTriggerButton": 8,
+        "macroLabel": "JC 244 1Bar BnB",
+        "macroInputs": [
+          {
+            "buttonMask": 8,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 2,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 2,
+            "duration": 49998,
+            "waitDuration": 83330
+          },
+          {
+            "buttonMask": 262144,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 131073,
+            "duration": 49998,
+            "waitDuration": 299988
+          },
+          {
+            "buttonMask": 32,
+            "duration": 49998,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 32,
+            "duration": 49998,
+            "waitDuration": 533312
+          },
+          {
+            "buttonMask": 524288,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 524288,
+            "duration": 33332,
+            "waitDuration": 83330
+          },
+          {
+            "buttonMask": 4,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 8,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 4,
+            "duration": 49998,
+            "waitDuration": 83330
+          },
+          {
+            "buttonMask": 262144,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 524290,
+            "duration": 49998,
+            "waitDuration": 0
+          }
+        ]
+      },
+      {
+        "enabled": 1,
+        "exclusive": 1,
+        "interruptible": 1,
+        "showFrames": 1,
+        "macroType": 3,
+        "useMacroTriggerButton": 1,
+        "macroTriggerPin": -1,
+        "macroTriggerButton": 32,
+        "macroLabel": "JC Low B34 BnB",
+        "macroInputs": [
+          {
+            "buttonMask": 262145,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 2,
+            "duration": 49998,
+            "waitDuration": 83330
+          },
+          {
+            "buttonMask": 262144,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 131073,
+            "duration": 49998,
+            "waitDuration": 299988
+          },
+          {
+            "buttonMask": 32,
+            "duration": 49998,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 32,
+            "duration": 49998,
+            "waitDuration": 533312
+          },
+          {
+            "buttonMask": 524288,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 524288,
+            "duration": 33332,
+            "waitDuration": 83330
+          },
+          {
+            "buttonMask": 4,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 8,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 4,
+            "duration": 49998,
+            "waitDuration": 83330
+          },
+          {
+            "buttonMask": 262144,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 524290,
+            "duration": 49998,
+            "waitDuration": 0
+          }
+        ]
+      },
+      {
+        "enabled": 1,
+        "exclusive": 1,
+        "interruptible": 1,
+        "showFrames": 1,
+        "macroType": 3,
+        "useMacroTriggerButton": 1,
+        "macroTriggerPin": -1,
+        "macroTriggerButton": 16,
+        "macroLabel": "JC 7f 12 Punish",
+        "macroInputs": [
+          {
+            "buttonMask": 4,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 8,
+            "duration": 49998,
+            "waitDuration": 83330
+          },
+          {
+            "buttonMask": 262144,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 131073,
+            "duration": 49998,
+            "waitDuration": 299988
+          },
+          {
+            "buttonMask": 32,
+            "duration": 49998,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 32,
+            "duration": 49998,
+            "waitDuration": 533312
+          },
+          {
+            "buttonMask": 524288,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 524288,
+            "duration": 33332,
+            "waitDuration": 83330
+          },
+          {
+            "buttonMask": 4,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 8,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 4,
+            "duration": 49998,
+            "waitDuration": 83330
+          },
+          {
+            "buttonMask": 262144,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 524290,
+            "duration": 49998,
+            "waitDuration": 0
+          }
+        ]
+      },
+      {
+        "enabled": 1,
+        "exclusive": 1,
+        "interruptible": 1,
+        "showFrames": 1,
+        "macroType": 3,
+        "useMacroTriggerButton": 1,
+        "macroTriggerPin": -1,
+        "macroTriggerButton": 1,
+        "macroLabel": "JC Corner S2Loop",
+        "macroInputs": [
+          {
+            "buttonMask": 524289,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 2,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 2,
+            "duration": 49998,
+            "waitDuration": 83330
+          },
+          {
+            "buttonMask": 262144,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 131073,
+            "duration": 49998,
+            "waitDuration": 299988
+          },
+          {
+            "buttonMask": 32,
+            "duration": 49998,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 32,
+            "duration": 49998,
+            "waitDuration": 566644
+          },
+          {
+            "buttonMask": 8,
+            "duration": 49998,
+            "waitDuration": 233324
+          },
+          {
+            "buttonMask": 8,
+            "duration": 49998,
+            "waitDuration": 233324
+          },
+          {
+            "buttonMask": 8,
+            "duration": 49998,
+            "waitDuration": 233324
+          },
+          {
+            "buttonMask": 4,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 8,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 4,
+            "duration": 49998,
+            "waitDuration": 83330
+          },
+          {
+            "buttonMask": 262144,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 524290,
+            "duration": 49998,
+            "waitDuration": 0
+          }
+        ]
+      },
+      {
+        "enabled": 1,
+        "exclusive": 1,
+        "interruptible": 1,
+        "showFrames": 1,
+        "macroType": 3,
+        "useMacroTriggerButton": 1,
+        "macroTriggerPin": -1,
+        "macroTriggerButton": 2,
+        "macroLabel": "JC Corner 2B FB",
+        "macroInputs": [
+          {
+            "buttonMask": 1,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 2,
+            "duration": 49998,
+            "waitDuration": 83330
+          },
+          {
+            "buttonMask": 262144,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 131073,
+            "duration": 49998,
+            "waitDuration": 299988
+          },
+          {
+            "buttonMask": 32,
+            "duration": 49998,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 32,
+            "duration": 49998,
+            "waitDuration": 566644
+          },
+          {
+            "buttonMask": 1,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 2,
+            "duration": 49998,
+            "waitDuration": 83330
+          },
+          {
+            "buttonMask": 262144,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 524296,
+            "duration": 49998,
+            "waitDuration": 266656
+          },
+          {
+            "buttonMask": 32,
+            "duration": 49998,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 32,
+            "duration": 49998,
+            "waitDuration": 466648
+          },
+          {
+            "buttonMask": 4,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 8,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 4,
+            "duration": 49998,
+            "waitDuration": 83330
+          },
+          {
+            "buttonMask": 262144,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 524290,
+            "duration": 49998,
+            "waitDuration": 0
+          }
+        ]
+      },
+      {
+        "enabled": 1,
+        "exclusive": 1,
+        "interruptible": 1,
+        "showFrames": 1,
+        "macroType": 3,
+        "useMacroTriggerButton": 1,
+        "macroTriggerPin": -1,
+        "macroTriggerButton": 128,
+        "macroLabel": "JC Mid MaxFB P1",
+        "macroInputs": [
+          {
+            "buttonMask": 524289,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 2,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 2,
+            "duration": 49998,
+            "waitDuration": 83330
+          },
+          {
+            "buttonMask": 262144,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 131073,
+            "duration": 49998,
+            "waitDuration": 299988
+          },
+          {
+            "buttonMask": 32,
+            "duration": 49998,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 32,
+            "duration": 49998,
+            "waitDuration": 533312
+          },
+          {
+            "buttonMask": 524288,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 524288,
+            "duration": 33332,
+            "waitDuration": 83330
+          },
+          {
+            "buttonMask": 4,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 8,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 4,
+            "duration": 49998,
+            "waitDuration": 99996
+          },
+          {
+            "buttonMask": 192,
+            "duration": 49998,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 192,
+            "duration": 49998,
+            "waitDuration": 0
+          }
+        ]
+      },
+      {
+        "enabled": 1,
+        "exclusive": 1,
+        "interruptible": 1,
+        "showFrames": 1,
+        "macroType": 3,
+        "useMacroTriggerButton": 1,
+        "macroTriggerPin": -1,
+        "macroTriggerButton": 64,
+        "macroLabel": "JC D2 KB Follow",
+        "macroInputs": [
+          {
+            "buttonMask": 524288,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 524288,
+            "duration": 33332,
+            "waitDuration": 83330
+          },
+          {
+            "buttonMask": 4,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 8,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 4,
+            "duration": 49998,
+            "waitDuration": 83330
+          },
+          {
+            "buttonMask": 262144,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 131073,
+            "duration": 49998,
+            "waitDuration": 299988
+          },
+          {
+            "buttonMask": 32,
+            "duration": 49998,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 32,
+            "duration": 49998,
+            "waitDuration": 533312
+          },
+          {
+            "buttonMask": 524288,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 524288,
+            "duration": 33332,
+            "waitDuration": 83330
+          },
+          {
+            "buttonMask": 4,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 8,
+            "duration": 49998,
+            "waitDuration": 66664
+          },
+          {
+            "buttonMask": 4,
+            "duration": 49998,
+            "waitDuration": 83330
+          },
+          {
+            "buttonMask": 262144,
+            "duration": 33332,
+            "waitDuration": 33332
+          },
+          {
+            "buttonMask": 524290,
+            "duration": 49998,
+            "waitDuration": 0
+          }
+        ]
+      }
+    ],
+    "macroBoardLedEnabled": 1
+  }
+}
