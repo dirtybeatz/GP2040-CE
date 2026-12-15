@@ -1,0 +1,289 @@
+name: Build GP2040-CE Firmware
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_board:
+        description: "Ziel-Board(s)"
+        type: choice
+        required: true
+        default: "ALL_RP2040"
+        options:
+          - "ALL_RP2040"
+          - "ALL_BOARDS"
+          - "FlatboxRev4"
+          - "Haute42COSMOX"
+          - "Pico2W"
+
+      macro_tier:
+        description: "Web-UI Makro-Slots (auto = 10 auf RP2040, 16 auf Pico 2 W)"
+        type: choice
+        required: true
+        default: "auto"
+        options:
+          - "auto"
+          - "8"
+          - "10"
+          - "16"
+
+      enable_combo_banks:
+        description: "Patch 03/04: Hardcoded Flash-ROM Combo Banks + OLED-Banner (RP2040)"
+        type: boolean
+        default: true
+
+      enable_side_swap:
+        description: "Patch 06: Live P1/P2 Quick-Side-Swap (GPIO 8 Slider / GPIO 27 Taster)"
+        type: boolean
+        default: true
+
+      enable_usb_host_ddi:
+        description: "Patch 07: Gamepad USB Host + Dual Directional Input (DDI)"
+        type: boolean
+        default: true
+
+      pico2w_wireless:
+        description: "Pico 2 W Funk-Profil (nur für Pico2W)"
+        type: choice
+        required: true
+        default: "ble+wlan"
+        options:
+          - "ble+wlan"
+          - "ble-only"
+          - "usb-only"
+
+      create_release:
+        description: "Eigenes GitHub Release für diesen Lauf erstellen"
+        type: boolean
+        default: true
+
+      release_as_draft:
+        description: "Release als privaten Entwurf (Draft) anlegen"
+        type: boolean
+        default: true
+
+      release_tag:
+        description: "Optionaler fester Release-Tag (leer = automatisch)"
+        type: string
+        required: false
+        default: ""
+
+      release_suffix:
+        description: "Optionaler Suffix für Release-Präfix (z. B. v1-test)"
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  prepare:
+    name: Build-Matrix erzeugen
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.build-matrix.outputs.matrix }}
+      has_targets: ${{ steps.build-matrix.outputs.has_targets }}
+    steps:
+      - name: Board-Konfigurationen für _build-core.yml auflösen
+        id: build-matrix
+        env:
+          TARGET_BOARD: ${{ inputs.target_board }}
+          MACRO_TIER: ${{ inputs.macro_tier }}
+          COMBO_BANKS: ${{ inputs.enable_combo_banks }}
+          SIDE_SWAP: ${{ inputs.enable_side_swap }}
+          USB_HOST_DDI: ${{ inputs.enable_usb_host_ddi }}
+          PICO2W_WIRELESS: ${{ inputs.pico2w_wireless }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          RELEASE_SUFFIX: ${{ inputs.release_suffix }}
+        run: |
+          python3 - <<'EOF'
+          import json
+          import os
+          import re
+          import sys
+
+          BOARDS = {
+              "FlatboxRev4": {
+                  "board": "FlatboxRev4",
+                  "label": "Flatbox-Ultra",
+                  "slug": "flatbox-ultra",
+                  "arch": "rp2040",
+                  "default_macros": 10,
+                  "max_macros": 10,
+                  "side_swap_trigger": "SLIDER_PIN",
+                  "side_swap_pin": 8,
+              },
+              "Haute42COSMOX": {
+                  "board": "Haute42COSMOX",
+                  "label": "Haute42-S16",
+                  "slug": "haute42-s16",
+                  "arch": "rp2040",
+                  "default_macros": 10,
+                  "max_macros": 10,
+                  "side_swap_trigger": "GPIO_PIN",
+                  "side_swap_pin": 27,
+              },
+              "Pico2W": {
+                  "board": "Pico2W",
+                  "label": "Pico2W-RP2350",
+                  "slug": "pico2w",
+                  "arch": "rp2350",
+                  "default_macros": 16,
+                  "max_macros": 16,
+                  "side_swap_trigger": "SLIDER_PIN",
+                  "side_swap_pin": -1,
+              },
+          }
+
+          selection = os.environ["TARGET_BOARD"]
+          if selection == "ALL_RP2040":
+              chosen = ["FlatboxRev4", "Haute42COSMOX"]
+          elif selection == "ALL_BOARDS":
+              chosen = ["FlatboxRev4", "Haute42COSMOX", "Pico2W"]
+          else:
+              chosen = [selection]
+
+          requested_macros = os.environ["MACRO_TIER"]
+          combo_banks = os.environ["COMBO_BANKS"].lower() == "true"
+          side_swap = os.environ["SIDE_SWAP"].lower() == "true"
+          usb_host_ddi = os.environ["USB_HOST_DDI"].lower() == "true"
+          wireless = os.environ["PICO2W_WIRELESS"].strip()
+          raw_tag = re.sub(r"\s+", "-", os.environ.get("RELEASE_TAG", "").strip())
+          raw_suffix = re.sub(r"[^a-zA-Z0-9._-]+", "-", os.environ.get("RELEASE_SUFFIX", "").strip()).strip("-")
+
+          targets = []
+          for key in chosen:
+              cfg = BOARDS[key]
+              is_rp2350 = cfg["arch"] == "rp2350"
+
+              if requested_macros == "auto":
+                  macros = cfg["default_macros"]
+              else:
+                  macros = int(requested_macros)
+                  if macros > cfg["max_macros"]:
+                      if selection in ("ALL_RP2040", "ALL_BOARDS"):
+                          print(f"::warning::{key} unterstützt max. {cfg['max_macros']} Makros – automatisch begrenzt.")
+                          macros = cfg["max_macros"]
+                      else:
+                          print(f"::error::{key} überschreitet mit {macros} Makros das EEPROM-Limit (max. {cfg['max_macros']}).")
+                          sys.exit(1)
+
+              # Makro-Patch & EEPROM-Parameter exakt auf _build-core.yml abbilden
+              enable_8_macros = macros == 8
+              max_macro_inputs = "30" if macros >= 16 else "20"
+              eeprom_limit = "65536" if macros >= 16 else "32768"
+              min_webconfig_buffer = "65536" if macros >= 16 else "32768"
+
+              patch_cmds = []
+              if macros == 10:
+                  patch_cmds.append(
+                      f"MAX_MACROS=10 MAX_MACRO_INPUTS={max_macro_inputs} python3 scripts/patch_10_macros.py"
+                  )
+              elif macros >= 16:
+                  patch_cmds.append(
+                      f"MAX_MACROS={macros} MAX_MACRO_INPUTS={max_macro_inputs} EEPROM_SIZE_BYTES={eeprom_limit} python3 scripts/patch_16_macros.py"
+                  )
+
+              # Architektur-, SDK- & Funk-Parameter
+              if is_rp2350:
+                  pico_sdk_tag = "2.3.1"
+                  arm_toolchain_version = "15.3.Rel1"
+                  cmake_parts = ["-DPICO_BOARD=pico2_w", "-DPICO_PLATFORM=rp2350-arm-s"]
+                  if wireless != "usb-only":
+                      cmake_parts.append("-DENABLE_BLUETOOTH=ON")
+                      patch_cmds.append("python3 scripts/patch_ble_wifi.py")
+                  extra_cmake_args = " ".join(cmake_parts)
+                  wireless_slug = wireless.replace("+", "-")
+                  release_prefix = f"{cfg['slug']}-{macros}macros-{wireless_slug}"
+              else:
+                  pico_sdk_tag = ""
+                  arm_toolchain_version = "13.2.rel1"
+                  extra_cmake_args = ""
+                  release_prefix = f"{cfg['slug']}-{macros}macros"
+
+              if raw_suffix:
+                  release_prefix = f"{release_prefix}-{raw_suffix}"
+
+              if raw_tag:
+                  release_tag = raw_tag if len(chosen) == 1 else f"{raw_tag}-{cfg['slug']}"
+              else:
+                  release_tag = ""
+
+              has_side_swap = side_swap and cfg["side_swap_pin"] >= 0
+
+              targets.append({
+                  "board": cfg["board"],
+                  "label": cfg["label"],
+                  "macro_slots": macros,
+                  "release_prefix": release_prefix,
+                  "release_tag": release_tag,
+                  "enable_8_macros": enable_8_macros,
+                  "max_macro_inputs": max_macro_inputs,
+                  "min_webconfig_buffer": min_webconfig_buffer,
+                  "enable_hardcoded_banks": combo_banks and not is_rp2350,
+                  "enable_oled_bank_status": combo_banks and not is_rp2350,
+                  "enable_patch_05": not is_rp2350,
+                  "enable_patch_07_ddi_gusb": usb_host_ddi,
+                  "custom_patch_command": " && ".join(patch_cmds),
+                  "pico_sdk_tag": pico_sdk_tag,
+                  "arm_toolchain_version": arm_toolchain_version,
+                  "extra_cmake_args": extra_cmake_args,
+                  "eeprom_limit_bytes": eeprom_limit,
+                  "enable_side_swap": has_side_swap,
+                  "side_swap_trigger": cfg["side_swap_trigger"],
+                  "side_swap_gpio_pin": str(max(0, cfg["side_swap_pin"])),
+              })
+
+          matrix_json = json.dumps({"include": targets}, separators=(",", ":"))
+          print("Generierte Matrix:", matrix_json)
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"matrix={matrix_json}\n")
+              out.write(f"has_targets={'true' if targets else 'false'}\n")
+          EOF
+
+  build:
+    name: Build ${{ matrix.label }} (${{ matrix.macro_slots }}M)
+    needs: prepare
+    if: ${{ needs.prepare.outputs.has_targets == 'true' }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    uses: ./.github/workflows/_build-core.yml
+    with:
+      boards: ${{ matrix.board }}
+      build_all_presets: false
+      release_prefix: ${{ matrix.release_prefix }}
+      create_release: ${{ inputs.create_release }}
+      release_as_draft: ${{ inputs.release_as_draft }}
+      release_tag: ${{ matrix.release_tag }}
+      enable_8_macros: ${{ matrix.enable_8_macros }}
+      max_macro_inputs: ${{ matrix.max_macro_inputs }}
+      enable_webconfig_buffers: true
+      min_webconfig_buffer: ${{ matrix.min_webconfig_buffer }}
+      enable_hardcoded_banks: ${{ matrix.enable_hardcoded_banks }}
+      suppress_select_output: true
+      enable_oled_bank_status: ${{ matrix.enable_oled_bank_status }}
+      enable_patch_05: ${{ matrix.enable_patch_05 }}
+      prune_wii: true
+      prune_he_trigger: true
+      prune_extra_profiles: true
+      prune_splash_image: false
+      prune_pcf8575: false
+      prune_reactive_led: true
+      prune_keyboard_host: true
+      prune_snes: true
+      prune_rotary: true
+      prune_buzzer: true
+      enable_patch_07_ddi_gusb: ${{ matrix.enable_patch_07_ddi_gusb }}
+      custom_patch_command: ${{ matrix.custom_patch_command }}
+      pico_sdk_tag: ${{ matrix.pico_sdk_tag }}
+      arm_toolchain_version: ${{ matrix.arm_toolchain_version }}
+      extra_cmake_args: ${{ matrix.extra_cmake_args }}
+      eeprom_limit_bytes: ${{ matrix.eeprom_limit_bytes }}
+      enable_side_swap: ${{ matrix.enable_side_swap }}
+      side_swap_guard_boardconfig: true
+      side_swap_trigger: ${{ matrix.side_swap_trigger }}
+      side_swap_gpio_pin: ${{ matrix.side_swap_gpio_pin }}
+      side_swap_oled_mode: "bottom-right"
+    secrets: inherit
