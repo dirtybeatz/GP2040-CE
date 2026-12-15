@@ -1,0 +1,789 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GP2040-CE Tools Hub · dirtybeatz</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --bg-elev: #111827;
+      --panel: #151e2e;
+      --panel-hover: #1b273d;
+      --border: #26344d;
+      --border-strong: #38bdf8;
+      --text: #e5edf8;
+      --muted: #93a6c2;
+      --accent: #38bdf8;
+      --green: #10b981;
+      --amber: #f59e0b;
+      --purple: #a78bfa;
+      --red: #f87171;
+      --radius: 12px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: var(--sans);
+      background: radial-gradient(circle at top right, #132038 0%, var(--bg) 52%);
+      color: var(--text);
+      line-height: 1.45;
+      padding: 24px 16px 56px;
+    }
+
+    .wrap {
+      max-width: 1060px;
+      margin: 0 auto;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      flex-wrap: wrap;
+      gap: 16px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 18px;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 22px;
+      letter-spacing: -0.01em;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand .sub {
+      margin-top: 5px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--text);
+      text-decoration: none;
+      transition: border-color .15s, background .15s;
+    }
+
+    a.pill:hover, button.pill:hover {
+      border-color: var(--accent);
+      background: var(--panel-hover);
+      cursor: pointer;
+    }
+
+    button.pill {
+      font-family: inherit;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--muted);
+      flex-shrink: 0;
+    }
+
+    .env-controller .dot { background: var(--green); box-shadow: 0 0 8px rgba(16, 185, 129, .75); }
+    .env-pages .dot { background: var(--accent); box-shadow: 0 0 8px rgba(56, 189, 248, .65); }
+    .env-local .dot { background: var(--amber); }
+
+    .status-banner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 12px 16px;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      background: rgba(21, 30, 46, 0.85);
+      margin-bottom: 20px;
+      font-size: 13px;
+    }
+
+    .status-banner.is-live {
+      border-color: rgba(16, 185, 129, 0.45);
+      background: rgba(16, 185, 129, 0.08);
+    }
+
+    .status-banner.is-pages {
+      border-color: rgba(56, 189, 248, 0.35);
+      background: rgba(56, 189, 248, 0.07);
+    }
+
+    .status-left {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .status-title {
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .status-detail {
+      color: var(--muted);
+      font-size: 12.5px;
+    }
+
+    .telemetry {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .chip {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+
+    .toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .tab {
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--muted);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all .15s;
+    }
+
+    .tab:hover {
+      color: var(--text);
+      border-color: #3a4f73;
+    }
+
+    .tab.active {
+      background: rgba(56, 189, 248, 0.14);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .search-box {
+      position: relative;
+      min-width: 220px;
+      flex: 0 1 280px;
+    }
+
+    .search-box input {
+      width: 100%;
+      padding: 7px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg-elev);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 13px;
+      outline: none;
+    }
+
+    .search-box input:focus {
+      border-color: var(--accent);
+    }
+
+    .section-title {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin: 22px 0 10px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .section-title::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+      gap: 14px;
+    }
+
+    .card {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 16px;
+      border-radius: var(--radius);
+      background: var(--panel);
+      border: 1px solid var(--border);
+      color: inherit;
+      text-decoration: none;
+      transition: border-color .15s, transform .12s, background .15s;
+    }
+
+    .card:hover {
+      border-color: var(--border-strong);
+      background: var(--panel-hover);
+      transform: translateY(-2px);
+    }
+
+    .card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    .card-title {
+      font-size: 15px;
+      font-weight: 700;
+      line-height: 1.3;
+    }
+
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      justify-content: flex-end;
+      flex-shrink: 0;
+    }
+
+    .badge {
+      font-size: 10.5px;
+      font-weight: 600;
+      font-family: var(--mono);
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .badge-live {
+      color: var(--green);
+      border-color: rgba(16, 185, 129, 0.45);
+      background: rgba(16, 185, 129, 0.1);
+    }
+
+    .badge-offline {
+      color: var(--accent);
+      border-color: rgba(56, 189, 248, 0.4);
+      background: rgba(56, 189, 248, 0.09);
+    }
+
+    .badge-utility {
+      color: var(--purple);
+      border-color: rgba(167, 139, 250, 0.4);
+      background: rgba(167, 139, 250, 0.1);
+    }
+
+    .card p {
+      margin: 0;
+      font-size: 13px;
+      color: var(--muted);
+      flex: 1;
+    }
+
+    .card-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(38, 52, 77, 0.7);
+      font-size: 11.5px;
+      font-family: var(--mono);
+    }
+
+    .card-path {
+      color: var(--accent);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .card-mode-note {
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .empty {
+      display: none;
+      padding: 28px;
+      text-align: center;
+      color: var(--muted);
+      border: 1px dashed var(--border);
+      border-radius: var(--radius);
+      margin-top: 12px;
+    }
+
+    footer {
+      margin-top: 32px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    footer code {
+      font-family: var(--mono);
+      color: var(--text);
+    }
+
+    @media (max-width: 600px) {
+      .grid { grid-template-columns: 1fr; }
+      .search-box { flex: 1 1 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <h1>GP2040-CE Tools Hub</h1>
+        <div class="sub">Makro-Studios, Offline-Bibliothek, Fleet-Manager &amp; Gist-Backups · 0 externe Abhängigkeiten</div>
+      </div>
+      <div class="header-actions">
+        <a id="backToCfg" class="pill" href="/" style="display:none;">&larr; Web Configurator</a>
+        <span id="envPill" class="pill env-local">
+          <span class="dot"></span>
+          <span id="envLabel">Umgebung wird erkannt…</span>
+        </span>
+        <button id="refreshBtn" class="pill" type="button" style="display:none;">API prüfen</button>
+        <a id="repoLink" class="pill" href="https://github.com/dirtybeatz/gp2040-und-makro-studio-" target="_blank" rel="noopener">GitHub Repo</a>
+      </div>
+    </header>
+
+    <section id="statusBanner" class="status-banner" aria-live="polite">
+      <div class="status-left">
+        <div id="statusTitle" class="status-title">Initialisiere…</div>
+        <div id="statusDetail" class="status-detail">Prüfe Hostname und verfügbare Controller-Schnittstellen.</div>
+      </div>
+      <div id="telemetry" class="telemetry"></div>
+    </section>
+
+    <div class="toolbar">
+      <div class="tabs" role="tablist" aria-label="Tool-Kategorien">
+        <button class="tab active" type="button" data-filter="all">Alle (8)</button>
+        <button class="tab" type="button" data-filter="live">Live-API (4)</button>
+        <button class="tab" type="button" data-filter="offline">Offline &amp; JSON (2)</button>
+        <button class="tab" type="button" data-filter="utility">Flotte &amp; Gist (2)</button>
+      </div>
+      <div class="search-box">
+        <input id="searchInput" type="search" placeholder="Tool suchen… (Taste /)" aria-label="Tool suchen">
+      </div>
+    </div>
+
+    <div id="toolSections"></div>
+    <div id="emptyState" class="empty">Kein Tool passt zum aktuellen Filter oder Suchbegriff.</div>
+
+    <footer>
+      <div>Basis-Pfad: <code id="basePath">./</code> · Alle internen Links streng relativ</div>
+      <div>Live-API: <code>/api/getMacroAddonOptions</code> · <code>/api/setMacroAddonOptions</code></div>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      var TOOLS = [
+        {
+          section: "Makro-Studios & Live-Editoren",
+          category: "live",
+          title: "Hitbox Macro Studio",
+          href: "./hitbox_macro_studio/index.html",
+          rel: "hitbox_macro_studio/index.html",
+          desc: "Komplettes Hitbox-Makro-Studio mit direkter Controller-API, Slot-Verwaltung und Reboot-Steuerung.",
+          badge: "Live-API",
+          badgeClass: "badge-live",
+          supportsLive: true,
+          sizeKb: 102
+        },
+        {
+          section: "Makro-Studios & Live-Editoren",
+          category: "live",
+          title: "Direct Macro Studio",
+          href: "./gp2040_ce_direct_macro_studio.html",
+          rel: "gp2040_ce_direct_macro_studio.html",
+          desc: "Standalone Direct Macro Studio für Frame-genaue Combos und direktes Lesen/Schreiben der Makro-Slots.",
+          badge: "Live-API",
+          badgeClass: "badge-live",
+          supportsLive: true,
+          sizeKb: 116
+        },
+        {
+          section: "Makro-Studios & Live-Editoren",
+          category: "live",
+          title: "Direct Macro Studio (Repo-Edition)",
+          href: "./macro-studio.html",
+          rel: "macro-studio.html",
+          desc: "Repository-Version des Direct Macro Studios mit direkter GP2040-CE Makro-API-Anbindung.",
+          badge: "Live-API",
+          badgeClass: "badge-live",
+          supportsLive: true,
+          sizeKb: 111
+        },
+        {
+          section: "Makro-Studios & Live-Editoren",
+          category: "live",
+          title: "Direct Macro Editor",
+          href: "./macro-editor/index.html",
+          rel: "macro-editor/index.html",
+          desc: "Schlanker Direkt-Editor zum schnellen Bearbeiten, Speichern und Neustarten direkt am Controller.",
+          badge: "Live-API",
+          badgeClass: "badge-live",
+          supportsLive: true,
+          sizeKb: 66
+        },
+        {
+          section: "Offline-Bibliothek & JSON-Editoren",
+          category: "offline",
+          title: "Macros Offline — Bibliothek & Editor",
+          href: "./macros-offline/index.html",
+          rel: "macros-offline/index.html",
+          desc: "Komplette Offline-Dokumentation, Kämpfer-Makro-Bibliothek und HTML/JSON-Export ohne Controller-Verbindung.",
+          badge: "Offline",
+          badgeClass: "badge-offline",
+          supportsLive: false,
+          sizeKb: 135
+        },
+        {
+          section: "Offline-Bibliothek & JSON-Editoren",
+          category: "offline",
+          title: "Offline Macro Suite",
+          href: "./gp2040-macro-editor.html",
+          rel: "gp2040-macro-editor.html",
+          desc: "Kompakte Offline-Suite zum Erstellen, Spiegeln und Exportieren von GP2040-CE Makro-JSONs.",
+          badge: "Offline",
+          badgeClass: "badge-offline",
+          supportsLive: false,
+          sizeKb: 43
+        },
+        {
+          section: "Flotte & Gist-Backups",
+          category: "utility",
+          title: "Multi-Controller Fleet-Manager",
+          href: "./fleet-manager.html",
+          rel: "fleet-manager.html",
+          desc: "Mehrere Hitboxes/Boards verwalten, Themes und Makro-Konfigurationen gebündelt verteilen.",
+          badge: "Flotte",
+          badgeClass: "badge-utility",
+          supportsLive: true,
+          sizeKb: 43
+        },
+        {
+          section: "Flotte & Gist-Backups",
+          category: "utility",
+          title: "Gist-Revisions-Explorer",
+          href: "./gist-revisions-explorer.html",
+          rel: "gist-revisions-explorer.html",
+          desc: "Gesicherte GitHub-Gist-Backups und frühere Revisionen deiner Makros und Configs durchsuchen.",
+          badge: "GitHub / Gist",
+          badgeClass: "badge-utility",
+          supportsLive: false,
+          sizeKb: 42
+        }
+      ];
+
+      var host = location.hostname || "";
+      var protocol = location.protocol || "";
+      var isController = host === "192.168.7.1" || host === "localhost" || host === "127.0.0.1";
+      var isGitHubPages = host.endsWith(".github.io");
+      var isLocalFile = protocol === "file:";
+
+      var state = {
+        filter: "all",
+        query: "",
+        apiReachable: false,
+        fwVersion: null,
+        boardConfig: null,
+        macroCount: null,
+        macroEnabled: null
+      };
+
+      var envPill = document.getElementById("envPill");
+      var envLabel = document.getElementById("envLabel");
+      var backToCfg = document.getElementById("backToCfg");
+      var refreshBtn = document.getElementById("refreshBtn");
+      var repoLink = document.getElementById("repoLink");
+      var statusBanner = document.getElementById("statusBanner");
+      var statusTitle = document.getElementById("statusTitle");
+      var statusDetail = document.getElementById("statusDetail");
+      var telemetry = document.getElementById("telemetry");
+      var toolSections = document.getElementById("toolSections");
+      var emptyState = document.getElementById("emptyState");
+      var searchInput = document.getElementById("searchInput");
+      var basePath = document.getElementById("basePath");
+
+      basePath.textContent = location.pathname || "./";
+
+      function esc(str) {
+        return String(str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function fetchJsonWithTimeout(url, timeoutMs) {
+        var controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+        var timer = controller ? setTimeout(function () { controller.abort(); }, timeoutMs) : null;
+        return fetch(url, {
+          cache: "no-store",
+          signal: controller ? controller.signal : undefined
+        }).then(function (res) {
+          if (timer) clearTimeout(timer);
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          return res.json();
+        }).catch(function (err) {
+          if (timer) clearTimeout(timer);
+          throw err;
+        });
+      }
+
+      function updateEnvironmentUI() {
+        envPill.classList.remove("env-controller", "env-pages", "env-local");
+        statusBanner.classList.remove("is-live", "is-pages");
+        telemetry.innerHTML = "";
+
+        if (isController) {
+          envPill.classList.add("env-controller");
+          envLabel.textContent = "Controller · " + host;
+          backToCfg.style.display = "inline-flex";
+          refreshBtn.style.display = "inline-flex";
+          // Über USB-RNDIS besteht i. d. R. kein Internetzugang
+          repoLink.style.display = "none";
+
+          if (state.apiReachable) {
+            statusBanner.classList.add("is-live");
+            statusTitle.textContent = "Controller-Live-Modus aktiv (" + host + ")";
+            statusDetail.textContent = "Die GP2040-CE Web-API antwortet. Alle Live-Editoren können Makros direkt lesen und schreiben.";
+            var chips = [];
+            if (state.fwVersion) chips.push("FW " + state.fwVersion);
+            if (state.boardConfig) chips.push(state.boardConfig);
+            if (state.macroCount !== null) chips.push(state.macroCount + " Makro-Slots");
+            if (state.macroEnabled !== null) chips.push(state.macroEnabled ? "Macro-Addon: AN" : "Macro-Addon: AUS");
+            telemetry.innerHTML = chips.map(function (c) {
+              return '<span class="chip">' + esc(c) + "</span>";
+            }).join("");
+          } else {
+            statusTitle.textContent = "Lokaler Host erkannt (" + host + ") — prüfe API…";
+            statusDetail.textContent = "Falls der Controller noch bootet oder ein lokaler Testserver läuft, greifen die Tools automatisch auf JSON-Import/Export zurück.";
+          }
+        } else if (isGitHubPages) {
+          envPill.classList.add("env-pages");
+          envLabel.textContent = "GitHub Pages";
+          statusBanner.classList.add("is-pages");
+          statusTitle.textContent = "GitHub-Pages-Modus (HTTPS / Offline-Workflow)";
+          statusDetail.textContent = "Direkte Aufrufe an http://192.168.7.1/api sind aus HTTPS-Seiten browserseitig blockiert. Nutze hier JSON-Import/Export, die Offline-Bibliothek oder den Gist-Explorer – für Live-Schreiben öffne 192.168.7.1/tools/index.html.";
+          telemetry.innerHTML = '<span class="chip">Host: ' + esc(host) + "</span>";
+        } else if (isLocalFile) {
+          envPill.classList.add("env-local");
+          envLabel.textContent = "Lokal (file://)";
+          statusTitle.textContent = "Lokaler Dateimodus (file://)";
+          statusDetail.textContent = "Alle Tools sind offline per relativen Pfaden nutzbar. Für Live-Controller-Zugriff das Hub direkt unter http://192.168.7.1/tools/index.html öffnen.";
+        } else {
+          envPill.classList.add("env-local");
+          envLabel.textContent = "LAN · " + (host || "Browser");
+          statusTitle.textContent = "Browser-Modus (" + (host || "unbekannter Host") + ")";
+          statusDetail.textContent = "Relative Links funktionieren vollständig. Live-Controller-API wird automatisch aktiviert, sobald die Seite über 192.168.7.1 geladen wird.";
+        }
+      }
+
+      function probeControllerApi() {
+        if (!isController) {
+          updateEnvironmentUI();
+          renderTools();
+          return;
+        }
+        statusDetail.textContent = "Frage /api/getFirmwareVersion und /api/getMacroAddonOptions ab…";
+        Promise.allSettled([
+          fetchJsonWithTimeout("/api/getFirmwareVersion", 2500),
+          fetchJsonWithTimeout("/api/getMacroAddonOptions", 2500)
+        ]).then(function (results) {
+          var fwRes = results[0];
+          var macroRes = results[1];
+          var ok = false;
+
+          if (fwRes.status === "fulfilled" && fwRes.value) {
+            ok = true;
+            state.fwVersion = fwRes.value.version || fwRes.value.firmwareVersion || null;
+            state.boardConfig = fwRes.value.boardConfig || fwRes.value.boardConfigLabel || null;
+          }
+          if (macroRes.status === "fulfilled" && macroRes.value) {
+            ok = true;
+            if (Array.isArray(macroRes.value.macroList)) {
+              state.macroCount = macroRes.value.macroList.length;
+            }
+            if (typeof macroRes.value.macroEnabled !== "undefined") {
+              state.macroEnabled = Boolean(macroRes.value.macroEnabled);
+            }
+          }
+
+          state.apiReachable = ok;
+          updateEnvironmentUI();
+          if (!ok) {
+            statusTitle.textContent = "Controller-Host (" + host + ") — API derzeit nicht erreichbar";
+            statusDetail.textContent = "Keine Antwort von /api/getMacroAddonOptions. Prüfe die USB-Verbindung im Web-Configurator-Modus und klicke auf „API prüfen“.";
+          }
+          renderTools();
+        });
+      }
+
+      function renderTools() {
+        var q = state.query.trim().toLowerCase();
+        var filtered = TOOLS.filter(function (t) {
+          if (state.filter !== "all" && t.category !== state.filter) return false;
+          if (!q) return true;
+          return (
+            t.title.toLowerCase().indexOf(q) !== -1 ||
+            t.desc.toLowerCase().indexOf(q) !== -1 ||
+            t.rel.toLowerCase().indexOf(q) !== -1
+          );
+        });
+
+        if (filtered.length === 0) {
+          toolSections.innerHTML = "";
+          emptyState.style.display = "block";
+          return;
+        }
+        emptyState.style.display = "none";
+
+        var sectionOrder = [];
+        var grouped = {};
+        filtered.forEach(function (t) {
+          if (!grouped[t.section]) {
+            grouped[t.section] = [];
+            sectionOrder.push(t.section);
+          }
+          grouped[t.section].push(t);
+        });
+
+        var html = sectionOrder.map(function (secName) {
+          var cards = grouped[secName].map(function (t) {
+            var modeNote = "";
+            if (t.supportsLive) {
+              if (isController && state.apiReachable) {
+                modeNote = "Live bereit";
+              } else if (isGitHubPages || isLocalFile) {
+                modeNote = "JSON / Offline";
+              } else {
+                modeNote = "API / JSON";
+              }
+            } else {
+              modeNote = "Offline / Web";
+            }
+
+            return (
+              '<a class="card" href="' + esc(t.href) + '">' +
+                '<div class="card-top">' +
+                  '<div class="card-title">' + esc(t.title) + "</div>" +
+                  '<div class="badges">' +
+                    '<span class="badge ' + esc(t.badgeClass) + '">' + esc(t.badge) + "</span>" +
+                    '<span class="badge">' + esc(t.sizeKb) + " KB</span>" +
+                  "</div>" +
+                "</div>" +
+                "<p>" + esc(t.desc) + "</p>" +
+                '<div class="card-footer">' +
+                  '<span class="card-path">' + esc(t.rel) + " &rarr;</span>" +
+                  '<span class="card-mode-note">' + esc(modeNote) + "</span>" +
+                "</div>" +
+              "</a>"
+            );
+          }).join("");
+
+          return (
+            '<div class="section-title">' + esc(secName) + "</div>" +
+            '<section class="grid">' + cards + "</section>"
+          );
+        }).join("");
+
+        toolSections.innerHTML = html;
+      }
+
+      document.querySelectorAll(".tab").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          document.querySelectorAll(".tab").forEach(function (b) { b.classList.remove("active"); });
+          btn.classList.add("active");
+          state.filter = btn.getAttribute("data-filter") || "all";
+          renderTools();
+        });
+      });
+
+      searchInput.addEventListener("input", function () {
+        state.query = searchInput.value;
+        renderTools();
+      });
+
+      document.addEventListener("keydown", function (e) {
+        if (e.key === "/" && document.activeElement !== searchInput) {
+          e.preventDefault();
+          searchInput.focus();
+        } else if (e.key === "Escape" && document.activeElement === searchInput) {
+          searchInput.value = "";
+          state.query = "";
+          searchInput.blur();
+          renderTools();
+        }
+      });
+
+      refreshBtn.addEventListener("click", probeControllerApi);
+
+      updateEnvironmentUI();
+      renderTools();
+      probeControllerApi();
+    })();
+  </script>
+</body>
+</html>
