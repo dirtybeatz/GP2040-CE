@@ -1,277 +1,97 @@
-name: Tools All-in-One (Hub + Web-Configurator + Pages)
+name: Deploy All Tools to GitHub Pages
 
 on:
   push:
-    branches: [ main, master ]
+    branches: ["main"]
     paths:
-      - 'tools/**'
-      - '!tools/index.html'
-      - '.github/workflows/tools-all-in-one.yml'
+      - "tools/**"
+      - "Makros/**"
+      - "*.html"
+      - ".github/workflows/tools-all-in-one.yml"
   workflow_dispatch:
-    inputs:
-      deploy_pages:
-        description: 'tools/ zusätzlich direkt auf GitHub Pages deployen'
-        type: boolean
-        default: false
 
 permissions:
-  contents: write
+  contents: read
   pages: write
   id-token: write
 
+# Verhindert, dass sich parallele Deployments gegenseitig überholen
 concurrency:
-  group: tools-all-in-one-${{ github.ref }}
+  group: "pages"
   cancel-in-progress: false
 
 jobs:
-  sync-tools:
-    name: Auto-Hub & Web-Configurator Patch
+  build:
     runs-on: ubuntu-latest
     steps:
-      - name: Repository auschecken
+      - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
-      - name: All-in-One Sync (tools/index.html + www/package.json + Navigation.tsx)
-        shell: python3 {0}
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Alle HTML-Tools in _site bündeln
         run: |
-          import html
-          import json
-          import os
-          import re
-          from pathlib import Path
+          rm -rf _site
+          mkdir -p _site
+          touch _site/.nojekyll
 
-          ROOT = Path('.').resolve()
-          TOOLS_DIR = ROOT / 'tools'
-          TOOLS_DIR.mkdir(exist_ok=True)
-
-          # -------------------------------------------------------------------
-          # 1. Alle HTML-Tools in tools/ einsammeln & tools/index.html erzeugen
-          # -------------------------------------------------------------------
-          def extract_meta(html_path: Path, rel_href: str):
-              text = html_path.read_text(encoding='utf-8', errors='ignore')
-              m_title = re.search(r'<title[^>]*>(.*?)</title>', text, flags=re.I | re.S)
-              title = html.unescape(m_title.group(1)).strip() if m_title else html_path.stem
-              title = re.sub(r'\s+', ' ', title)
-              m_desc = re.search(
-                  r'<meta\s+[^>]*name=["\']description["\'][^>]*content=["\']([^"\']+)["\']',
-                  text,
-                  flags=re.I,
-              )
-              desc = html.unescape(m_desc.group(1)).strip() if m_desc else rel_href
-              size_kb = max(1, round(html_path.stat().st_size / 1024))
-              return {
-                  'title': title,
-                  'desc': desc,
-                  'href': './' + rel_href.lstrip('./'),
-                  'rel': rel_href,
-                  'size_kb': size_kb,
-              }
-
-          discovered = []
-          # Direkte .html-Dateien in tools/ (ausser index.html)
-          for p in sorted(TOOLS_DIR.glob('*.html')):
-              if p.name.lower() == 'index.html':
-                  continue
-              discovered.append(extract_meta(p, p.name))
-
-          # Unterordner mit index.html (z. B. tools/layout-viewer/index.html)
-          for sub in sorted(TOOLS_DIR.iterdir()):
-              if sub.is_dir() and not sub.name.startswith('.'):
-                  idx = sub / 'index.html'
-                  if idx.is_file():
-                      discovered.append(extract_meta(idx, f'{sub.name}/index.html'))
-
-          cards_html = []
-          for t in discovered:
-              cards_html.append(
-                  f'      <a class="card" href="{html.escape(t["href"])}">\n'
-                  f'        <div class="card-top">\n'
-                  f'          <strong>{html.escape(t["title"])}</strong>\n'
-                  f'          <span class="badge">{t["size_kb"]} KB</span>\n'
-                  f'        </div>\n'
-                  f'        <p>{html.escape(t["desc"])}</p>\n'
-                  f'        <span class="path">{html.escape(t["rel"])} &rarr;</span>\n'
-                  f'      </a>'
-              )
-
-          if not cards_html:
-              cards_html.append(
-                  '      <div class="empty">Noch keine HTML-Tools im Ordner <code>tools/</code> gefunden.</div>'
-              )
-
-          repo_slug = os.environ.get('GITHUB_REPOSITORY', 'dirtybeatz/GP2040-CE')
-          hub_html = f"""<!DOCTYPE html>
-          <html lang="de">
-          <head>
-          <meta charset="UTF-8">
-          <meta name="viewport" content="width=device-width, initial-scale=1.0">
-          <title>GP2040-CE Tools Hub · {html.escape(repo_slug)}</title>
-          <style>
-            :root {{
-              --bg:#0b0f17; --panel:#151e2e; --border:#26344d; --text:#e5edf8;
-              --muted:#8fa3bf; --accent:#38bdf8; --green:#10b981;
-            }}
-            * {{ box-sizing:border-box; }}
-            body {{
-              margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
-              background:var(--bg); color:var(--text); padding:24px 16px 48px;
-            }}
-            .wrap {{ max-width:960px; margin:0 auto; }}
-            header {{
-              display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap;
-              gap:12px; padding-bottom:16px; border-bottom:1px solid var(--border); margin-bottom:20px;
-            }}
-            h1 {{ margin:0; font-size:20px; }}
-            .sub {{ color:var(--muted); font-size:13px; margin-top:4px; }}
-            .pill {{
-              display:inline-flex; align-items:center; gap:6px; padding:4px 10px;
-              border-radius:999px; font-size:12px; font-weight:600;
-              border:1px solid var(--border); background:var(--panel); color:var(--accent);
-              text-decoration:none;
-            }}
-            .grid {{ display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:14px; }}
-            .card {{
-              display:flex; flex-direction:column; gap:8px; padding:16px;
-              border-radius:12px; background:var(--panel); border:1px solid var(--border);
-              color:inherit; text-decoration:none; transition:border-color .15s, transform .12s;
-            }}
-            .card:hover {{ border-color:var(--accent); transform:translateY(-2px); }}
-            .card-top {{ display:flex; justify-content:space-between; align-items:flex-start; gap:8px; }}
-            .card strong {{ font-size:15px; line-height:1.3; }}
-            .badge {{
-              font-size:11px; font-family:ui-monospace,monospace; color:var(--muted);
-              border:1px solid var(--border); border-radius:6px; padding:1px 6px; white-space:nowrap;
-            }}
-            .card p {{ margin:0; font-size:13px; color:var(--muted); flex:1; }}
-            .path {{ font-size:12px; font-family:ui-monospace,monospace; color:var(--accent); }}
-            .empty {{
-              grid-column:1/-1; padding:24px; text-align:center; color:var(--muted);
-              border:1px dashed var(--border); border-radius:12px;
-            }}
-          </style>
-          </head>
-          <body>
-          <div class="wrap">
-            <header>
-              <div>
-                <h1>GP2040-CE Tools Hub</h1>
-                <div class="sub">{html.escape(repo_slug)} · {len(discovered)} Tool(s) automatisch verknüpft</div>
-              </div>
-              <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                <a id="backToCfg" class="pill" href="/" style="display:none;">&larr; Web Configurator</a>
-                <span id="envPill" class="pill">Browser</span>
-                <a class="pill" href="https://github.com/{html.escape(repo_slug)}" target="_blank" rel="noopener">GitHub Repo</a>
-              </div>
-            </header>
-            <section class="grid">
-          {chr(10).join(cards_html)}
-            </section>
-          </div>
-          <script>
-            (function () {{
-              var h = location.hostname;
-              var pill = document.getElementById('envPill');
-              if (h === '192.168.7.1' || h === 'localhost' || h === '127.0.0.1') {{
-                pill.textContent = 'Controller (' + h + ')';
-                pill.style.color = '#34d399';
-                document.getElementById('backToCfg').style.display = 'inline-flex';
-              }} else if (h.endsWith('.github.io')) {{
-                pill.textContent = 'GitHub Pages';
-              }}
-            }})();
-          </script>
-          </body>
-          </html>
-          """
-
-          # Einrückung aus dem Python-String sauber entfernen
-          hub_html = "\n".join(line[10:] if line.startswith("          ") else line for line in hub_html.splitlines()) + "\n"
-          (TOOLS_DIR / 'index.html').write_text(hub_html, encoding='utf-8')
-          print(f'[OK] tools/index.html aktualisiert ({len(discovered)} Tools).')
-
-          # -------------------------------------------------------------------
-          # 2. www/package.json patchen (idempotent): tools/ -> www/public/tools
-          # -------------------------------------------------------------------
-          pkg_path = ROOT / 'www' / 'package.json'
-          copy_cmd = (
-              'node -e "const fs=require(\'fs\');'
-              'if(fs.existsSync(\'../tools\')){'
-              'fs.rmSync(\'./public/tools\',{recursive:true,force:true});'
-              'fs.cpSync(\'../tools\',\'./public/tools\',{recursive:true});'
-              '}"'
-          )
-          if pkg_path.is_file():
-              pkg = json.loads(pkg_path.read_text(encoding='utf-8'))
-              scripts = pkg.setdefault('scripts', {})
-              prebuild = scripts.get('prebuild', '')
-              if 'public/tools' not in prebuild:
-                  scripts['prebuild'] = f'{prebuild} && {copy_cmd}' if prebuild else copy_cmd
-                  pkg_path.write_text(json.dumps(pkg, indent=2) + '\n', encoding='utf-8')
-                  print('[OK] www/package.json: prebuild-Copy für tools/ ergänzt.')
-              else:
-                  print('[SKIP] www/package.json kopiert tools/ bereits.')
-          else:
-              print('[WARN] www/package.json nicht gefunden – übersprungen.')
-
-          # -------------------------------------------------------------------
-          # 3. www/src/Components/Navigation.tsx patchen (idempotent)
-          # -------------------------------------------------------------------
-          nav_path = ROOT / 'www' / 'src' / 'Components' / 'Navigation.tsx'
-          if nav_path.is_file():
-              nav_src = nav_path.read_text(encoding='utf-8')
-              if '/tools/index.html' in nav_src:
-                  print('[SKIP] Navigation.tsx enthält bereits /tools/index.html.')
-              else:
-                  nav_item = '\t\t\t\t\t\t<Nav.Link href="/tools/index.html" target="_blank" rel="noopener noreferrer">Tools</Nav.Link>\n'
-                  # Bevorzugt vor dem ersten </Nav> nach me-auto (Standard GP2040-CE Navbar)
-                  m = re.search(r'(<Nav\b[^>]*className=["\'][^"\']*me-auto[^"\']*["\'][^>]*>.*?)(\s*</Nav>)', nav_src, flags=re.S)
-                  if m:
-                      patched = nav_src[:m.start(2)] + '\n' + nav_item + nav_src[m.start(2):]
-                      nav_path.write_text(patched, encoding='utf-8')
-                      print('[OK] Navigation.tsx: Tools-Link in <Nav className="me-auto"> eingefügt.')
-                  else:
-                      # Fallback: vor dem ersten </Nav>
-                      m2 = re.search(r'(\s*</Nav>)', nav_src)
-                      if m2:
-                          patched = nav_src[:m2.start(1)] + '\n' + nav_item + nav_src[m2.start(1):]
-                          nav_path.write_text(patched, encoding='utf-8')
-                          print('[OK] Navigation.tsx: Tools-Link vor </Nav> eingefügt.')
-                      else:
-                          print('[WARN] Kein </Nav>-Anker in Navigation.tsx gefunden – Datei unverändert.')
-          else:
-              print('[WARN] www/src/Components/Navigation.tsx nicht gefunden – übersprungen.')
-
-      - name: Änderungen automatisch committen
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add tools/index.html www/package.json www/src/Components/Navigation.tsx 2>/dev/null || true
-          if git diff --cached --quiet; then
-            echo "Keine Änderungen zum Committen."
-          else
-            git commit -m "chore(tools): auto-update tools hub and web configurator links [skip ci]"
-            git push
+          # 1) Gesamten tools/-Ordner übernehmen (z. B. index.html, layout-viewer, Editoren)
+          if [ -d "tools" ]; then
+            cp -r tools/* _site/
           fi
 
-  deploy-pages:
-    name: GitHub Pages aktualisieren (optional)
-    needs: sync-tools
-    if: github.event_name == 'workflow_dispatch' && inputs.deploy_pages == true
-    runs-on: ubuntu-latest
+          # 2) Einzelne HTML-Tools aus dem Repo-Root einsammeln (falls vorhanden)
+          for f in *.html; do
+            [ -e "$f" ] && cp "$f" _site/
+          done
+
+          # 3) Makro-Bibliothek für direkten Browser-Zugriff mitkopieren
+          if [ -d "Makros" ]; then
+            cp -r Makros _site/Makros
+          fi
+
+          # 4) Fallback-Startseite erzeugen, falls noch keine eigene index.html existiert
+          if [ ! -f "_site/index.html" ]; then
+            cat << 'EOF' > _site/index.html
+          <!DOCTYPE html>
+          <html lang="de">
+          <head>
+            <meta charset="UTF-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+            <title>GP2040-CE & Makro Studio</title>
+            <style>
+              body { font-family: system-ui, sans-serif; background: #121212; color: #eee; max-width: 720px; margin: 3rem auto; padding: 0 1rem; }
+              a { display: block; padding: 0.9rem 1.2rem; margin: 0.6rem 0; background: #1e1e1e; color: #7dd3fc; text-decoration: none; border-radius: 8px; }
+              a:hover { background: #2a2a2a; }
+            </style>
+          </head>
+          <body>
+            <h1>GP2040-CE Tools</h1>
+            <a href="./gp2040_ce_hitbox_macro_studio.html">Hitbox Macro Studio</a>
+            <a href="./gp2040_ce_direct_macro_editor.html">Direct Macro Editor</a>
+            <a href="./gp2040-ce-macros-offline.html">Macros Offline</a>
+            <a href="./layout-viewer/">Layout Viewer</a>
+          </body>
+          </html>
+          EOF
+          fi
+
+          echo "=== Inhalt von _site ==="
+          find _site -maxdepth 2 -ls
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
     steps:
-      - name: Repository auschecken
-        uses: actions/checkout@v4
-      - name: Pages konfigurieren
-        uses: actions/configure-pages@v5
-      - name: tools/-Ordner als Pages-Artefakt hochladen
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: './tools'
-      - name: Auf GitHub Pages deployen
+      - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
