@@ -1,96 +1,202 @@
-name: Deploy All Tools to GitHub Pages
+name: Tools All-in-One (Web-Configurator Sync + GitHub Pages)
 
 on:
   push:
-    branches: ["main"]
+    branches: [ main, master ]
     paths:
-      - "tools/**"
-      - "Makros/**"
-      - "*.html"
-      - ".github/workflows/tools-all-in-one.yml"
+      - 'tools/**'
+      - 'Makros/**'
+      - 'macros/**'
+      - '.github/workflows/tools-all-in-one.yml'
   workflow_dispatch:
+    inputs:
+      deploy_pages:
+        description: 'Gebündelte Tools auf GitHub Pages deployen'
+        type: boolean
+        default: true
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
-# Verhindert, dass sich parallele Deployments gegenseitig überholen
 concurrency:
-  group: "pages"
+  group: pages
   cancel-in-progress: false
 
 jobs:
-  build:
+  sync-webconfig:
+    name: Web-Configurator Sync (package.json + Navigation)
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      - name: Repository auschecken
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-      - name: Setup Pages
+      - name: www/package.json & Navigation (.jsx/.tsx) idempotent patchen
+        shell: python3 {0}
+        run: |
+          import json
+          import re
+          from pathlib import Path
+
+          ROOT = Path('.').resolve()
+          changed = []
+
+          # -------------------------------------------------------------------
+          # Hinweis: tools/index.html wird bewusst NICHT überschrieben!
+          # -------------------------------------------------------------------
+          index_path = ROOT / 'tools' / 'index.html'
+          if index_path.is_file():
+              print('[OK] Manuelle tools/index.html vorhanden – bleibt unverändert.')
+          else:
+              print('[WARN] tools/index.html fehlt noch! Bitte im Ordner tools/ ablegen.')
+
+          # -------------------------------------------------------------------
+          # 1. www/package.json patchen (idempotent): Web-Assets aus tools/ -> www/public/tools
+          #    Filtert Desktop-Skripte (.cmd, .ps1, .py) und bekannte Duplikate aus,
+          #    damit der RP2040/RP2350 Flash (fsdata.c) schlank bleibt.
+          # -------------------------------------------------------------------
+          pkg_path = ROOT / 'www' / 'package.json'
+          copy_cmd = (
+              'node -e "'
+              'const fs=require(\'fs\'),p=require(\'path\');'
+              'const skip=/\\.(cmd|ps1|py)$/i;'
+              'if(fs.existsSync(\'../tools\')){'
+              'fs.rmSync(\'./public/tools\',{recursive:true,force:true});'
+              'fs.cpSync(\'../tools\',\'./public/tools\',{recursive:true,'
+              'filter:(s)=>{const b=p.basename(s);return !skip.test(b)&&b!==\'toolsgist-revisions-explorer.html\';}});'
+              '}"'
+          )
+          if pkg_path.is_file():
+              pkg = json.loads(pkg_path.read_text(encoding='utf-8'))
+              scripts = pkg.setdefault('scripts', {})
+              prebuild = scripts.get('prebuild', '')
+              if 'public/tools' not in prebuild:
+                  scripts['prebuild'] = f'{prebuild} && {copy_cmd}' if prebuild else copy_cmd
+                  pkg_path.write_text(json.dumps(pkg, indent=2) + '\n', encoding='utf-8')
+                  changed.append('www/package.json')
+                  print('[OK] www/package.json: prebuild-Copy für tools/ ergänzt.')
+              else:
+                  print('[SKIP] www/package.json kopiert tools/ bereits.')
+          else:
+              print('[WARN] www/package.json nicht gefunden – übersprungen.')
+
+          # -------------------------------------------------------------------
+          # 2. www/src/Components/Navigation.jsx (oder .tsx) patchen (idempotent)
+          # -------------------------------------------------------------------
+          nav_candidates = [
+              ROOT / 'www' / 'src' / 'Components' / 'Navigation.tsx',
+              ROOT / 'www' / 'src' / 'Components' / 'Navigation.jsx',
+          ]
+          nav_path = next((p for p in nav_candidates if p.is_file()), None)
+
+          if nav_path is not None:
+              nav_src = nav_path.read_text(encoding='utf-8')
+              if '/tools/index.html' in nav_src:
+                  print(f'[SKIP] {nav_path.name} enthält bereits /tools/index.html.')
+              else:
+                  nav_item = (
+                      '\t\t\t\t\t<Nav.Link href="/tools/index.html" '
+                      'target="_blank" rel="noopener noreferrer">Tools</Nav.Link>\n'
+                  )
+                  m = re.search(
+                      r'(<Nav\b[^>]*className=["\'][^"\']*me-auto[^"\']*["\'][^>]*>.*?)(\s*</Nav>)',
+                      nav_src,
+                      flags=re.S,
+                  )
+                  if m:
+                      patched = nav_src[:m.start(2)] + '\n' + nav_item + nav_src[m.start(2):]
+                      nav_path.write_text(patched, encoding='utf-8')
+                      changed.append(str(nav_path.relative_to(ROOT)))
+                      print(f'[OK] {nav_path.name}: Tools-Link in <Nav className="me-auto"> eingefügt.')
+                  else:
+                      m2 = re.search(r'(\s*</Nav>)', nav_src)
+                      if m2:
+                          patched = nav_src[:m2.start(1)] + '\n' + nav_item + nav_src[m2.start(1):]
+                          nav_path.write_text(patched, encoding='utf-8')
+                          changed.append(str(nav_path.relative_to(ROOT)))
+                          print(f'[OK] {nav_path.name}: Tools-Link vor </Nav> eingefügt.')
+                      else:
+                          print(f'[WARN] Kein </Nav>-Anker in {nav_path.name} gefunden – unverändert.')
+          else:
+              print('[WARN] Weder Navigation.tsx noch Navigation.jsx gefunden – übersprungen.')
+
+          print('Geänderte Dateien:', changed if changed else 'keine')
+
+      - name: Änderungen automatisch committen (falls vorhanden)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add www/package.json www/src/Components/Navigation.tsx www/src/Components/Navigation.jsx 2>/dev/null || true
+          if git diff --cached --quiet; then
+            echo "Keine Änderungen zum Committen."
+          else
+            git commit -m "chore(webconfig): sync tools prebuild and navbar link [skip ci]"
+            git push
+          fi
+
+  build-pages:
+    name: Staging-Verzeichnis für GitHub Pages bauen
+    needs: sync-webconfig
+    if: github.event_name == 'push' || inputs.deploy_pages == true
+    runs-on: ubuntu-latest
+    steps:
+      - name: Repository auschecken (aktueller Branch-Stand)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Pages konfigurieren
         uses: actions/configure-pages@v5
 
-      - name: Alle HTML-Tools in _site bündeln
+      - name: Alle Web-Tools & Makro-Ordner in _site bündeln
         run: |
           rm -rf _site
           mkdir -p _site
           touch _site/.nojekyll
 
-          # 1) Gesamten tools/-Ordner übernehmen (z. B. index.html, layout-viewer, Editoren)
+          # 1) Alle Web-Dateien aus tools/ übernehmen (inkl. manueller tools/index.html)
+          #    Desktop-Skripte (.cmd, .ps1, .py) und das Duplikat werden ausgeschlossen
           if [ -d "tools" ]; then
-            cp -r tools/* _site/
+            rsync -a \
+              --exclude='*.cmd' \
+              --exclude='*.ps1' \
+              --exclude='*.py' \
+              --exclude='toolsgist-revisions-explorer.html' \
+              tools/ _site/
           fi
 
-          # 2) Einzelne HTML-Tools aus dem Repo-Root einsammeln (falls vorhanden)
-          for f in *.html; do
-            [ -e "$f" ] && cp "$f" _site/
-          done
-
-          # 3) Makro-Bibliothek für direkten Browser-Zugriff mitkopieren
+          # 2) Makro-Bibliotheken für direkten Browser-Zugriff mitkopieren (falls vorhanden)
           if [ -d "Makros" ]; then
             cp -r Makros _site/Makros
           fi
-
-          # 4) Fallback-Startseite erzeugen, falls noch keine eigene index.html existiert
-          if [ ! -f "_site/index.html" ]; then
-            cat << 'EOF' > _site/index.html
-          <!DOCTYPE html>
-          <html lang="de">
-          <head>
-            <meta charset="UTF-8">
-            <meta name="viewport" content="width=device-width, initial-scale=1.0">
-            <title>GP2040-CE & Makro Studio</title>
-            <style>
-              body { font-family: system-ui, sans-serif; background: #121212; color: #eee; max-width: 720px; margin: 3rem auto; padding: 0 1rem; }
-              a { display: block; padding: 0.9rem 1.2rem; margin: 0.6rem 0; background: #1e1e1e; color: #7dd3fc; text-decoration: none; border-radius: 8px; }
-              a:hover { background: #2a2a2a; }
-            </style>
-          </head>
-          <body>
-            <h1>GP2040-CE Tools</h1>
-            <a href="./gp2040_ce_hitbox_macro_studio.html">Hitbox Macro Studio</a>
-            <a href="./gp2040_ce_direct_macro_editor.html">Direct Macro Editor</a>
-            <a href="./gp2040-ce-macros-offline.html">Macros Offline</a>
-            <a href="./layout-viewer/">Layout Viewer</a>
-          </body>
-          </html>
-          EOF
+          if [ -d "macros" ]; then
+            cp -r macros _site/macros
           fi
 
-          echo "=== Inhalt von _site ==="
-          find _site -maxdepth 2 -ls
+          # 3) Sicherheitsprüfung: index.html muss existieren
+          if [ ! -f "_site/index.html" ]; then
+            echo "::error::tools/index.html fehlt! Bitte lege deine Hub-Startseite unter tools/index.html ab."
+            exit 1
+          fi
 
-      - name: Upload Pages artifact
+          echo "=== Gebündelte Dateien in _site (Tiefe 2) ==="
+          find _site -maxdepth 2 -not -path '*/.*' | sort
+
+      - name: Pages-Artefakt hochladen
         uses: actions/upload-pages-artifact@v3
         with:
           path: _site
 
-  deploy:
+  deploy-pages:
+    name: Auf GitHub Pages deployen
+    needs: build-pages
+    runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
-    runs-on: ubuntu-latest
-    needs: build
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
