@@ -1,0 +1,226 @@
+name: Repo Cleanup (Assets, Duplikate & Alt-Workflows)
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Testlauf (true = nur Vorschau im Log/Summary, KEINE Aenderungen committen)"
+        type: boolean
+        required: true
+        default: true
+      remove_config_assets:
+        description: "configs/*/assets/ und configs/*/Assets/ entfernen (~90 MB Ersparnis)"
+        type: boolean
+        default: true
+      remove_duplicate_makros:
+        description: "Doppelten Ordner Makros/ entfernen (nur wenn macros/ vollstaendig vorhanden ist)"
+        type: boolean
+        default: true
+      remove_obsolete_workflows:
+        description: "Veraltete Workflows entfernen (cmake, node.js, deploy-macro-editor, Deploy Macros Page)"
+        type: boolean
+        default: true
+      remove_duplicate_files:
+        description: "Doppelte Dateien entfernen (toolsgist, docs/index.html, Root sync-gist.sh, altes toolsauto-flash.ps1)"
+        type: boolean
+        default: true
+      fix_profile_paths:
+        description: "Tippfehler skripte/ -> scripts/ in profiles/pico2w-16macros-ble.json korrigieren"
+        type: boolean
+        default: true
+      delete_self_after_run:
+        description: "Diesen Cleanup-Workflow nach erfolgreichem echtem Lauf selbst mit entfernen"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: repo-cleanup-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    name: Repository sicher bereinigen
+    runs-on: ubuntu-latest
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Bereinigung ausfuehren (oder Dry-Run melden)
+        shell: python3 {0}
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+          RM_ASSETS: ${{ inputs.remove_config_assets }}
+          RM_MAKROS: ${{ inputs.remove_duplicate_makros }}
+          RM_WORKFLOWS: ${{ inputs.remove_obsolete_workflows }}
+          RM_DUPES: ${{ inputs.remove_duplicate_files }}
+          FIX_PROFILES: ${{ inputs.fix_profile_paths }}
+          DELETE_SELF: ${{ inputs.delete_self_after_run }}
+        run: |
+          import hashlib
+          import os
+          import shutil
+          from pathlib import Path
+
+          ROOT = Path(".").resolve()
+
+          def flag(name: str) -> bool:
+              return os.environ.get(name, "").strip().lower() == "true"
+
+          dry_run = flag("DRY_RUN")
+          rm_assets = flag("RM_ASSETS")
+          rm_makros = flag("RM_MAKROS")
+          rm_workflows = flag("RM_WORKFLOWS")
+          rm_dupes = flag("RM_DUPES")
+          fix_profiles = flag("FIX_PROFILES")
+          delete_self = flag("DELETE_SELF")
+
+          removed_items = []
+          modified_items = []
+          skipped_items = []
+          stats = {"freed_bytes": 0}
+
+          def dir_size(p: Path) -> int:
+              return sum(f.stat().st_size for f in p.rglob("*") if f.is_file())
+
+          def remove_target(rel_path: str, reason: str) -> None:
+              target = ROOT / rel_path
+              if not target.exists():
+                  skipped_items.append((rel_path, "nicht vorhanden"))
+                  return
+              if target.is_dir():
+                  size = dir_size(target)
+                  if not dry_run:
+                      shutil.rmtree(target)
+              else:
+                  size = target.stat().st_size
+                  if not dry_run:
+                      target.unlink()
+              stats["freed_bytes"] += size
+              removed_items.append((rel_path, size, reason))
+
+          # 1) Board-Fotos in configs/*/assets/ bzw. configs/*/Assets/
+          if rm_assets and (ROOT / "configs").is_dir():
+              for board_dir in sorted((ROOT / "configs").iterdir()):
+                  if not board_dir.is_dir():
+                      continue
+                  for sub in sorted(board_dir.iterdir()):
+                      if sub.is_dir() and sub.name.lower() == "assets":
+                          rel = sub.relative_to(ROOT).as_posix()
+                          remove_target(rel, "Board-Produktfotos (fuer Firmware-Build unnoetig)")
+
+          # 2) Doppelter Ordner Makros/ (Sicherheitspruefung: nur loeschen wenn jede Datei in macros/ identisch existiert)
+          if rm_makros:
+              makros_dir = ROOT / "Makros"
+              macros_dir = ROOT / "macros"
+              if makros_dir.is_dir() and macros_dir.is_dir():
+                  missing_or_diff = []
+                  for f in makros_dir.rglob("*"):
+                      if not f.is_file():
+                          continue
+                      rel_sub = f.relative_to(makros_dir)
+                      mirror = macros_dir / rel_sub
+                      if not mirror.is_file():
+                          missing_or_diff.append(rel_sub.as_posix())
+                      elif hashlib.md5(f.read_bytes()).hexdigest() != hashlib.md5(mirror.read_bytes()).hexdigest():
+                          missing_or_diff.append(rel_sub.as_posix())
+                  if not missing_or_diff:
+                      remove_target("Makros", "100% identisches Duplikat von macros/")
+                  else:
+                      skipped_items.append(("Makros", f"Abweichungen gefunden ({len(missing_or_diff)} Dateien) – sicherheitshalber behalten"))
+              elif makros_dir.is_dir():
+                  skipped_items.append(("Makros", "macros/ fehlt – sicherheitshalber behalten"))
+
+          # 3) Veraltete / kollidierende Workflows
+          if rm_workflows:
+              obsolete_wfs = [
+                  (".github/workflows/cmake.yml", "Upstream-Push-Workflow (baut ungewollt bei jedem Commit)"),
+                  (".github/workflows/node.js.yml", "Upstream-Hilfsworkflow (nur von cmake.yml genutzt)"),
+                  (".github/workflows/deploy-macro-editor.yml", "Alt-Pages-Deploy (ersetzt durch tools-all-in-one.yml)"),
+                  (".github/workflows/Deploy GP2040-CE Macros Page.yml", "Alt-Pages-Deploy mit Leerzeichen (ersetzt durch tools-all-in-one.yml)"),
+              ]
+              for rel, reason in obsolete_wfs:
+                  remove_target(rel, reason)
+
+          # 4) Doppelte Einzelfiles (mit Sicherheitspruefung)
+          if rm_dupes:
+              if (ROOT / "tools" / "gist-revisions-explorer.html").is_file():
+                  remove_target("tools/toolsgist-revisions-explorer.html", "Duplikat von tools/gist-revisions-explorer.html")
+              if (ROOT / "tools" / "auto-flash.ps1").is_file():
+                  remove_target("tools/toolsauto-flash.ps1", "Alte Tippfehler-Datei (tools/auto-flash.ps1 vorhanden)")
+              else:
+                  skipped_items.append(("tools/toolsauto-flash.ps1", "behalten bis tools/auto-flash.ps1 im Repo liegt"))
+              if (ROOT / "scripts" / "sync-gist.sh").is_file():
+                  remove_target("sync-gist.sh", "Duplikat von scripts/sync-gist.sh")
+              if (ROOT / "tools" / "macros-offline" / "index.html").is_file():
+                  remove_target("docs/index.html", "Veraltete Kopie von tools/macros-offline/index.html")
+
+          # 5) Tippfehler skripte/ -> scripts/ im Pico2W-Profil korrigieren
+          if fix_profiles:
+              prof = ROOT / "profiles" / "pico2w-16macros-ble.json"
+              if prof.is_file():
+                  txt = prof.read_text(encoding="utf-8")
+                  if "skripte/" in txt:
+                      new_txt = txt.replace("skripte/", "scripts/")
+                      if not dry_run:
+                          prof.write_text(new_txt, encoding="utf-8")
+                      modified_items.append(("profiles/pico2w-16macros-ble.json", "skripte/ -> scripts/"))
+                  else:
+                      skipped_items.append(("profiles/pico2w-16macros-ble.json", "bereits korrekt"))
+
+          # 6) Optional: Diesen Cleanup-Workflow nach echtem Lauf selbst entfernen
+          if delete_self and not dry_run:
+              remove_target(".github/workflows/cleanup-repo.yml", "Selbstbereinigung nach erfolgreichem Lauf")
+
+          # Summary schreiben
+          mode_label = "DRY-RUN (keine Aenderungen gespeichert)" if dry_run else "LIVE-LAUF (Aenderungen angewendet)"
+          freed_mb = stats["freed_bytes"] / (1024 * 1024)
+          lines = [
+              f"## Repo Cleanup – {mode_label}",
+              "",
+              f"- **Entfernte Eintraege:** {len(removed_items)}",
+              f"- **Geaenderte Dateien:** {len(modified_items)}",
+              f"- **Gesparte Dateigroesse:** `{freed_mb:.2f} MB`",
+              "",
+          ]
+          if removed_items:
+              lines.append("### Entfernt / zum Entfernen vorgemerkt")
+              lines.append("| Pfad | Groesse | Grund |")
+              lines.append("| :--- | ---: | :--- |")
+              for rel, sz, reason in removed_items:
+                  lines.append(f"| `{rel}` | `{sz / 1024:.1f} KB` | {reason} |")
+              lines.append("")
+          if modified_items:
+              lines.append("### Korrigiert")
+              for rel, detail in modified_items:
+                  lines.append(f"- `{rel}`: {detail}")
+              lines.append("")
+          if skipped_items:
+              lines.append("### Uebersprungen / Hinweise")
+              for rel, detail in skipped_items:
+                  lines.append(f"- `{rel}`: {detail}")
+              lines.append("")
+
+          summary = "\n".join(lines) + "\n"
+          print(summary)
+          summary_file = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_file:
+              with open(summary_file, "a", encoding="utf-8") as fh:
+                  fh.write(summary)
+
+      - name: Aenderungen committen und pushen (nur wenn dry_run = false)
+        if: ${{ inputs.dry_run == false }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Keine Aenderungen zum Committen."
+          else
+            git commit -m "chore(cleanup): remove unused board assets, duplicates and obsolete workflows [skip ci]"
+            git push
+          fi
