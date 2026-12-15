@@ -8,7 +8,7 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$Repo           = "dirtybeatz/GP2040-CE",
+    [string]$Repo           = "dirtybeatz/gp2040-und-makro-studio-",
     [string]$BoardFilter    = "",
     [string]$BaseUrl        = "http://192.168.7.1",
     [string]$BackupRoot     = ".\backups",
