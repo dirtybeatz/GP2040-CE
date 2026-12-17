@@ -1,6 +1,12 @@
 name: CMake
 
 on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  #  pull_request_target:
+  #    branches: [ "main" ]
   workflow_dispatch:
     inputs:
       board_config:
@@ -128,7 +134,7 @@ jobs:
 
       - name: Get core count
         id: core_count
-        run: echo "output=$(nproc)" >> "$GITHUB_OUTPUT"
+        run: cat /proc/cpuinfo  | grep processor | wc -l
         #End Global Setup
 
       - name: Pico Build Configure CMake
