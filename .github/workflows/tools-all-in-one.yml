@@ -1,27 +1,202 @@
-diff --git a/root/worktrees/GP2040-und-Makro-Studio/.github/workflows/tools-all-in-one.yml b/root/worktrees/GP2040-und-Makro-Studio/.github/workflows/tools-all-in-one.yml
-index 0000000..0000000 100644
---- a/root/worktrees/GP2040-und-Makro-Studio/.github/workflows/tools-all-in-one.yml
-+++ b/root/worktrees/GP2040-und-Makro-Studio/.github/workflows/tools-all-in-one.yml
-@@ -60,14 +60,14 @@
-           # -------------------------------------------------------------------
-           pkg_path = ROOT / 'www' / 'package.json'
-           copy_cmd = (
--    'node -e "'
--    'const fs=require(\'fs\'),p=require(\'path\');'
--    'const allow=[\'index.html\',\'gp2040-macro-editor.html\',\'gp2040-macro-api.js\',\'macro-validator.js\'];'
--    'fs.rmSync(\'./public/tools\',{recursive:true,force:true});'
--    'fs.mkdirSync(\'./public/tools\',{recursive:true});'
--    'for(const f of allow){const s=p.join(\'../tools\',f);if(fs.existsSync(s))fs.copyFileSync(s,p.join(\'./public/tools\',f));}'
--    '"'
--)
-+              'node -e "'
-+              'const fs=require(\'fs\'),p=require(\'path\');'
-+              'const allow=[\'index.html\',\'gp2040-macro-editor.html\',\'gp2040-macro-api.js\',\'macro-validator.js\'];'
-+              'fs.rmSync(\'./public/tools\',{recursive:true,force:true});'
-+              'fs.mkdirSync(\'./public/tools\',{recursive:true});'
-+              'for(const f of allow){const s=p.join(\'../tools\',f);if(fs.existsSync(s))fs.copyFileSync(s,p.join(\'./public/tools\',f));}'
-+              '"'
-+          )
-           if pkg_path.is_file():
-               pkg = json.loads(pkg_path.read_text(encoding='utf-8'))
-               scripts = pkg.setdefault('scripts', {})
+name: Tools All-in-One (Web-Configurator Sync + GitHub Pages)
+
+on:
+  push:
+    branches: [ main, master ]
+    paths:
+      - 'tools/**'
+      - 'Makros/**'
+      - 'macros/**'
+      - '.github/workflows/tools-all-in-one.yml'
+  workflow_dispatch:
+    inputs:
+      deploy_pages:
+        description: 'Gebündelte Tools auf GitHub Pages deployen'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  sync-webconfig:
+    name: Web-Configurator Sync (package.json + Navigation)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: www/package.json & Navigation (.jsx/.tsx) idempotent patchen
+        shell: python3 {0}
+        run: |
+          import json
+          import re
+          from pathlib import Path
+
+          ROOT = Path('.').resolve()
+          changed = []
+
+          # -------------------------------------------------------------------
+          # Hinweis: tools/index.html wird bewusst NICHT überschrieben!
+          # -------------------------------------------------------------------
+          index_path = ROOT / 'tools' / 'index.html'
+          if index_path.is_file():
+              print('[OK] Manuelle tools/index.html vorhanden – bleibt unverändert.')
+          else:
+              print('[WARN] tools/index.html fehlt noch! Bitte im Ordner tools/ ablegen.')
+
+          # -------------------------------------------------------------------
+          # 1. www/package.json patchen (idempotent): Web-Assets aus tools/ -> www/public/tools
+          #    Filtert Desktop-Skripte (.cmd, .ps1, .py) und bekannte Duplikate aus,
+          #    damit der RP2040/RP2350 Flash (fsdata.c) schlank bleibt.
+          # -------------------------------------------------------------------
+          pkg_path = ROOT / 'www' / 'package.json'
+          copy_cmd = (
+              'node -e "'
+              'const fs=require(\'fs\'),p=require(\'path\');'
+              'const allow=[\'index.html\',\'gp2040-macro-editor.html\',\'gp2040-macro-api.js\',\'macro-validator.js\'];'
+              'fs.rmSync(\'./public/tools\',{recursive:true,force:true});'
+              'fs.mkdirSync(\'./public/tools\',{recursive:true});'
+              'for(const f of allow){const s=p.join(\'../tools\',f);if(fs.existsSync(s))fs.copyFileSync(s,p.join(\'./public/tools\',f));}'
+              '"'
+          )
+          if pkg_path.is_file():
+              pkg = json.loads(pkg_path.read_text(encoding='utf-8'))
+              scripts = pkg.setdefault('scripts', {})
+              prebuild = scripts.get('prebuild', '')
+              if prebuild != copy_cmd:
+                  scripts['prebuild'] = copy_cmd
+                  pkg_path.write_text(json.dumps(pkg, indent=2) + '\n', encoding='utf-8')
+                  changed.append('www/package.json')
+                  print('[OK] www/package.json: prebuild-Copy für tools/ ergänzt.')
+              else:
+                  print('[SKIP] www/package.json kopiert tools/ bereits.')
+          else:
+              print('[WARN] www/package.json nicht gefunden – übersprungen.')
+
+          # -------------------------------------------------------------------
+          # 2. www/src/Components/Navigation.jsx (oder .tsx) patchen (idempotent)
+          # -------------------------------------------------------------------
+          nav_candidates = [
+              ROOT / 'www' / 'src' / 'Components' / 'Navigation.tsx',
+              ROOT / 'www' / 'src' / 'Components' / 'Navigation.jsx',
+          ]
+          nav_path = next((p for p in nav_candidates if p.is_file()), None)
+
+          if nav_path is not None:
+              nav_src = nav_path.read_text(encoding='utf-8')
+              if '/tools/index.html' in nav_src:
+                  print(f'[SKIP] {nav_path.name} enthält bereits /tools/index.html.')
+              else:
+                  nav_item = (
+                      '\t\t\t\t\t<Nav.Link href="/tools/index.html" '
+                      'target="_blank" rel="noopener noreferrer">Tools</Nav.Link>\n'
+                  )
+                  m = re.search(
+                      r'(<Nav\b[^>]*className=["\'][^"\']*me-auto[^"\']*["\'][^>]*>.*?)(\s*</Nav>)',
+                      nav_src,
+                      flags=re.S,
+                  )
+                  if m:
+                      patched = nav_src[:m.start(2)] + '\n' + nav_item + nav_src[m.start(2):]
+                      nav_path.write_text(patched, encoding='utf-8')
+                      changed.append(str(nav_path.relative_to(ROOT)))
+                      print(f'[OK] {nav_path.name}: Tools-Link in <Nav className="me-auto"> eingefügt.')
+                  else:
+                      m2 = re.search(r'(\s*</Nav>)', nav_src)
+                      if m2:
+                          patched = nav_src[:m2.start(1)] + '\n' + nav_item + nav_src[m2.start(1):]
+                          nav_path.write_text(patched, encoding='utf-8')
+                          changed.append(str(nav_path.relative_to(ROOT)))
+                          print(f'[OK] {nav_path.name}: Tools-Link vor </Nav> eingefügt.')
+                      else:
+                          print(f'[WARN] Kein </Nav>-Anker in {nav_path.name} gefunden – unverändert.')
+          else:
+              print('[WARN] Weder Navigation.tsx noch Navigation.jsx gefunden – übersprungen.')
+
+          print('Geänderte Dateien:', changed if changed else 'keine')
+
+      - name: Änderungen automatisch committen (falls vorhanden)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add www/package.json www/src/Components/Navigation.tsx www/src/Components/Navigation.jsx 2>/dev/null || true
+          if git diff --cached --quiet; then
+            echo "Keine Änderungen zum Committen."
+          else
+            git commit -m "chore(webconfig): sync tools prebuild and navbar link [skip ci]"
+            git push
+          fi
+
+  build-pages:
+    name: Staging-Verzeichnis für GitHub Pages bauen
+    needs: sync-webconfig
+    if: github.event_name == 'push' || inputs.deploy_pages == true
+    runs-on: ubuntu-latest
+    steps:
+      - name: Repository auschecken (aktueller Branch-Stand)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Pages konfigurieren
+        uses: actions/configure-pages@v5
+
+      - name: Alle Web-Tools & Makro-Ordner in _site bündeln
+        run: |
+          rm -rf _site
+          mkdir -p _site
+          touch _site/.nojekyll
+
+          # 1) Alle Web-Dateien aus tools/ übernehmen (inkl. manueller tools/index.html)
+          #    Desktop-Skripte (.cmd, .ps1, .py) und das Duplikat werden ausgeschlossen
+          if [ -d "tools" ]; then
+            rsync -a \
+              --exclude='*.cmd' \
+              --exclude='*.ps1' \
+              --exclude='*.py' \
+              --exclude='toolsgist-revisions-explorer.html' \
+              tools/ _site/
+          fi
+
+          # 2) Makro-Bibliotheken für direkten Browser-Zugriff mitkopieren (falls vorhanden)
+          if [ -d "Makros" ]; then
+            cp -r Makros _site/Makros
+          fi
+          if [ -d "macros" ]; then
+            cp -r macros _site/macros
+          fi
+
+          # 3) Sicherheitsprüfung: index.html muss existieren
+          if [ ! -f "_site/index.html" ]; then
+            echo "::error::tools/index.html fehlt! Bitte lege deine Hub-Startseite unter tools/index.html ab."
+            exit 1
+          fi
+
+          echo "=== Gebündelte Dateien in _site (Tiefe 2) ==="
+          find _site -maxdepth 2 -not -path '*/.*' | sort
+
+      - name: Pages-Artefakt hochladen
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy-pages:
+    name: Auf GitHub Pages deployen
+    needs: build-pages
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
