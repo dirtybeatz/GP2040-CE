@@ -60,14 +60,14 @@ jobs:
           # -------------------------------------------------------------------
           pkg_path = ROOT / 'www' / 'package.json'
           copy_cmd = (
-    'node -e "'
-    'const fs=require(\'fs\'),p=require(\'path\');'
-    'const allow=[\'index.html\',\'gp2040-macro-editor.html\',\'gp2040-macro-api.js\',\'macro-validator.js\'];'
-    'fs.rmSync(\'./public/tools\',{recursive:true,force:true});'
-    'fs.mkdirSync(\'./public/tools\',{recursive:true});'
-    'for(const f of allow){const s=p.join(\'../tools\',f);if(fs.existsSync(s))fs.copyFileSync(s,p.join(\'./public/tools\',f));}'
-    '"'
-)
+              'node -e "'
+              'const fs=require(\'fs\'),p=require(\'path\');'
+              'const allow=[\'index.html\',\'gp2040-macro-editor.html\',\'gp2040-macro-api.js\',\'macro-validator.js\'];'
+              'fs.rmSync(\'./public/tools\',{recursive:true,force:true});'
+              'fs.mkdirSync(\'./public/tools\',{recursive:true});'
+              'for(const f of allow){const s=p.join(\'../tools\',f);if(fs.existsSync(s))fs.copyFileSync(s,p.join(\'./public/tools\',f));}'
+              '"'
+          )
           if pkg_path.is_file():
               pkg = json.loads(pkg_path.read_text(encoding='utf-8'))
               scripts = pkg.setdefault('scripts', {})
