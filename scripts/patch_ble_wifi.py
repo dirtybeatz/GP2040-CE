@@ -13,11 +13,11 @@ Aufgaben (alle Schritte sind idempotent):
      sys_arch_protect, sys_arch_unprotect, sys_init) in lib/lwip-port, rndis
      und verwandten Ordnern als __attribute__((weak)).
   5. Fuegt den CMake-Block fuer CYW43 WLAN + BTstack inkl. sicherem Flash-Offset
-     (Standard: 0x3F0000, unterhalb eines 32-KB-EEPROMs) in CMakeLists.txt ein.
+     (Standard: 0x3EE000, sicher unterhalb eines 64-KB-EEPROMs ab 0x3F0000) in CMakeLists.txt ein.
 
 Verwendung (z. B. in GitHub Actions):
   python3 skripte/patch_ble_wifi.py
-  python3 skripte/patch_ble_wifi.py --device-name "Flatbox-P2W" --flash-offset 0x3F0000
+  python3 skripte/patch_ble_wifi.py --device-name "Flatbox-P2W" --flash-offset 0x3EE000
   python3 skripte/patch_ble_wifi.py --dry-run
 """
 
@@ -735,8 +735,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument(
         "--flash-offset",
         type=validate_hex_offset,
-        default="0x3F0000",
-        help="Flash-Offset der BTstack-Pairing-Bank (Standard: 0x3F0000, sicher unter 32-KB-EEPROM).",
+        default="0x3EE000",
+        help="Flash-Offset der BTstack-Pairing-Bank (Standard: 0x3EE000, sicher unter 64-KB-EEPROM ab 0x3F0000).",
     )
     parser.add_argument(
         "--flash-size",

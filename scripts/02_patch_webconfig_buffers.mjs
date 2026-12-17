@@ -3,7 +3,18 @@ import fs from 'fs';
 const MIN_WEBCONFIG_BUFFER = Number(process.env.MIN_WEBCONFIG_BUFFER || 32768);
 const webconfigCandidates = ['src/webconfig.cpp', 'src/configs/webconfig.cpp'];
 
+function evalSimpleSizeExpr(raw) {
+  const clean = String(raw || '').replace(/\s+/g, '').replace(/^\(+|\)+$/g, '');
+  if (/^\d+$/.test(clean)) return Number(clean);
+  const mul = clean.match(/^(\d+)\*(\d+)$/);
+  if (mul) return Number(mul[1]) * Number(mul[2]);
+  const shl = clean.match(/^(\d+)<<(\d+)$/);
+  if (shl) return Number(shl[1]) * (2 ** Number(shl[2]));
+  return NaN;
+}
+
 let foundAny = false;
+let patchedPayloadDefine = false;
 
 for (const wcPath of webconfigCandidates) {
   if (!fs.existsSync(wcPath)) continue;
@@ -25,14 +36,20 @@ for (const wcPath of webconfigCandidates) {
     }
   );
 
-  // b) HTTP-POST/JSON-Groessenkonstanten anheben
+  // b) HTTP-POST/JSON-Groessenkonstanten anheben (inkl. Ausdruecke wie (1024 * 16))
   out = out.replace(
-    /(#define\s+(?:LWIP_HTTPD_POST_MAX_PAYLOAD_LEN|HTTP_POST_PAYLOAD_SIZE|POST_BUFFER_SIZE|MAX_JSON_BUFFER_SIZE|DOC_SIZE)\s+)(\d+)/g,
-    (full, prefix, sizeStr) => {
-      const n = Number(sizeStr);
-      if (n >= 2048 && n < MIN_WEBCONFIG_BUFFER) {
-        console.log(`[INFO] ${wcPath}: ${prefix.trim()} ${n} -> ${MIN_WEBCONFIG_BUFFER}`);
-        return `${prefix}${MIN_WEBCONFIG_BUFFER}`;
+    /(#define\s+(?:LWIP_HTTPD_POST_MAX_PAYLOAD_LEN|HTTP_POST_PAYLOAD_SIZE|POST_BUFFER_SIZE|MAX_JSON_BUFFER_SIZE|DOC_SIZE)\s+)([^\r\n/]+)/g,
+    (full, prefix, exprRaw) => {
+      const trimmed = exprRaw.trim();
+      const n = evalSimpleSizeExpr(trimmed);
+      if (Number.isFinite(n) && n >= 2048) {
+        if (n < MIN_WEBCONFIG_BUFFER) {
+console.log(`[INFO] ${wcPath}: ${prefix.trim()} ${trimmed} (${n}) -> ${MIN_WEBCONFIG_BUFFER}`);
+if (prefix.includes('LWIP_HTTPD_POST_MAX_PAYLOAD_LEN')) patchedPayloadDefine = true;
+const trail = exprRaw.match(/(\s*)$/)[1] || '';
+return `${prefix}${MIN_WEBCONFIG_BUFFER}${trail}`;
+        }
+        if (prefix.includes('LWIP_HTTPD_POST_MAX_PAYLOAD_LEN')) patchedPayloadDefine = true;
       }
       return full;
     }
@@ -48,12 +65,15 @@ for (const wcPath of webconfigCandidates) {
     fs.writeFileSync(wcPath, out, 'utf8');
     console.log(`[OK] WebConfig-Puffer gepatcht: ${wcPath}`);
   } else {
-    console.log(`[INFO] Keine Aenderungen noetig in: ${wcPath}`);
+    console.log(`[INFO] Bereits im Zielzustand: ${wcPath}`);
   }
 }
 
 if (!foundAny) {
   throw new Error('Keine webconfig.cpp unter src/webconfig.cpp oder src/configs/webconfig.cpp gefunden!');
+}
+if (!patchedPayloadDefine) {
+  throw new Error(`LWIP_HTTPD_POST_MAX_PAYLOAD_LEN konnte nicht auf >= ${MIN_WEBCONFIG_BUFFER} Bytes angehoben werden!`);
 }
 
 console.log(`[FERTIG] Patch 02 abgeschlossen (Mindestpuffer: ${MIN_WEBCONFIG_BUFFER} Bytes).`);

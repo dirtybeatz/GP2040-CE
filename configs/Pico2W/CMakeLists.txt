@@ -1,7 +1,7 @@
 # === PICO2W_BLE_WIFI_PATCH_START ===
 option(ENABLE_BLUETOOTH "Bluetooth (CYW43439 / BTstack) aktivieren" OFF)
 set(BT_MODE "ble" CACHE STRING "Bluetooth-Modus: ble, classic oder both")
-set(BT_FLASH_BANK_OFFSET "0x3F0000" CACHE STRING "Flash-Offset fuer BTstack Pairing-Bank (4 MB Pico 2 W)")
+set(BT_FLASH_BANK_OFFSET "0x3EE000" CACHE STRING "Flash-Offset fuer BTstack Pairing-Bank (4 MB Pico 2 W)")
 set(BT_FLASH_BANK_SIZE "8192" CACHE STRING "Groesse der BTstack Pairing-Bank in Bytes (2 x 4 KB Sektoren)")
 
 if(PICO_BOARD STREQUAL "pico2_w")

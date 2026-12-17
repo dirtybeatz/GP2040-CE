@@ -510,7 +510,7 @@ def main() -> None:
             )
             if TARGET_INPUTS:
                 updated = re.sub(
-                    r"((?:MAX_MACRO_INPUT_LIMIT|MAX_MACRO_INPUTS|MACRO_INPUT_LIMIT)\s*=\s*)\d+",
+                    r"((?:MAX_MACRO_INPUT_LIMIT|MAX_MACRO_INPUTS|MACRO_INPUT_LIMIT|MACRO_INPUTS_MAX)\s*=\s*)\d+",
                     lambda m: f"{m.group(1)}{TARGET_INPUTS}",
                     updated,
                 )
