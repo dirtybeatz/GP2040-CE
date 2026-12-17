@@ -46,6 +46,7 @@ jobs:
           import json
           import os
           import re
+          import shutil
           from pathlib import Path
 
           ROOT = Path('.').resolve()
@@ -70,7 +71,69 @@ jobs:
               return True
 
           # -------------------------------------------------------------------
-          # 1. Bitmasken-Fix + automatischer SOCD-Guard in tools/gp2040-macro-api.js
+          # 1. Archivierte Pflicht-Skripte zurück nach scripts/ holen
+          #    (bewusst 06_patch_p1_p2_side_swap.py – nicht das fehlerhafte patch_06_*)
+          # -------------------------------------------------------------------
+          restore_targets = [
+              ('scripts/archive/01_patch_8_macros.mjs', 'scripts/01_patch_8_macros.mjs'),
+              ('scripts/archive/06_patch_p1_p2_side_swap.py', 'scripts/06_patch_p1_p2_side_swap.py'),
+              ('scripts/archive/patch_16_macros.py', 'scripts/patch_16_macros.py'),
+          ]
+          for src_rel, dst_rel in restore_targets:
+              src_p = ROOT / src_rel
+              dst_p = ROOT / dst_rel
+              if dst_p.is_file():
+                  notes.append(f"- **SKIP** `{dst_rel}` – bereits vorhanden.")
+              elif src_p.is_file():
+                  if not DRY_RUN:
+                      dst_p.parent.mkdir(parents=True, exist_ok=True)
+                      shutil.move(str(src_p), str(dst_p))
+                  changed.append(dst_rel)
+                  mode = "DRY-RUN" if DRY_RUN else "OK"
+                  notes.append(f"- **{mode}** `{src_rel}` → `{dst_rel}` zurückverschoben.")
+              else:
+                  notes.append(f"- **WARN** `{src_rel}` nicht gefunden – `{dst_rel}` fehlt weiterhin.")
+
+          # -------------------------------------------------------------------
+          # 2. Tippfehler skripte/ -> scripts/ in profiles/pico2w-16macros-ble.json
+          # -------------------------------------------------------------------
+          prof_path = ROOT / 'profiles' / 'pico2w-16macros-ble.json'
+          if prof_path.is_file():
+              prof_raw = prof_path.read_text(encoding='utf-8')
+              prof_data = json.loads(prof_raw)
+              cmd = prof_data.get('custom_patch_command', '')
+              fixed_cmd = cmd.replace('skripte/', 'scripts/')
+              if fixed_cmd != cmd:
+                  prof_data['custom_patch_command'] = fixed_cmd
+                  write_if_changed(
+                      prof_path,
+                      json.dumps(prof_data, indent=2, ensure_ascii=False) + "\n",
+                      "skripte/ → scripts/ in custom_patch_command korrigiert",
+                  )
+              else:
+                  notes.append("- **SKIP** `profiles/pico2w-16macros-ble.json` – Pfade bereits korrekt.")
+          else:
+              notes.append("- **WARN** `profiles/pico2w-16macros-ble.json` nicht gefunden.")
+
+          # -------------------------------------------------------------------
+          # 3. Toten 404-Link in tools/index.html korrigieren
+          # -------------------------------------------------------------------
+          hub_path = ROOT / 'tools' / 'index.html'
+          if hub_path.is_file():
+              hub_src = hub_path.read_text(encoding='utf-8')
+              new_hub = hub_src
+              new_hub = new_hub.replace('./macro-editor/index.html', './macro-editor-index.html')
+              new_hub = new_hub.replace('"macro-editor/index.html"', '"macro-editor-index.html"')
+              new_hub = re.sub(
+                  r'(rel:\s*"macro-editor-index\.html"[\s\S]{0,400}?sizeKb:\s*)66\b',
+                  r'\g<1>81',
+                  new_hub,
+                  count=1,
+              )
+              write_if_changed(hub_path, new_hub, "404-Link ./macro-editor/index.html → ./macro-editor-index.html")
+
+          # -------------------------------------------------------------------
+          # 4. Bitmasken-Fix + automatischer SOCD-Guard in tools/gp2040-macro-api.js
           # -------------------------------------------------------------------
           api_path = ROOT / 'tools' / 'gp2040-macro-api.js'
           if api_path.is_file():
@@ -138,7 +201,7 @@ jobs:
               write_if_changed(api_path, new_src, "Bitmasken (Bits 16..19 D-Pad) + SOCD-Pre-Push-Guard")
 
           # -------------------------------------------------------------------
-          # 2. Bitmasken-Fix in tools/macro-studio.html
+          # 5. Bitmasken-Fix in tools/macro-studio.html
           # -------------------------------------------------------------------
           ms_path = ROOT / 'tools' / 'macro-studio.html'
           if ms_path.is_file():
@@ -177,7 +240,6 @@ jobs:
                   count=1,
               )
 
-              # Mock-Slots & Motion-Presets auf echte GP2040-CE Bitmasks anpassen
               new_src = re.sub(
                   r"(\{\s*buttonMask:\s*)1 << 2(,\s*duration:\s*33332,\s*waitDuration:\s*16666\s*\},\s*\n\s*\{\s*buttonMask:\s*)\(1 << 3\) \| \(1 << 6\)",
                   r"\g<1>1 << 18\g<2>(1 << 19) | (1 << 2)",
@@ -198,10 +260,10 @@ jobs:
                   "const D = 1 << 17, L = 1 << 18, R = 1 << 19, B1 = 1 << 0, B2 = 1 << 1;",
               )
 
-              write_if_changed(ms_path, new_src, "Bitmasken & Motion-Presets korrigiert")
+              write_if_changed(ms_path, new_src, "Bitmasken & Motion-Presets")
 
           # -------------------------------------------------------------------
-          # 3. Bitmasken-Fix in tools/macro-editor-index.html
+          # 6. Bitmasken-Fix in tools/macro-editor-index.html
           # -------------------------------------------------------------------
           mei_path = ROOT / 'tools' / 'macro-editor-index.html'
           if mei_path.is_file():
@@ -261,10 +323,10 @@ jobs:
                   new_src,
               )
 
-              write_if_changed(mei_path, new_src, "Bitmasken & P1/P2-Mirror korrigiert")
+              write_if_changed(mei_path, new_src, "Bitmasken & P1/P2-Mirror")
 
           # -------------------------------------------------------------------
-          # 4. Shared-Module (macro-validator.js & gp2040-macro-api.js) in HTML-Tools einhängen
+          # 7. Shared-Module (macro-validator.js & gp2040-macro-api.js) in HTML-Tools einhängen
           # -------------------------------------------------------------------
           html_wiring = [
               ('tools/gp2040-macro-editor.html',           ['./macro-validator.js', './gp2040-macro-api.js']),
@@ -289,7 +351,7 @@ jobs:
               write_if_changed(p, patched, f"Shared-Module eingebunden ({', '.join(Path(s).name for s in to_add)})")
 
           # -------------------------------------------------------------------
-          # 5. Controller-Flash-Allowlist in www/package.json (~115 KB statt 744 KB)
+          # 8. Controller-Flash-Allowlist in www/package.json (~115 KB statt ~744 KB)
           # -------------------------------------------------------------------
           allowlist_copy_cmd = (
               'node -e "'
@@ -312,7 +374,7 @@ jobs:
                   notes.append("- **SKIP** `www/package.json` – nutzt bereits die Flash-Allowlist.")
 
           # -------------------------------------------------------------------
-          # 6. Workflows patchen: validate-repo.yml & tools-all-in-one.yml
+          # 9. Workflows patchen: validate-repo.yml & tools-all-in-one.yml
           # -------------------------------------------------------------------
           strict_expr = "${" + "{ inputs.strict }" + "}"
           new_val_wf = (
@@ -321,6 +383,7 @@ jobs:
               "  push:\n"
               "    paths:\n"
               '      - "Makros/**"\n'
+              '      - "macros/**"\n'
               '      - "**.json"\n'
               '      - "tools/macro-validator.js"\n'
               '      - ".github/workflows/**"\n'
@@ -328,6 +391,7 @@ jobs:
               "  pull_request:\n"
               "    paths:\n"
               '      - "Makros/**"\n'
+              '      - "macros/**"\n'
               '      - "**.json"\n'
               '      - "tools/macro-validator.js"\n'
               '      - ".github/workflows/**"\n'
@@ -345,7 +409,15 @@ jobs:
               "      - name: Repository auschecken\n"
               "        uses: actions/checkout@v4\n\n"
               "      - name: JSON-Syntax & SOCD-Check (Shared Validator)\n"
-              "        run: node tools/macro-validator.js --macros-dir Makros --all-json\n\n"
+              "        run: |\n"
+              '          if [ -d "macros" ]; then\n'
+              "            node tools/macro-validator.js --macros-dir macros --all-json\n"
+              '            if [ -d "Makros" ]; then\n'
+              "              node tools/macro-validator.js --macros-dir Makros\n"
+              "            fi\n"
+              "          else\n"
+              "            node tools/macro-validator.js --macros-dir Makros --all-json\n"
+              "          fi\n\n"
               "      - name: Python einrichten\n"
               "        uses: actions/setup-python@v5\n"
               "        with:\n"
@@ -389,7 +461,7 @@ jobs:
                   "if prebuild != copy_cmd:\n                  scripts['prebuild'] = copy_cmd",
               )
 
-          # Bereitstellung als Backup-Artefakt (falls GitHub-Token keinen workflow-Push erlaubt)
+          # Backup-Artefakt (falls Standard-GITHUB_TOKEN keinen Push in .github/workflows/ erlaubt)
           art_dir = ROOT / '_patched_workflows'
           art_dir.mkdir(exist_ok=True)
           (art_dir / 'validate-repo.yml').write_text(new_val_wf, encoding='utf-8')
@@ -400,7 +472,7 @@ jobs:
               write_if_changed(
                   ROOT / '.github' / 'workflows' / 'validate-repo.yml',
                   new_val_wf,
-                  "Shared Validator + validate_repo.py + actionlint vereint",
+                  "Shared Validator (macros/ & Makros/) + validate_repo.py + actionlint vereint",
               )
               if new_aio is not None:
                   write_if_changed(aio_path, new_aio, "Flash-Allowlist im prebuild-Sync aktiviert")
@@ -411,7 +483,7 @@ jobs:
           summary_lines = [
               "### Sofort-Fixes All-in-One Ergebnis",
               f"- **Modus:** {'Dry-Run (keine Änderungen geschrieben)' if DRY_RUN else 'Live'}",
-              f"- **Geänderte Dateien:** {len(changed)}",
+              f"- **Geänderte Dateien:** {len(set(changed))}",
               "",
           ] + notes
           summary = "\n".join(summary_lines)
@@ -421,7 +493,12 @@ jobs:
                   fh.write(summary + "\n")
 
       - name: Selbsttest mit Shared Validator ausführen
-        run: node tools/macro-validator.js --macros-dir Makros --all-json
+        run: |
+          if [ -d "macros" ]; then
+            node tools/macro-validator.js --macros-dir macros --all-json
+          else
+            node tools/macro-validator.js --macros-dir Makros --all-json
+          fi
 
       - name: Gepatchte Workflow-Dateien als Artefakt sichern
         uses: actions/upload-artifact@v4
@@ -447,9 +524,9 @@ jobs:
             exit 0
           fi
 
-          git commit -m "fix(tools,ci): bitmasks, shared modules, unified validator & flash allowlist"
+          git commit -m "fix(ci,tools,profiles): restore archived scripts, fix pico2w path & hub link, bitmasks, shared modules & flash allowlist"
           if ! git push; then
             echo "::warning::git push abgelehnt – der Standard-GITHUB_TOKEN darf keine Dateien in .github/workflows/ pushen."
-            echo "::notice::Lösung A: PAT mit 'workflow'-Scope als Secret WORKFLOW_PAT anlegen. Lösung B: Workflow mit patch_workflows=false ausführen (pusht tools/ & www/package.json) und die 2 Dateien aus dem Artefakt 'patched-workflows' manuell übernehmen."
+            echo "::notice::Lösung A: PAT mit 'workflow'-Scope als Secret WORKFLOW_PAT anlegen. Lösung B: Workflow mit patch_workflows=false ausführen (pusht scripts/, profiles/, tools/ & www/package.json) und die 2 Dateien aus dem Artefakt 'patched-workflows' manuell übernehmen."
             exit 1
           fi
