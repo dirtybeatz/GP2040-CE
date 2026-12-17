@@ -697,6 +697,7 @@
     to { opacity: 1; transform: translateY(0); }
   }
 </style>
+  <script src="./macro-validator.js"></script>
 </head>
 <body>
 
@@ -1070,28 +1071,28 @@
    * 1. EINGEBETTETES GP2040MacroAPI-MODUL (Live-GET + Merge + Diff + 60-FPS)
    * ========================================================================= */
   const FRAME_US_60 = 16666;
-  const MASK_LEFT = 1 << 2;
-  const MASK_RIGHT = 1 << 3;
+  const MASK_LEFT = 1 << 18;
+  const MASK_RIGHT = 1 << 19;
 
   const BUTTON_DEFS = [
-    { bit: 1 << 0,  dir: true,  gp2040: 'UP',    ps: '↑',   xinput: '↑',   fgc: '8 (U)' },
-    { bit: 1 << 1,  dir: true,  gp2040: 'DOWN',  ps: '↓',   xinput: '↓',   fgc: '2 (D)' },
-    { bit: 1 << 2,  dir: true,  gp2040: 'LEFT',  ps: '←',   xinput: '←',   fgc: '4 (B)' },
-    { bit: 1 << 3,  dir: true,  gp2040: 'RIGHT', ps: '→',   xinput: '→',   fgc: '6 (F)' },
-    { bit: 1 << 4,  dir: false, gp2040: 'B1',    ps: '×',   xinput: 'A',   fgc: '3 (FK)' },
-    { bit: 1 << 5,  dir: false, gp2040: 'B2',    ps: '○',   xinput: 'B',   fgc: '4 (BK)' },
-    { bit: 1 << 6,  dir: false, gp2040: 'B3',    ps: '□',   xinput: 'X',   fgc: '1 (FP)' },
-    { bit: 1 << 7,  dir: false, gp2040: 'B4',    ps: '△',   xinput: 'Y',   fgc: '2 (BP)' },
-    { bit: 1 << 8,  dir: false, gp2040: 'L1',    ps: 'L1',  xinput: 'LB',  fgc: 'THROW' },
-    { bit: 1 << 9,  dir: false, gp2040: 'R1',    ps: 'R1',  xinput: 'RB',  fgc: 'AMP' },
-    { bit: 1 << 10, dir: false, gp2040: 'L2',    ps: 'L2',  xinput: 'LT',  fgc: 'STANCE' },
-    { bit: 1 << 11, dir: false, gp2040: 'R2',    ps: 'R2',  xinput: 'RT',  fgc: 'BLOCK' },
-    { bit: 1 << 12, dir: false, gp2040: 'S1',    ps: 'SHR', xinput: 'VIEW',fgc: 'S1' },
-    { bit: 1 << 13, dir: false, gp2040: 'S2',    ps: 'OPT', xinput: 'MENU',fgc: 'S2' },
-    { bit: 1 << 14, dir: false, gp2040: 'L3',    ps: 'L3',  xinput: 'LS',  fgc: 'L3' },
-    { bit: 1 << 15, dir: false, gp2040: 'R3',    ps: 'R3',  xinput: 'RS',  fgc: 'R3' },
-    { bit: 1 << 16, dir: false, gp2040: 'A1',    ps: 'PS',  xinput: 'GDE', fgc: 'A1' },
-    { bit: 1 << 17, dir: false, gp2040: 'A2',    ps: 'TP',  xinput: 'CAP', fgc: 'A2' }
+    { bit: 1 << 16, dir: true,  gp2040: 'UP',    ps: '↑',   xinput: '↑',   fgc: '8 (U)' },
+    { bit: 1 << 17, dir: true,  gp2040: 'DOWN',  ps: '↓',   xinput: '↓',   fgc: '2 (D)' },
+    { bit: 1 << 18, dir: true,  gp2040: 'LEFT',  ps: '←',   xinput: '←',   fgc: '4 (B)' },
+    { bit: 1 << 19, dir: true,  gp2040: 'RIGHT', ps: '→',   xinput: '→',   fgc: '6 (F)' },
+    { bit: 1 << 0,  dir: false, gp2040: 'B1',    ps: '×',   xinput: 'A',   fgc: '3 (FK)' },
+    { bit: 1 << 1,  dir: false, gp2040: 'B2',    ps: '○',   xinput: 'B',   fgc: '4 (BK)' },
+    { bit: 1 << 2,  dir: false, gp2040: 'B3',    ps: '□',   xinput: 'X',   fgc: '1 (FP)' },
+    { bit: 1 << 3,  dir: false, gp2040: 'B4',    ps: '△',   xinput: 'Y',   fgc: '2 (BP)' },
+    { bit: 1 << 4,  dir: false, gp2040: 'L1',    ps: 'L1',  xinput: 'LB',  fgc: 'THROW' },
+    { bit: 1 << 5,  dir: false, gp2040: 'R1',    ps: 'R1',  xinput: 'RB',  fgc: 'AMP' },
+    { bit: 1 << 6,  dir: false, gp2040: 'L2',    ps: 'L2',  xinput: 'LT',  fgc: 'STANCE' },
+    { bit: 1 << 7,  dir: false, gp2040: 'R2',    ps: 'R2',  xinput: 'RT',  fgc: 'BLOCK' },
+    { bit: 1 << 8,  dir: false, gp2040: 'S1',    ps: 'SHR', xinput: 'VIEW',fgc: 'S1' },
+    { bit: 1 << 9,  dir: false, gp2040: 'S2',    ps: 'OPT', xinput: 'MENU',fgc: 'S2' },
+    { bit: 1 << 10, dir: false, gp2040: 'L3',    ps: 'L3',  xinput: 'LS',  fgc: 'L3' },
+    { bit: 1 << 11, dir: false, gp2040: 'R3',    ps: 'R3',  xinput: 'RS',  fgc: 'R3' },
+    { bit: 1 << 12, dir: false, gp2040: 'A1',    ps: 'PS',  xinput: 'GDE', fgc: 'A1' },
+    { bit: 1 << 13, dir: false, gp2040: 'A2',    ps: 'TP',  xinput: 'CAP', fgc: 'A2' }
   ];
 
   function deepClone(obj) {
@@ -1550,8 +1551,8 @@
       macroLabel: 'B1:SCORP Spear',
       customSlotBank: 1,
       macroInputs: [
-        { buttonMask: 1 << 2, duration: 33332, waitDuration: 16666 },
-        { buttonMask: (1 << 3) | (1 << 6), duration: 33332, waitDuration: 0 }
+        { buttonMask: 1 << 18, duration: 33332, waitDuration: 16666 },
+        { buttonMask: (1 << 19) | (1 << 2), duration: 33332, waitDuration: 0 }
       ]
     });
     list[1] = Object.assign(list[1], {
@@ -1559,8 +1560,8 @@
       macroLabel: 'B2:SUB-Z Slide',
       customSlotBank: 2,
       macroInputs: [
-        { buttonMask: 1 << 2, duration: 33332, waitDuration: 16666 },
-        { buttonMask: (1 << 3) | (1 << 4), duration: 49998, waitDuration: 0 }
+        { buttonMask: 1 << 18, duration: 33332, waitDuration: 16666 },
+        { buttonMask: (1 << 19) | (1 << 0), duration: 49998, waitDuration: 0 }
       ]
     });
     list[2] = Object.assign(list[2], {
@@ -1568,9 +1569,9 @@
       macroLabel: 'B3:LIU-K Flying Kick',
       customSlotBank: 3,
       macroInputs: [
-        { buttonMask: 1 << 2, duration: 33332, waitDuration: 16666 },
-        { buttonMask: (1 << 3) | (1 << 4), duration: 33332, waitDuration: 33332 },
-        { buttonMask: 1 << 9, duration: 33332, waitDuration: 0 }
+        { buttonMask: 1 << 18, duration: 33332, waitDuration: 16666 },
+        { buttonMask: (1 << 19) | (1 << 0), duration: 33332, waitDuration: 33332 },
+        { buttonMask: 1 << 5, duration: 33332, waitDuration: 0 }
       ]
     });
 
@@ -2588,7 +2589,7 @@
     const f2 = GP2040MacroAPI.framesToUs(2);
     const f1 = GP2040MacroAPI.framesToUs(1);
     const f5 = GP2040MacroAPI.framesToUs(5);
-    const D = 1 << 1, L = 1 << 2, R = 1 << 3, B1 = 1 << 4, B2 = 1 << 5;
+    const D = 1 << 17, L = 1 << 18, R = 1 << 19, B1 = 1 << 0, B2 = 1 << 1;
 
     const presets = {
       qcf: [

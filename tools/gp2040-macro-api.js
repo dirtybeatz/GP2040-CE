@@ -31,32 +31,32 @@
     3: 'Toggle'
   };
 
-  // Standard GP2040-CE Button-Bitmasks
+  // Standard GP2040-CE Button-Bitmasks (headers/gamepad/GamepadState.h: B1..A4 = 0..15, DU..DR = 16..19)
   const BUTTON_MASKS = [
-    { bit: 1 << 0,  name: 'UP' },
-    { bit: 1 << 1,  name: 'DOWN' },
-    { bit: 1 << 2,  name: 'LEFT' },
-    { bit: 1 << 3,  name: 'RIGHT' },
-    { bit: 1 << 4,  name: 'B1' },
-    { bit: 1 << 5,  name: 'B2' },
-    { bit: 1 << 6,  name: 'B3' },
-    { bit: 1 << 7,  name: 'B4' },
-    { bit: 1 << 8,  name: 'L1' },
-    { bit: 1 << 9,  name: 'R1' },
-    { bit: 1 << 10, name: 'L2' },
-    { bit: 1 << 11, name: 'R2' },
-    { bit: 1 << 12, name: 'S1' },
-    { bit: 1 << 13, name: 'S2' },
-    { bit: 1 << 14, name: 'L3' },
-    { bit: 1 << 15, name: 'R3' },
-    { bit: 1 << 16, name: 'A1' },
-    { bit: 1 << 17, name: 'A2' },
-    { bit: 1 << 18, name: 'A3' },
-    { bit: 1 << 19, name: 'A4' }
+    { bit: 1 << 0,  name: 'B1' },
+    { bit: 1 << 1,  name: 'B2' },
+    { bit: 1 << 2,  name: 'B3' },
+    { bit: 1 << 3,  name: 'B4' },
+    { bit: 1 << 4,  name: 'L1' },
+    { bit: 1 << 5,  name: 'R1' },
+    { bit: 1 << 6,  name: 'L2' },
+    { bit: 1 << 7,  name: 'R2' },
+    { bit: 1 << 8,  name: 'S1' },
+    { bit: 1 << 9,  name: 'S2' },
+    { bit: 1 << 10, name: 'L3' },
+    { bit: 1 << 11, name: 'R3' },
+    { bit: 1 << 12, name: 'A1' },
+    { bit: 1 << 13, name: 'A2' },
+    { bit: 1 << 14, name: 'A3' },
+    { bit: 1 << 15, name: 'A4' },
+    { bit: 1 << 16, name: 'UP' },
+    { bit: 1 << 17, name: 'DOWN' },
+    { bit: 1 << 18, name: 'LEFT' },
+    { bit: 1 << 19, name: 'RIGHT' }
   ];
 
-  const MASK_LEFT = 1 << 2;
-  const MASK_RIGHT = 1 << 3;
+  const MASK_LEFT = 1 << 18;
+  const MASK_RIGHT = 1 << 19;
 
   function deepClone(obj) {
     if (obj === null || typeof obj !== 'object') return obj;
@@ -478,6 +478,20 @@
           diff,
           response: null
         };
+      }
+
+      if (!opts.skipSocdValidation && typeof globalThis !== 'undefined' && globalThis.GP2040MacroValidator) {
+        const check = globalThis.GP2040MacroValidator.validateData(diff.payload, { file: '<live-push>' });
+        if (!check.ok) {
+          return {
+            pushed: false,
+            aborted: true,
+            validationErrors: check.errors,
+            reason: 'SOCD-/Validierungsfehler vor Push erkannt: ' + check.errors.map(function (e) { return e.message; }).join(' | '),
+            diff,
+            response: null
+          };
+        }
       }
 
       if (typeof opts.onBeforePush === 'function') {

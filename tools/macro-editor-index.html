@@ -287,6 +287,8 @@
       .xl\:grid-cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     }
   </style>
+  <script src="./macro-validator.js"></script>
+  <script src="./gp2040-macro-api.js"></script>
 </head>
 <body class="bg-zinc-950 text-zinc-100 font-sans antialiased min-h-screen flex flex-col selection:bg-cyan-500/30 selection:text-cyan-200">
 
@@ -619,26 +621,26 @@
     const US_PER_FRAME = 16666; // Exact GP2040-CE 60 FPS frame duration in microseconds
     const STORAGE_KEY = 'gp2040_direct_macro_editor_v1';
 
-    // Exact GP2040-CE Button Bitmasks
+    // Exact GP2040-CE Button Bitmasks (GamepadState.h: B1..A2 = 0..13, DU..DR = 16..19)
     const BUTTONS = [
-      { id: 'UP',    mask: 1,      group: 'dir', gp2040: '↑',  ps: '↑',  xbox: '↑'  },
-      { id: 'DOWN',  mask: 2,      group: 'dir', gp2040: '↓',  ps: '↓',  xbox: '↓'  },
-      { id: 'LEFT',  mask: 4,      group: 'dir', gp2040: '←',  ps: '←',  xbox: '←'  },
-      { id: 'RIGHT', mask: 8,      group: 'dir', gp2040: '→',  ps: '→',  xbox: '→'  },
-      { id: 'B1',    mask: 16,     group: 'act', gp2040: 'B1', ps: '×',  xbox: 'A'  },
-      { id: 'B2',    mask: 32,     group: 'act', gp2040: 'B2', ps: '○',  xbox: 'B'  },
-      { id: 'B3',    mask: 64,     group: 'act', gp2040: 'B3', ps: '□',  xbox: 'X'  },
-      { id: 'B4',    mask: 128,    group: 'act', gp2040: 'B4', ps: '△',  xbox: 'Y'  },
-      { id: 'L1',    mask: 256,    group: 'act', gp2040: 'L1', ps: 'L1', xbox: 'LB' },
-      { id: 'R1',    mask: 512,    group: 'act', gp2040: 'R1', ps: 'R1', xbox: 'RB' },
-      { id: 'L2',    mask: 1024,   group: 'act', gp2040: 'L2', ps: 'L2', xbox: 'LT' },
-      { id: 'R2',    mask: 2048,   group: 'act', gp2040: 'R2', ps: 'R2', xbox: 'RT' },
-      { id: 'S1',    mask: 4096,   group: 'sys', gp2040: 'S1', ps: 'SH', xbox: 'BK' },
-      { id: 'S2',    mask: 8192,   group: 'sys', gp2040: 'S2', ps: 'OP', xbox: 'ST' },
-      { id: 'L3',    mask: 16384,  group: 'sys', gp2040: 'L3', ps: 'L3', xbox: 'LS' },
-      { id: 'R3',    mask: 32768,  group: 'sys', gp2040: 'R3', ps: 'R3', xbox: 'RS' },
-      { id: 'A1',    mask: 65536,  group: 'sys', gp2040: 'A1', ps: 'PS', xbox: 'XB' },
-      { id: 'A2',    mask: 131072, group: 'sys', gp2040: 'A2', ps: 'TP', xbox: 'A2' },
+      { id: 'UP',    mask: 65536,  group: 'dir', gp2040: '↑',  ps: '↑',  xbox: '↑'  },
+      { id: 'DOWN',  mask: 131072, group: 'dir', gp2040: '↓',  ps: '↓',  xbox: '↓'  },
+      { id: 'LEFT',  mask: 262144, group: 'dir', gp2040: '←',  ps: '←',  xbox: '←'  },
+      { id: 'RIGHT', mask: 524288, group: 'dir', gp2040: '→',  ps: '→',  xbox: '→'  },
+      { id: 'B1',    mask: 1,      group: 'act', gp2040: 'B1', ps: '×',  xbox: 'A'  },
+      { id: 'B2',    mask: 2,      group: 'act', gp2040: 'B2', ps: '○',  xbox: 'B'  },
+      { id: 'B3',    mask: 4,      group: 'act', gp2040: 'B3', ps: '□',  xbox: 'X'  },
+      { id: 'B4',    mask: 8,      group: 'act', gp2040: 'B4', ps: '△',  xbox: 'Y'  },
+      { id: 'L1',    mask: 16,     group: 'act', gp2040: 'L1', ps: 'L1', xbox: 'LB' },
+      { id: 'R1',    mask: 32,     group: 'act', gp2040: 'R1', ps: 'R1', xbox: 'RB' },
+      { id: 'L2',    mask: 64,     group: 'act', gp2040: 'L2', ps: 'L2', xbox: 'LT' },
+      { id: 'R2',    mask: 128,    group: 'act', gp2040: 'R2', ps: 'R2', xbox: 'RT' },
+      { id: 'S1',    mask: 256,    group: 'sys', gp2040: 'S1', ps: 'SH', xbox: 'BK' },
+      { id: 'S2',    mask: 512,    group: 'sys', gp2040: 'S2', ps: 'OP', xbox: 'ST' },
+      { id: 'L3',    mask: 1024,   group: 'sys', gp2040: 'L3', ps: 'L3', xbox: 'LS' },
+      { id: 'R3',    mask: 2048,   group: 'sys', gp2040: 'R3', ps: 'R3', xbox: 'RS' },
+      { id: 'A1',    mask: 4096,   group: 'sys', gp2040: 'A1', ps: 'PS', xbox: 'XB' },
+      { id: 'A2',    mask: 8192,   group: 'sys', gp2040: 'A2', ps: 'TP', xbox: 'A2' },
     ];
 
     function createEmptySlot(index) {
@@ -1469,14 +1471,14 @@
         });
       });
 
-      // P1 <-> P2 Mirror (Swaps LEFT=4 and RIGHT=8)
+      // P1 <-> P2 Mirror (Swaps LEFT=262144 and RIGHT=524288)
       document.getElementById('btn-mirror-p1p2').addEventListener('click', () => {
         const slot = state.macroList[state.activeSlot];
         slot.macroInputs.forEach((step) => {
-          const hasLeft = (step.buttonMask & 4) !== 0;
-          const hasRight = (step.buttonMask & 8) !== 0;
+          const hasLeft = (step.buttonMask & 262144) !== 0;
+          const hasRight = (step.buttonMask & 524288) !== 0;
           if (hasLeft !== hasRight) {
-            step.buttonMask ^= (4 | 8);
+            step.buttonMask ^= (262144 | 524288);
           }
         });
         saveState();
@@ -1557,9 +1559,9 @@
           macroTriggerButton: 0,
           macroLabel: 'Hadouken (236+B1)',
           macroInputs: [
-            { buttonMask: 2, duration: US_PER_FRAME * 2, waitDuration: 0 },        // DOWN (2f)
-            { buttonMask: 2 | 8, duration: US_PER_FRAME * 2, waitDuration: 0 },    // DOWN+RIGHT (2f)
-            { buttonMask: 8 | 16, duration: US_PER_FRAME * 3, waitDuration: 0 },   // RIGHT+B1 (3f)
+            { buttonMask: 131072, duration: US_PER_FRAME * 2, waitDuration: 0 },        // DOWN (2f)
+            { buttonMask: 131072 | 524288, duration: US_PER_FRAME * 2, waitDuration: 0 },    // DOWN+RIGHT (2f)
+            { buttonMask: 524288 | 1, duration: US_PER_FRAME * 3, waitDuration: 0 },   // RIGHT+B1 (3f)
           ],
         };
         saveState();
