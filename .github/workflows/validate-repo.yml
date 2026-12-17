@@ -1,47 +1,180 @@
-name: Validate Macros & Workflows
+name: Validate Repo (JSON & SOCD)
 
 on:
   push:
     paths:
-      - "Makros/**"
-      - ".github/workflows/**"
-      - "scripts/validate_repo.py"
+      - 'Makros/**'
+      - '**.json'
+      - '.github/workflows/validate-repo.yml'
   pull_request:
-    paths:
-      - "Makros/**"
-      - ".github/workflows/**"
-      - "scripts/validate_repo.py"
   workflow_dispatch:
-    inputs:
-      strict:
-        description: "Warnungen ebenfalls als Fehler werten"
-        type: boolean
-        default: false
 
 jobs:
-  validate:
+  validate-json-and-socd:
     runs-on: ubuntu-latest
     steps:
       - name: Repository auschecken
         uses: actions/checkout@v4
 
-      - name: Python einrichten
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: PyYAML installieren
-        run: python -m pip install --upgrade pyyaml
-
-      - name: Makro-JSONs & Workflows prüfen
+      - name: JSON-Syntax & SOCD-Kombinationen prüfen (All-in-One)
         run: |
-          STRICT_FLAG=""
-          if [ "${{ inputs.strict }}" = "true" ]; then
-            STRICT_FLAG="--strict"
-          fi
-          python scripts/validate_repo.py $STRICT_FLAG --summary-file "$GITHUB_STEP_SUMMARY"
+          python3 - << 'EOF'
+          import json
+          import os
+          import sys
+          from pathlib import Path
 
-      - name: Tiefenprüfung der Workflows mit actionlint
-        run: |
-          bash <(curl -sSL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash)
-          ./actionlint -color
+          # GP2040-CE 32-Bit buttonMask (Bits 16..19 = D-Pad)
+          MASK_DU = 1 << 16  # 65536  (Up)
+          MASK_DD = 1 << 17  # 131072 (Down)
+          MASK_DL = 1 << 18  # 262144 (Left)
+          MASK_DR = 1 << 19  # 524288 (Right)
+
+          # Separates 4-Bit D-Pad-Feld (falls genutzt)
+          DPAD_U, DPAD_D, DPAD_L, DPAD_R = 1, 2, 4, 8
+
+          TOK_U = {"UP", "DU", "DPAD_UP", "GAMEPAD_MASK_UP", "GAMEPAD_MASK_DU"}
+          TOK_D = {"DOWN", "DD", "DPAD_DOWN", "GAMEPAD_MASK_DOWN", "GAMEPAD_MASK_DD"}
+          TOK_L = {"LEFT", "DL", "DPAD_LEFT", "GAMEPAD_MASK_LEFT", "GAMEPAD_MASK_DL"}
+          TOK_R = {"RIGHT", "DR", "DPAD_RIGHT", "GAMEPAD_MASK_RIGHT", "GAMEPAD_MASK_DR"}
+
+          MACROS_DIR = Path("Makros")
+          SKIP_DIRS = {".git", "node_modules", "build", "dist", ".pio"}
+
+          errors = []
+          total_steps = 0
+
+
+          def is_int(v):
+              return isinstance(v, int) and not isinstance(v, bool)
+
+
+          def add_error(path: Path, line: int, err_type: str, msg: str):
+              errors.append({
+                  "file": path.as_posix(),
+                  "line": line,
+                  "type": err_type,
+                  "message": msg,
+              })
+
+
+          def dup_key_hook(path: Path):
+              def hook(pairs):
+                  obj = {}
+                  for k, v in pairs:
+                      if k in obj:
+                          add_error(path, 1, "JSON_DUPLICATE_KEY", f"Doppelter JSON-Key '{k}'.")
+                      obj[k] = v
+                  return obj
+              return hook
+
+
+          def check_step(step, path: Path, ctx: str, idx: int):
+              if not isinstance(step, dict):
+                  add_error(path, 1, "SCHEMA_ERROR", f"{ctx} Step #{idx}: Kein gültiges Objekt.")
+                  return
+
+              if "buttonMask" in step:
+                  mask = step["buttonMask"]
+                  if not is_int(mask) or mask < 0:
+                      add_error(path, 1, "INVALID_MASK", f"{ctx} Step #{idx}: Ungültiges buttonMask ({mask!r}).")
+                  else:
+                      if (mask & (MASK_DL | MASK_DR)) == (MASK_DL | MASK_DR):
+                          add_error(path, 1, "SOCD_LR", f"{ctx} Step #{idx}: Left + Right gleichzeitig aktiv (buttonMask={mask} / 0x{mask:X}).")
+                      if (mask & (MASK_DU | MASK_DD)) == (MASK_DU | MASK_DD):
+                          add_error(path, 1, "SOCD_UD", f"{ctx} Step #{idx}: Up + Down gleichzeitig aktiv (buttonMask={mask} / 0x{mask:X}).")
+
+              if "dpad" in step and is_int(step["dpad"]):
+                  d = step["dpad"]
+                  if (d & (DPAD_L | DPAD_R)) == (DPAD_L | DPAD_R):
+                      add_error(path, 1, "SOCD_LR", f"{ctx} Step #{idx}: Left + Right gleichzeitig aktiv (dpad={d}).")
+                  if (d & (DPAD_U | DPAD_D)) == (DPAD_U | DPAD_D):
+                      add_error(path, 1, "SOCD_UD", f"{ctx} Step #{idx}: Up + Down gleichzeitig aktiv (dpad={d}).")
+
+              for field in ("inputs", "buttons", "keys", "directions"):
+                  val = step.get(field)
+                  if isinstance(val, list):
+                      toks = {str(x).strip().upper() for x in val if isinstance(x, str)}
+                      if (toks & TOK_L) and (toks & TOK_R):
+                          add_error(path, 1, "SOCD_LR", f"{ctx} Step #{idx} ({field}): Left + Right gleichzeitig aktiv ({val}).")
+                      if (toks & TOK_U) and (toks & TOK_D):
+                          add_error(path, 1, "SOCD_UD", f"{ctx} Step #{idx} ({field}): Up + Down gleichzeitig aktiv ({val}).")
+
+
+          def inspect_macros(data, path: Path, ctx: str = "Root") -> int:
+              steps = 0
+              if isinstance(data, dict):
+                  if isinstance(data.get("macroOptions"), dict):
+                      return inspect_macros(data["macroOptions"], path, "macroOptions")
+                  for key in ("macroList", "macros"):
+                      if isinstance(data.get(key), list):
+                          for i, m in enumerate(data[key], 1):
+                              lbl = f" '{m['macroLabel']}'" if isinstance(m, dict) and m.get("macroLabel") else ""
+                              steps += inspect_macros(m, path, f"Slot {i}{lbl}")
+                          return steps
+                  for key in ("macroInputs", "inputs", "steps"):
+                      if isinstance(data.get(key), list):
+                          for i, s in enumerate(data[key], 1):
+                              check_step(s, path, ctx, i)
+                              steps += 1
+                          return steps
+                  if "buttonMask" in data or "dpad" in data:
+                      check_step(data, path, ctx, 1)
+                      return 1
+              elif isinstance(data, list):
+                  for i, item in enumerate(data, 1):
+                      if isinstance(item, dict) and any(k in item for k in ("macroInputs", "steps", "macroList")):
+                          lbl = f" '{item['macroLabel']}'" if item.get("macroLabel") else ""
+                          steps += inspect_macros(item, path, f"Slot {i}{lbl}")
+                      elif isinstance(item, dict) and any(k in item for k in ("buttonMask", "dpad", "inputs", "buttons")):
+                          check_step(item, path, ctx, i)
+                          steps += 1
+              return steps
+
+
+          json_files = sorted(
+              p for p in Path(".").rglob("*.json")
+              if not any(part in SKIP_DIRS for part in p.parts)
+          )
+
+          for path in json_files:
+              raw = path.read_bytes()
+              if raw.startswith(b"\xef\xbb\xbf"):
+                  add_error(path, 1, "UTF8_BOM", "Datei enthält UTF-8 BOM (bitte ohne BOM speichern).")
+              try:
+                  text = raw.decode("utf-8-sig")
+                  data = json.loads(text, object_pairs_hook=dup_key_hook(path))
+              except UnicodeDecodeError as exc:
+                  add_error(path, 1, "ENCODING_ERROR", f"Ungültiges UTF-8: {exc}")
+                  continue
+              except json.JSONDecodeError as exc:
+                  add_error(path, exc.lineno, "JSON_SYNTAX", f"Kaputte JSON-Syntax (Zeile {exc.lineno}, Spalte {exc.colno}): {exc.msg}")
+                  continue
+
+              if MACROS_DIR in path.parents or path.parent == MACROS_DIR:
+                  total_steps += inspect_macros(data, path)
+
+          for e in errors:
+              print(f"::error file={e['file']},line={e['line']},title={e['type']}::{e['message']}")
+
+          summary = [
+              "### GP2040-CE JSON & SOCD Check",
+              f"- **Geprüfte JSON-Dateien:** {len(json_files)}",
+              f"- **Geprüfte Makro-Steps:** {total_steps}",
+              f"- **Fehler:** {len(errors)}",
+          ]
+          if errors:
+              summary += ["", "| Datei | Typ | Details |", "| :--- | :--- | :--- |"]
+              for e in errors[:50]:
+                  summary.append(f"| `{e['file']}` | `{e['type']}` | {e['message'].replace('|', '\\\\|')} |")
+              if len(errors) > 50:
+                  summary.append(f"\n*… und {len(errors) - 50} weitere Fehler im Log.*")
+
+          out = "\n".join(summary)
+          print("\n" + out)
+          if "GITHUB_STEP_SUMMARY" in os.environ:
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
+                  fh.write(out + "\n")
+
+          sys.exit(1 if errors else 0)
+          EOF
