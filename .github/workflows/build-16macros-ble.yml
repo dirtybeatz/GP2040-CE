@@ -3,6 +3,16 @@ name: Build GP2040-CE (Pico 2 W - 16 Makros + BLE/WLAN)
 on:
   workflow_dispatch:
     inputs:
+      gp2040_repo:
+        description: "GP2040-CE Quell-Repository (owner/repo)"
+        required: false
+        default: "OpenStickCommunity/GP2040-CE"
+        type: string
+      gp2040_ref:
+        description: "GP2040-CE Branch oder Tag"
+        required: false
+        default: "main"
+        type: string
       create_release:
         description: "Privates GitHub Release mit .uf2 & SHA256 erstellen"
         required: false
@@ -23,6 +33,16 @@ on:
         required: false
         default: false
         type: boolean
+      suppress_select_output:
+        description: "Optional: Select/Share-Output unterdruecken"
+        required: false
+        default: false
+        type: boolean
+      build_webconfig:
+        description: "Web-Configurator (www/) mit 16-Makro-UI neu bauen"
+        required: false
+        default: true
+        type: boolean
       pico_sdk_tag:
         description: "Pico SDK Git-Tag"
         required: false
@@ -41,30 +61,357 @@ concurrency:
   group: gp2040ce-16macros-ble-${{ github.ref }}
   cancel-in-progress: false
 
+env:
+  BOARD_CONFIG: "Pico2W"
+  MAX_MACRO_SLOTS: "16"
+  MAX_MACRO_INPUTS: "30"
+  MIN_WEBCONFIG_BUFFER: "65536"
+  EEPROM_LIMIT_BYTES: "65536"
+  BTSTACK_FLASH_OFFSET: "0x3EE000"
+  BTSTACK_FLASH_OFFSET_DEC: "4120576"
+  RELEASE_PREFIX: "gp2040ce-16macros-ble"
+
 jobs:
   build-16macros-ble:
-    name: build-16macros-ble
-    uses: ./.github/workflows/_build-core.yml
-    with:
-      boards: "Pico2W"
-      build_all_presets: false
-      release_prefix: "gp2040ce-16macros-ble"
-      create_release: ${{ inputs.create_release }}
-      release_as_draft: ${{ inputs.release_as_draft }}
-      release_tag: ${{ inputs.release_tag }}
-      enable_8_macros: false
-      max_macro_inputs: "30"
-      enable_webconfig_buffers: true
-      min_webconfig_buffer: "65536"
-      enable_hardcoded_banks: false
-      suppress_select_output: true
-      enable_oled_bank_status: false
-      enable_patch_05: ${{ inputs.enable_patch_05 }}
-      custom_patch_command: "python3 scripts/patch_16_macros.py && python3 scripts/patch_ble_wifi.py --flash-offset 0x3EE000"
-      pico_sdk_tag: ${{ inputs.pico_sdk_tag }}
-      arm_toolchain_version: ${{ inputs.arm_toolchain_version }}
-      extra_cmake_args: "-DPICO_BOARD=pico2_w -DPICO_PLATFORM=rp2350-arm-s -DENABLE_BLUETOOTH=ON"
-      eeprom_limit_bytes: "65536"
-    secrets:
-      WIFI_SSID: ${{ secrets.WIFI_SSID }}
-      WIFI_PASSWORD: ${{ secrets.WIFI_PASSWORD }}
+    name: Build Pico 2 W (16 Makros + BLE/WLAN)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Studio-Repository auschecken
+        uses: actions/checkout@v4
+        with:
+          path: studio
+
+      - name: System-Abhaengigkeiten installieren
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            cmake \
+            ninja-build \
+            pkg-config \
+            git \
+            curl \
+            xz-utils \
+            python3 \
+            python3-pip \
+            python3-venv \
+            protobuf-compiler \
+            python3-protobuf \
+            libusb-1.0-0-dev \
+            libnewlib-arm-none-eabi
+
+      - name: Node.js fuer Web-Configurator einrichten
+        if: ${{ inputs.build_webconfig }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: ARM GNU Toolchain cachen
+        id: cache-arm
+        uses: actions/cache@v4
+        with:
+          path: ~/arm-toolchain
+          key: arm-gnu-toolchain-${{ runner.os }}-${{ inputs.arm_toolchain_version }}
+
+      - name: ARM GNU Toolchain installieren
+        if: steps.cache-arm.outputs.cache-hit != 'true'
+        env:
+          ARM_VER: ${{ inputs.arm_toolchain_version }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/arm-toolchain"
+          ARCHIVE="arm-gnu-toolchain-${ARM_VER}-x86_64-arm-none-eabi.tar.xz"
+          URL="https://developer.arm.com/-/media/Files/downloads/gnu/${ARM_VER}/binrel/${ARCHIVE}"
+          echo "Lade ARM GNU Toolchain: ${URL}"
+          curl --fail --location --retry 3 --retry-delay 5 -o "/tmp/${ARCHIVE}" "${URL}"
+          tar --strip-components=1 -xJf "/tmp/${ARCHIVE}" -C "$HOME/arm-toolchain"
+          rm -f "/tmp/${ARCHIVE}"
+
+      - name: ARM GNU Toolchain in PATH exportieren
+        run: |
+          set -euo pipefail
+          echo "$HOME/arm-toolchain/bin" >> "$GITHUB_PATH"
+          "$HOME/arm-toolchain/bin/arm-none-eabi-gcc" --version
+
+      - name: Pico SDK (inkl. BTstack & CYW43) cachen
+        id: cache-pico-sdk
+        uses: actions/cache@v4
+        with:
+          path: ~/pico-sdk
+          key: pico-sdk-${{ runner.os }}-${{ inputs.pico_sdk_tag }}-ble-wifi-v1
+
+      - name: Pico SDK mit BLE/WLAN-Submodules klonen
+        if: steps.cache-pico-sdk.outputs.cache-hit != 'true'
+        env:
+          SDK_TAG: ${{ inputs.pico_sdk_tag }}
+        run: |
+          set -euo pipefail
+          rm -rf "$HOME/pico-sdk"
+          git clone --depth 1 --branch "${SDK_TAG}" \
+            https://github.com/raspberrypi/pico-sdk.git "$HOME/pico-sdk"
+          cd "$HOME/pico-sdk"
+          git submodule update --init --depth 1 \
+            lib/btstack \
+            lib/cyw43-driver \
+            lib/lwip \
+            lib/mbedtls \
+            lib/tinyusb
+
+      - name: Pico SDK Umgebung setzen & pruefen
+        run: |
+          set -euo pipefail
+          echo "PICO_SDK_PATH=$HOME/pico-sdk" >> "$GITHUB_ENV"
+          test -d "$HOME/pico-sdk/lib/btstack"
+          test -d "$HOME/pico-sdk/lib/cyw43-driver"
+          test -d "$HOME/pico-sdk/lib/lwip"
+
+      - name: GP2040-CE Quellcode klonen
+        env:
+          GP2040_REPO: ${{ inputs.gp2040_repo }}
+          GP2040_REF: ${{ inputs.gp2040_ref }}
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch "${GP2040_REF}" --recurse-submodules --shallow-submodules \
+            "https://github.com/${GP2040_REPO}.git" "$GITHUB_WORKSPACE/gp2040-src"
+
+      - name: Board-Konfiguration Pico2W sicherstellen
+        run: |
+          set -euo pipefail
+          STUDIO_DIR="$GITHUB_WORKSPACE/studio"
+          SRC_DIR="$GITHUB_WORKSPACE/gp2040-src"
+
+          if [ -d "${STUDIO_DIR}/configs/${BOARD_CONFIG}" ]; then
+            echo "Uebernehme benutzerdefinierte Board-Config aus studio/configs/${BOARD_CONFIG}"
+            rm -rf "${SRC_DIR}/configs/${BOARD_CONFIG}"
+            cp -r "${STUDIO_DIR}/configs/${BOARD_CONFIG}" "${SRC_DIR}/configs/${BOARD_CONFIG}"
+          elif [ ! -d "${SRC_DIR}/configs/${BOARD_CONFIG}" ]; then
+            if [ -d "${SRC_DIR}/configs/PicoW" ]; then
+              echo "Erstelle configs/${BOARD_CONFIG} auf Basis von PicoW"
+              cp -r "${SRC_DIR}/configs/PicoW" "${SRC_DIR}/configs/${BOARD_CONFIG}"
+            else
+              echo "Erstelle configs/${BOARD_CONFIG} auf Basis von Pico"
+              cp -r "${SRC_DIR}/configs/Pico" "${SRC_DIR}/configs/${BOARD_CONFIG}"
+            fi
+          fi
+
+      - name: Patches anwenden (16 Makros + BLE/WLAN + optional Patch 05)
+        env:
+          ENABLE_PATCH_05: ${{ inputs.enable_patch_05 }}
+          SUPPRESS_SELECT_OUTPUT: ${{ inputs.suppress_select_output }}
+          WIFI_SSID: ${{ secrets.WIFI_SSID }}
+          WIFI_PASSWORD: ${{ secrets.WIFI_PASSWORD }}
+        run: |
+          set -euo pipefail
+          STUDIO_DIR="$GITHUB_WORKSPACE/studio"
+          SRC_DIR="$GITHUB_WORKSPACE/gp2040-src"
+
+          # Python-Abhaengigkeiten fuer nanopb / Patch-Skripte isoliert bereitstellen
+          python3 -m venv "$HOME/patch-venv"
+          # shellcheck disable=SC1091
+          source "$HOME/patch-venv/bin/activate"
+          pip install --quiet --upgrade pip protobuf grpcio-tools || true
+
+          cd "${SRC_DIR}"
+
+          # 1) 16-Makro-Patch (inkl. 64 KB EEPROM & WebConfig-Buffer)
+          if [ -f "${STUDIO_DIR}/scripts/patch_16_macros.py" ]; then
+            echo "=== Fuehre patch_16_macros.py aus ==="
+            python3 "${STUDIO_DIR}/scripts/patch_16_macros.py"
+          else
+            echo "::error::scripts/patch_16_macros.py nicht im Studio-Repository gefunden."
+            exit 1
+          fi
+
+          # 2) BLE + WLAN Patch mit kollisionsfreiem BTstack-Flash-Offset (0x3EE000)
+          if [ -f "${STUDIO_DIR}/scripts/patch_ble_wifi.py" ]; then
+            echo "=== Fuehre patch_ble_wifi.py (--flash-offset ${BTSTACK_FLASH_OFFSET}) aus ==="
+            if [ -z "${WIFI_SSID}" ]; then
+              echo "::warning::Secret WIFI_SSID ist leer – WLAN-Auto-Connect wird uebersprungen oder nutzt Fallback."
+            fi
+            python3 "${STUDIO_DIR}/scripts/patch_ble_wifi.py" --flash-offset "${BTSTACK_FLASH_OFFSET}"
+          else
+            echo "::error::scripts/patch_ble_wifi.py nicht im Studio-Repository gefunden."
+            exit 1
+          fi
+
+          # 3) Optional: Patch 05 (EEPROM-Pruning)
+          if [ "${ENABLE_PATCH_05}" = "true" ]; then
+            PATCH05_SCRIPT="$(find "${STUDIO_DIR}/scripts" -maxdepth 2 -type f -name '*patch*05*.py' | head -n 1 || true)"
+            if [ -n "${PATCH05_SCRIPT}" ]; then
+              echo "=== Fuehre Patch 05 aus: ${PATCH05_SCRIPT} ==="
+              python3 "${PATCH05_SCRIPT}"
+            else
+              echo "::warning::enable_patch_05=true, aber kein Patch-05-Skript unter studio/scripts gefunden."
+            fi
+          fi
+
+          # 4) WebConfig-Mindestpuffer (65536 Bytes) absichern
+          python3 - <<'PY'
+          import pathlib, re, os
+
+          min_buf = int(os.environ["MIN_WEBCONFIG_BUFFER"])
+          src = pathlib.Path(".")
+          patched_files = 0
+          for p in src.rglob("*.h"):
+              txt = p.read_text(encoding="utf-8", errors="ignore")
+              new_txt = re.sub(
+                  r"(#define\s+(?:WEBCONFIG_BUFFER_SIZE|HTTPD_MAX_REQUEST_URI_LEN|LWIP_HTTPD_POST_MANUAL_WND)\s+)(\d+)",
+                  lambda m: m.group(1) + str(max(int(m.group(2)), min_buf))
+                  if "WEBCONFIG_BUFFER_SIZE" in m.group(1) else m.group(0),
+                  txt,
+              )
+              if new_txt != txt:
+                  p.write_text(new_txt, encoding="utf-8")
+                  patched_files += 1
+          print(f"WebConfig-Buffer-Check abgeschlossen ({patched_files} Dateien angepasst).")
+          PY
+
+      - name: Web-Configurator bauen (www/)
+        if: ${{ inputs.build_webconfig }}
+        run: |
+          set -euo pipefail
+          WWW_DIR="$GITHUB_WORKSPACE/gp2040-src/www"
+          if [ -d "${WWW_DIR}" ]; then
+            cd "${WWW_DIR}"
+            if [ -f package-lock.json ]; then
+              npm ci
+            else
+              npm install
+            fi
+            npm run build
+          else
+            echo "::warning::Verzeichnis www/ nicht gefunden – Web-Build uebersprungen."
+          fi
+
+      - name: Firmware mit CMake & Ninja kompilieren (Pico 2 W / RP2350)
+        env:
+          BUILD_WEBCONFIG: ${{ inputs.build_webconfig }}
+          SUPPRESS_SELECT_OUTPUT: ${{ inputs.suppress_select_output }}
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE/gp2040-src"
+
+          EXTRA_FLAGS=(
+            "-G" "Ninja"
+            "-DCMAKE_BUILD_TYPE=Release"
+            "-DGP2040_BOARDCONFIG=${BOARD_CONFIG}"
+            "-DPICO_BOARD=pico2_w"
+            "-DPICO_PLATFORM=rp2350-arm-s"
+            "-DENABLE_BLUETOOTH=ON"
+            "-DPICO_CYW43_SUPPORTED=1"
+            "-DPICO_FLASH_BANK_STORAGE_OFFSET=${BTSTACK_FLASH_OFFSET}"
+            "-DEEPROM_SIZE=${EEPROM_LIMIT_BYTES}"
+            "-DSKIP_WEBBUILD=ON"
+          )
+
+          if [ "${SUPPRESS_SELECT_OUTPUT}" = "true" ]; then
+            EXTRA_FLAGS+=("-DSUPPRESS_SELECT_OUTPUT=ON")
+          fi
+
+          cmake -B build "${EXTRA_FLAGS[@]}"
+          cmake --build build -j "$(nproc)"
+
+      - name: Flash-Layout, EEPROM-Budget & Artefakte pruefen
+        id: package
+        run: |
+          set -euo pipefail
+          SRC_DIR="$GITHUB_WORKSPACE/gp2040-src"
+          DIST_DIR="$GITHUB_WORKSPACE/dist"
+          mkdir -p "${DIST_DIR}"
+
+          UF2_FILE="$(find "${SRC_DIR}/build" -maxdepth 3 -type f -name '*.uf2' | head -n 1)"
+          ELF_FILE="$(find "${SRC_DIR}/build" -maxdepth 3 -type f -name '*.elf' | head -n 1)"
+
+          if [ -z "${UF2_FILE}" ] || [ -z "${ELF_FILE}" ]; then
+            echo "::error::Keine .uf2- oder .elf-Datei im Build-Ordner gefunden!"
+            exit 1
+          fi
+
+          echo "=== Binaergroesse (arm-none-eabi-size) ==="
+          arm-none-eabi-size "${ELF_FILE}"
+
+          # Exakte Flash-Belegung (.text + .data) gegen 0x3EE000 (4.120.576 Bytes) pruefen
+          FLASH_BYTES="$(arm-none-eabi-size -B "${ELF_FILE}" | awk 'NR==2 {print $1 + $2}')"
+          echo "Belegter Flash durch Firmware: ${FLASH_BYTES} Bytes (Limit vor BTstack-Bank: ${BTSTACK_FLASH_OFFSET_DEC} Bytes)"
+
+          if [ "${FLASH_BYTES}" -ge "${BTSTACK_FLASH_OFFSET_DEC}" ]; then
+            echo "::error::Firmware (${FLASH_BYTES} Bytes) kollidiert mit BTstack-Flash-Bank ab ${BTSTACK_FLASH_OFFSET}!"
+            exit 1
+          fi
+
+          STAMP="$(date -u +%Y%m%d-%H%M%S)"
+          BASE_NAME="${RELEASE_PREFIX}-${BOARD_CONFIG}-${STAMP}"
+
+          cp "${UF2_FILE}" "${DIST_DIR}/${BASE_NAME}.uf2"
+          cp "${ELF_FILE}" "${DIST_DIR}/${BASE_NAME}.elf"
+
+          (
+            cd "${DIST_DIR}"
+            sha256sum "${BASE_NAME}.uf2" > "${BASE_NAME}.uf2.sha256"
+            cat "${BASE_NAME}.uf2.sha256"
+          )
+
+          {
+            echo "base_name=${BASE_NAME}"
+            echo "flash_bytes=${FLASH_BYTES}"
+            echo "stamp=${STAMP}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Build-Artefakte hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.package.outputs.base_name }}
+          path: dist/*
+          retention-days: 30
+
+      - name: GitHub Release erstellen
+        if: ${{ inputs.create_release }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_AS_DRAFT: ${{ inputs.release_as_draft }}
+          RELEASE_TAG_INPUT: ${{ inputs.release_tag }}
+          BASE_NAME: ${{ steps.package.outputs.base_name }}
+          FLASH_BYTES: ${{ steps.package.outputs.flash_bytes }}
+          STAMP: ${{ steps.package.outputs.stamp }}
+          SDK_TAG: ${{ inputs.pico_sdk_tag }}
+          ARM_VER: ${{ inputs.arm_toolchain_version }}
+          PATCH_05: ${{ inputs.enable_patch_05 }}
+        run: |
+          set -euo pipefail
+          TAG="${RELEASE_TAG_INPUT}"
+          if [ -z "${TAG}" ]; then
+            TAG="${RELEASE_PREFIX}-${STAMP}"
+          fi
+
+          DRAFT_FLAG=()
+          if [ "${RELEASE_AS_DRAFT}" = "true" ]; then
+            DRAFT_FLAG+=("--draft")
+          fi
+
+          NOTES=$(cat <<EOF
+          ## GP2040-CE Pico 2 W – 16 Makros + BLE/WLAN
+
+          - **Board / Plattform:** \`${BOARD_CONFIG}\` (\`pico2_w\` / \`rp2350-arm-s\`)
+          - **Pico SDK:** \`${SDK_TAG}\` | **ARM Toolchain:** \`${ARM_VER}\`
+          - **Makro-Slots:** \`${MAX_MACRO_SLOTS}\` (max. \`${MAX_MACRO_INPUTS}\` Inputs)
+          - **EEPROM-Limit:** \`${EEPROM_LIMIT_BYTES}\` Bytes (\`0x3F0000 – 0x3FFFFF\`)
+          - **BTstack Flash-Bank:** \`${BTSTACK_FLASH_OFFSET} – 0x3EFFFF\` (8 KiB, kollisionsfrei)
+          - **Firmware-Flash-Belegung:** \`${FLASH_BYTES}\` Bytes (Limit: \`${BTSTACK_FLASH_OFFSET_DEC}\` Bytes)
+          - **Patch 05 (EEPROM-Pruning):** \`${PATCH_05}\`
+
+          ### SHA256
+          \`\`\`
+          $(cat "dist/${BASE_NAME}.uf2.sha256")
+          \`\`\`
+          EOF
+          )
+
+          gh release create "${TAG}" \
+            "dist/${BASE_NAME}.uf2" \
+            "dist/${BASE_NAME}.uf2.sha256" \
+            --title "GP2040-CE Pico 2 W (16 Makros + BLE/WLAN) – ${TAG}" \
+            --notes "${NOTES}" \
+            "${DRAFT_FLAG[@]}"
