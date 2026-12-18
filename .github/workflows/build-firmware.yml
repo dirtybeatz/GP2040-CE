@@ -269,7 +269,7 @@ jobs:
       prune_wii: true
       prune_he_trigger: true
       prune_extra_profiles: true
-      prune_splash_image: 
+      prune_splash_image: ${{ matrix.prune_splash_image }}
       prune_pcf8575: false
       prune_reactive_led: true
       prune_keyboard_host: true
