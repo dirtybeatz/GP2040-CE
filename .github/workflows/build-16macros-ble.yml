@@ -1,4 +1,4 @@
-name: Build GP2040-CE (Pico 2 W - 16 Makros + BLE/WLAN)
+name: Build GP2040-CE (Pico 2 W - 16 Makros + BLE/WLAN Standalone)
 
 on:
   workflow_dispatch:
@@ -29,7 +29,7 @@ on:
         default: ""
         type: string
       enable_patch_05:
-        description: "Optional: Patch 05 (EEPROM-Pruning) zusaetzlich aktivieren"
+        description: "Optional: Patch 05 (EEPROM-Pruning fuer ungenutzte Add-ons) aktivieren"
         required: false
         default: false
         type: boolean
@@ -78,7 +78,7 @@ jobs:
     timeout-minutes: 45
 
     steps:
-      - name: Studio-Repository auschecken
+      - name: Studio-Repository auschecken (fuer optionale Board-Configs)
         uses: actions/checkout@v4
         with:
           path: studio
@@ -197,77 +197,508 @@ jobs:
             fi
           fi
 
-      - name: Patches anwenden (16 Makros + BLE/WLAN + optional Patch 05)
+      - name: Inline-Patch 1 – 16 Makros, 64 KB EEPROM, Protobuf & Web-UI
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE/gp2040-src"
+
+          python3 - <<'PY'
+          import os
+          import pathlib
+          import re
+
+          ROOT = pathlib.Path(".")
+          MAX_SLOTS = int(os.environ["MAX_MACRO_SLOTS"])
+          MAX_INPUTS = int(os.environ["MAX_MACRO_INPUTS"])
+          EEPROM_BYTES = int(os.environ["EEPROM_LIMIT_BYTES"])
+          MIN_WEB_BUF = int(os.environ["MIN_WEBCONFIG_BUFFER"])
+
+
+          def patch_text(path: pathlib.Path, fn, label: str) -> bool:
+              if not path.exists():
+                  return False
+              orig = path.read_text(encoding="utf-8", errors="ignore")
+              updated = fn(orig)
+              if updated != orig:
+                  path.write_text(updated, encoding="utf-8")
+                  print(f"[16-MACROS] Gepatcht ({label}): {path}")
+                  return True
+              return False
+
+
+          # 1) proto/enums.proto: GpioAction kollisionsfrei bis MACRO_BUTTON_16 erweitern
+          enums_proto = ROOT / "proto" / "enums.proto"
+          if enums_proto.exists():
+              def expand_gpio_action(txt: str) -> str:
+                  m = re.search(r"(enum\s+GpioAction\s*\{)(.*?)(\n\})", txt, flags=re.S)
+                  if not m:
+                      print("[16-MACROS] WARNUNG: enum GpioAction nicht in proto/enums.proto gefunden.")
+                      return txt
+                  head, body, tail = m.group(1), m.group(2), m.group(3)
+                  existing_tags = [int(x) for x in re.findall(r"=\s*(\d+)\s*;", body)]
+                  next_tag = (max(existing_tags) + 1) if existing_tags else 100
+
+                  additions = []
+                  for idx in range(1, MAX_SLOTS + 1):
+                      sym = f"MACRO_BUTTON_{idx}"
+                      if not re.search(rf"\b{sym}\b", body):
+                          additions.append(f"    {sym} = {next_tag};")
+                          next_tag += 1
+
+                  if not additions:
+                      return txt
+
+                  new_body = body.rstrip() + "\n    // GP2040 16-Macro Expansion\n" + "\n".join(additions)
+                  return txt[:m.start()] + head + new_body + tail + txt[m.end():]
+
+              patch_text(enums_proto, expand_gpio_action, "GpioAction MACRO_BUTTON_1..16")
+
+          # 2) proto/config.proto & proto/config.options: max_count fuer macroList & macroInputs
+          config_proto = ROOT / "proto" / "config.proto"
+          if config_proto.exists():
+              def patch_config_proto(txt: str) -> str:
+                  txt = re.sub(
+                      r"(repeated\s+Macro\s+macroList\s*=\s*\d+\s*\[[^\]]*?max_count\s*=\s*)\d+",
+                      rf"\g<1>{MAX_SLOTS}",
+                      txt,
+                  )
+                  txt = re.sub(
+                      r"(repeated\s+MacroInput\s+macroInputs\s*=\s*\d+\s*\[[^\]]*?max_count\s*=\s*)\d+",
+                      rf"\g<1>{MAX_INPUTS}",
+                      txt,
+                  )
+                  return txt
+
+              patch_text(config_proto, patch_config_proto, "config.proto max_count")
+
+          config_options = ROOT / "proto" / "config.options"
+          if config_options.exists():
+              def patch_config_options(txt: str) -> str:
+                  txt = re.sub(
+                      r"(MacroOptions\.macroList\s+max_count:)\d+",
+                      rf"\g<1>{MAX_SLOTS}",
+                      txt,
+                  )
+                  txt = re.sub(
+                      r"(Macro\.macroInputs\s+max_count:)\d+",
+                      rf"\g<1>{MAX_INPUTS}",
+                      txt,
+                  )
+                  return txt
+
+              patch_text(config_options, patch_config_options, "config.options max_count")
+
+          # 3) C++ Makro-Limits (headers/addons/macro.h & src/addons/macro.cpp)
+          macro_h = ROOT / "headers" / "addons" / "macro.h"
+          if macro_h.exists():
+              def patch_macro_h(txt: str) -> str:
+                  txt = re.sub(r"(#define\s+MAX_MACRO_LIMIT\s+)\d+", rf"\g<1>{MAX_SLOTS}", txt)
+                  txt = re.sub(r"(#define\s+MAX_MACRO_INPUT_LIMIT\s+)\d+", rf"\g<1>{MAX_INPUTS}", txt)
+                  return txt
+
+              patch_text(macro_h, patch_macro_h, "MAX_MACRO_LIMIT=16")
+
+          macro_cpp = ROOT / "src" / "addons" / "macro.cpp"
+          if macro_cpp.exists():
+              def patch_macro_cpp(txt: str) -> str:
+                  # Falls Switch/Array fuer MACRO_BUTTON_1..6 hartcodiert ist, auf MAX_MACRO_LIMIT erweitern
+                  if "MACRO_BUTTON_6" in txt and "MACRO_BUTTON_7" not in txt:
+                      # Typisches GP2040-CE Muster: case GpioAction::MACRO_BUTTON_6:
+                      m = re.search(
+                          r"(case\s+GpioAction::MACRO_BUTTON_6\s*:\s*[^\n]*\n(?:[^\n]*\n){0,4})",
+                          txt,
+                      )
+                      if m and "break;" in m.group(1):
+                          block = m.group(1)
+                          extra_cases = []
+                          for idx in range(7, MAX_SLOTS + 1):
+                              c = block.replace("MACRO_BUTTON_6", f"MACRO_BUTTON_{idx}")
+                              c = re.sub(r"\b5\b", str(idx - 1), c)
+                              extra_cases.append(c)
+                          txt = txt[:m.end()] + "".join(extra_cases) + txt[m.end():]
+                      else:
+                          # Fallback: Array-Initialisierer mit GpioAction::MACRO_BUTTON_6
+                          extra_entries = ", ".join(
+                              f"GpioAction::MACRO_BUTTON_{idx}" for idx in range(7, MAX_SLOTS + 1)
+                          )
+                          txt = txt.replace(
+                              "GpioAction::MACRO_BUTTON_6",
+                              f"GpioAction::MACRO_BUTTON_6, {extra_entries}",
+                              1,
+                          )
+                  return txt
+
+              patch_text(macro_cpp, patch_macro_cpp, "macro.cpp MACRO_BUTTON_7..16")
+
+          # 4) EEPROM_SIZE auf 64 KB (65536 Bytes) anheben (kollisionsfrei ueber 0x3EE000)
+          for flash_h in list(ROOT.rglob("FlashPROM.h")) + [ROOT / "headers" / "storagemanager.h"]:
+              if flash_h.exists():
+                  def patch_eeprom(txt: str) -> str:
+                      txt = re.sub(
+                          r"(#define\s+EEPROM_SIZE\s+)(?:0x[0-9A-Fa-f]+|\d+)",
+                          rf"\g<1>{EEPROM_BYTES}",
+                          txt,
+                      )
+                      return txt
+
+                  patch_text(flash_h, patch_eeprom, f"EEPROM_SIZE={EEPROM_BYTES}")
+
+          # 5) WebConfig-Puffer fuer 16-Makro-JSON (>= 65536 Bytes) absichern
+          for path in list((ROOT / "headers").rglob("*.h")) + list((ROOT / "src").rglob("*.cpp")):
+              def patch_buffers(txt: str) -> str:
+                  def bump(match):
+                      val = int(match.group(2))
+                      return match.group(1) + str(max(val, MIN_WEB_BUF))
+
+                  return re.sub(
+                      r"(#define\s+(?:WEBCONFIG_BUFFER_SIZE|HTTP_POST_BUFFER_SIZE|MAX_JSON_BUFFER_SIZE)\s+)(\d+)",
+                      bump,
+                      txt,
+                  )
+
+              patch_text(path, patch_buffers, "WebConfig-Buffer >= 65536")
+
+          # 6) Web-UI (www/src): 16 Makro-Slots & Pin-Actions freischalten
+          www_src = ROOT / "www" / "src"
+          if www_src.exists():
+              for ui_file in www_src.rglob("*.ts*"):
+                  name = ui_file.name
+                  if "Macro" in name:
+                      def patch_macro_ui(txt: str) -> str:
+                          txt = re.sub(
+                              r"(MAX_MACRO(?:_SLOTS|_LIMIT)?\s*=\s*)\d+",
+                              rf"\g<1>{MAX_SLOTS}",
+                              txt,
+                          )
+                          txt = re.sub(
+                              r"(Array\.from\(\s*\{\s*length\s*:\s*)6(\s*\})",
+                              rf"\g<1>{MAX_SLOTS}\g<2>",
+                              txt,
+                          )
+                          return txt
+
+                      patch_text(ui_file, patch_macro_ui, "Web-UI Macro Slots=16")
+
+                  if name in ("Pins.ts", "Pins.tsx") or "Pin" in name:
+                      def patch_pins_ui(txt: str) -> str:
+                          if "MACRO_BUTTON_6" in txt and "MACRO_BUTTON_7" not in txt:
+                              m = re.search(r"(^\s*MACRO_BUTTON_6\s*[:=][^\n]+)", txt, flags=re.M)
+                              if m:
+                                  line = m.group(1)
+                                  num_match = re.search(r"(\d+)\s*,?\s*$", line)
+                                  extras = []
+                                  for idx in range(7, MAX_SLOTS + 1):
+                                      new_line = line.replace("MACRO_BUTTON_6", f"MACRO_BUTTON_{idx}")
+                                      if num_match:
+                                          # Naechste fortlaufende Aktion nur wenn numerisch definiert
+                                          pass
+                                      extras.append(new_line)
+                                  # Nur bei String-Enum-Mapping automatisch duplizieren, um ID-Drift zu vermeiden
+                                  if "'" in line or '"' in line:
+                                      txt = txt[:m.end()] + "\n" + "\n".join(extras) + txt[m.end():]
+                          return txt
+
+                      patch_text(ui_file, patch_pins_ui, "Web-UI Pin Actions")
+
+          print("[16-MACROS] Inline-Patch abgeschlossen.")
+          PY
+
+      - name: Inline-Patch 2 – BLE + WLAN (CYW43, BTstack, 0x3EE000, lwIP-Weak-Guards)
         env:
-          ENABLE_PATCH_05: ${{ inputs.enable_patch_05 }}
-          SUPPRESS_SELECT_OUTPUT: ${{ inputs.suppress_select_output }}
           WIFI_SSID: ${{ secrets.WIFI_SSID }}
           WIFI_PASSWORD: ${{ secrets.WIFI_PASSWORD }}
         run: |
           set -euo pipefail
+          cd "$GITHUB_WORKSPACE/gp2040-src"
+
+          python3 - <<'PY'
+          import json
+          import os
+          import pathlib
+          import re
+
+          ROOT = pathlib.Path(".")
+          FLASH_OFFSET = os.environ["BTSTACK_FLASH_OFFSET"]
+          WIFI_SSID = os.environ.get("WIFI_SSID", "")
+          WIFI_PASSWORD = os.environ.get("WIFI_PASSWORD", "")
+
+          if not WIFI_SSID:
+              print("::warning::Secret WIFI_SSID ist leer – BLE wird aktiv gebaut, WLAN-Auto-Connect bleibt deaktiviert.")
+
+          # 1) headers/wifi_credentials.h (sicher escaped, keine Credentials im Log)
+          wifi_hdr = ROOT / "headers" / "wifi_credentials.h"
+          wifi_hdr.parent.mkdir(parents=True, exist_ok=True)
+          wifi_configured = 1 if WIFI_SSID else 0
+          wifi_hdr.write_text(
+              "#ifndef GP2040_WIFI_CREDENTIALS_H_\n"
+              "#define GP2040_WIFI_CREDENTIALS_H_\n\n"
+              f"#define GP2040_WIFI_CONFIGURED {wifi_configured}\n"
+              f"#define GP2040_WIFI_SSID {json.dumps(WIFI_SSID)}\n"
+              f"#define GP2040_WIFI_PASSWORD {json.dumps(WIFI_PASSWORD)}\n\n"
+              "#endif // GP2040_WIFI_CREDENTIALS_H_\n",
+              encoding="utf-8",
+          )
+          print(f"[BLE-WIFI] Erstellt: {wifi_hdr} (WLAN konfiguriert: {bool(wifi_configured)})")
+
+          # 2) headers/btstack_config.h fuer RP2350 + CYW43 BLE Peripheral
+          btstack_hdr = ROOT / "headers" / "btstack_config.h"
+          btstack_hdr.write_text(
+              "#ifndef GP2040_BTSTACK_CONFIG_H_\n"
+              "#define GP2040_BTSTACK_CONFIG_H_\n\n"
+              "// BLE Peripheral & GATT Konfiguration fuer Pico 2 W (CYW43 + RP2350)\n"
+              "#define ENABLE_BLE\n"
+              "#define ENABLE_LE_PERIPHERAL\n"
+              "#define ENABLE_LOG_ERROR\n"
+              "#define ENABLE_SOFTWARE_AES128\n"
+              "#define ENABLE_MICRO_ECC_FOR_LE_SECURE_CONNECTIONS\n\n"
+              "#define HCI_OUTGOING_PRE_BUFFER_SIZE 4\n"
+              "#define HCI_ACL_PAYLOAD_SIZE (1691 + 4)\n"
+              "#define HCI_ACL_CHUNK_SIZE_ALIGNMENT 4\n"
+              "#define HCI_RESET_RESEND_TIMEOUT_MS 1000\n\n"
+              "#define MAX_NR_HCI_CONNECTIONS 2\n"
+              "#define MAX_NR_GATT_CLIENTS 1\n"
+              "#define MAX_NR_L2CAP_SERVICES 2\n"
+              "#define MAX_NR_L2CAP_CHANNELS 2\n"
+              "#define MAX_NR_SM_LOOKUP_ENTRIES 3\n"
+              "#define MAX_NR_WHITELIST_ENTRIES 4\n"
+              "#define MAX_NR_LE_DEVICE_DB_ENTRIES 4\n"
+              "#define NVM_NUM_DEVICE_DB_ENTRIES 4\n"
+              "#define MAX_ATT_DB_SIZE 512\n\n"
+              "#define MAX_NR_CONTROLLER_ACL_BUFFERS 3\n"
+              "#define MAX_NR_CONTROLLER_SCO_PACKETS 3\n"
+              "#define ENABLE_HCI_CONTROLLER_TO_HOST_FLOW_CONTROL\n"
+              "#define HCI_HOST_ACL_PACKET_LEN 1024\n"
+              "#define HCI_HOST_ACL_PACKET_NUM 3\n"
+              "#define HCI_HOST_SCO_PACKET_LEN 120\n"
+              "#define HCI_HOST_SCO_PACKET_NUM 3\n\n"
+              "#define HAVE_EMBEDDED_TIME_MS\n"
+              "#define HAVE_ASSERT\n"
+              "#define HAVE_BTSTACK_STDIN\n\n"
+              "#endif // GP2040_BTSTACK_CONFIG_H_\n",
+              encoding="utf-8",
+          )
+          print(f"[BLE-WIFI] Erstellt: {btstack_hdr}")
+
+          # 3) Core-1 Add-on: headers/addons/ble_wifi.h & src/addons/ble_wifi.cpp
+          addon_h = ROOT / "headers" / "addons" / "ble_wifi.h"
+          addon_h.write_text(
+              "#ifndef GP2040_BLE_WIFI_ADDON_H_\n"
+              "#define GP2040_BLE_WIFI_ADDON_H_\n\n"
+              "#include \"gpaddon.h\"\n"
+              "#include <cstdint>\n\n"
+              "#define BleWifiName \"BleWifi\"\n\n"
+              "class BleWifiAddon : public GPAddon {\n"
+              "public:\n"
+              "    bool available() override;\n"
+              "    void setup() override;\n"
+              "    void preprocess() override {}\n"
+              "    void process() override;\n"
+              "    std::string name() override { return BleWifiName; }\n"
+              "private:\n"
+              "    bool cyw43Ready = false;\n"
+              "    bool wifiStarted = false;\n"
+              "    uint32_t lastReconnectAttemptMs = 0;\n"
+              "};\n\n"
+              "#endif // GP2040_BLE_WIFI_ADDON_H_\n",
+              encoding="utf-8",
+          )
+
+          addon_cpp = ROOT / "src" / "addons" / "ble_wifi.cpp"
+          addon_cpp.write_text(
+              "#include \"addons/ble_wifi.h\"\n"
+              "#include \"wifi_credentials.h\"\n\n"
+              "#if defined(ENABLE_BLUETOOTH) && defined(PICO_CYW43_SUPPORTED)\n"
+              "#include \"pico/stdlib.h\"\n"
+              "#include \"pico/cyw43_arch.h\"\n"
+              "#include \"btstack.h\"\n\n"
+              "static const uint8_t kBleAdvData[] = {\n"
+              "    0x02, BLUETOOTH_DATA_TYPE_FLAGS, 0x06,\n"
+              "    0x11, BLUETOOTH_DATA_TYPE_COMPLETE_LOCAL_NAME,\n"
+              "    'G','P','2','0','4','0','-','C','E',' ','P','i','c','o','2','W'\n"
+              "};\n\n"
+              "static btstack_packet_callback_registration_t hciEventCb;\n\n"
+              "static void ble_wifi_packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet, uint16_t size) {\n"
+              "    (void)channel;\n"
+              "    (void)size;\n"
+              "    if (packet_type != HCI_EVENT_PACKET) return;\n"
+              "    if (hci_event_packet_get_type(packet) == BTSTACK_EVENT_STATE) {\n"
+              "        if (btstack_event_state_get_state(packet) == HCI_STATE_WORKING) {\n"
+              "            bd_addr_t null_addr = {0};\n"
+              "            gap_advertisements_set_params(0x0030, 0x0060, 0, 0, null_addr, 0x07, 0x00);\n"
+              "            gap_advertisements_set_data(sizeof(kBleAdvData), const_cast<uint8_t*>(kBleAdvData));\n"
+              "            gap_advertisements_enable(1);\n"
+              "        }\n"
+              "    }\n"
+              "}\n"
+              "#endif\n\n"
+              "bool BleWifiAddon::available() {\n"
+              "#if defined(ENABLE_BLUETOOTH) && defined(PICO_CYW43_SUPPORTED)\n"
+              "    return true;\n"
+              "#else\n"
+              "    return false;\n"
+              "#endif\n"
+              "}\n\n"
+              "void BleWifiAddon::setup() {\n"
+              "#if defined(ENABLE_BLUETOOTH) && defined(PICO_CYW43_SUPPORTED)\n"
+              "    if (cyw43_arch_init() != 0) {\n"
+              "        cyw43Ready = false;\n"
+              "        return;\n"
+              "    }\n"
+              "    cyw43Ready = true;\n\n"
+              "    // BTstack BLE initialisieren (Core 1, kollisionsfrei mit Flash-Bank 0x3EE000)\n"
+              "    l2cap_init();\n"
+              "    sm_init();\n"
+              "    hciEventCb.callback = &ble_wifi_packet_handler;\n"
+              "    hci_add_event_handler(&hciEventCb);\n"
+              "    hci_power_control(HCI_POWER_ON);\n\n"
+              "    // Non-blocking WLAN Station Connect (falls Secret gesetzt)\n"
+              "#if GP2040_WIFI_CONFIGURED\n"
+              "    cyw43_arch_enable_sta_mode();\n"
+              "    cyw43_arch_wifi_connect_async(\n"
+              "        GP2040_WIFI_SSID,\n"
+              "        GP2040_WIFI_PASSWORD,\n"
+              "        CYW43_AUTH_WPA2_AES_PSK\n"
+              "    );\n"
+              "    wifiStarted = true;\n"
+              "    lastReconnectAttemptMs = to_ms_since_boot(get_absolute_time());\n"
+              "#endif\n"
+              "#endif\n"
+              "}\n\n"
+              "void BleWifiAddon::process() {\n"
+              "#if defined(ENABLE_BLUETOOTH) && defined(PICO_CYW43_SUPPORTED)\n"
+              "    if (!cyw43Ready) return;\n"
+              "    cyw43_arch_poll();\n\n"
+              "#if GP2040_WIFI_CONFIGURED\n"
+              "    uint32_t now = to_ms_since_boot(get_absolute_time());\n"
+              "    if (wifiStarted && (now - lastReconnectAttemptMs) > 15000u) {\n"
+              "        int status = cyw43_tcpip_link_status(&cyw43_state, CYW43_ITF_STA);\n"
+              "        if (status != CYW43_LINK_UP && status != CYW43_LINK_JOIN && status != CYW43_LINK_NOIP) {\n"
+              "            cyw43_arch_wifi_connect_async(\n"
+              "                GP2040_WIFI_SSID,\n"
+              "                GP2040_WIFI_PASSWORD,\n"
+              "                CYW43_AUTH_WPA2_AES_PSK\n"
+              "            );\n"
+              "        }\n"
+              "        lastReconnectAttemptMs = now;\n"
+              "    }\n"
+              "#endif\n"
+              "#endif\n"
+              "}\n",
+              encoding="utf-8",
+          )
+          print(f"[BLE-WIFI] Erstellt: {addon_h} & {addon_cpp}")
+
+          # 4) Core-1 Add-on in src/gp2040aux.cpp registrieren
+          aux_cpp = ROOT / "src" / "gp2040aux.cpp"
+          if aux_cpp.exists():
+              txt = aux_cpp.read_text(encoding="utf-8", errors="ignore")
+              if "GP2040_BLE_WIFI_PATCH" not in txt:
+                  txt = '#include "addons/ble_wifi.h" // GP2040_BLE_WIFI_PATCH\n' + txt
+                  m = re.search(r"(addons\.LoadAddon\([^\n]+CORE1_LOOP\);\s*\n)", txt)
+                  if m:
+                      inject = "    addons.LoadAddon(new BleWifiAddon(), CORE1_LOOP); // GP2040_BLE_WIFI_PATCH\n"
+                      txt = txt[:m.end()] + inject + txt[m.end():]
+                  else:
+                      m2 = re.search(r"(void\s+GP2040Aux::setup\s*\(\s*\)\s*\{)", txt)
+                      if m2:
+                          inject = "\n    addons.LoadAddon(new BleWifiAddon(), CORE1_LOOP); // GP2040_BLE_WIFI_PATCH\n"
+                          txt = txt[:m2.end()] + inject + txt[m2.end():]
+                  aux_cpp.write_text(txt, encoding="utf-8")
+                  print(f"[BLE-WIFI] Core-1 Add-on registriert in: {aux_cpp}")
+
+          # 5) lwIP-Symbol-Konflikte als __attribute__((weak)) entschaerfen
+          weak_symbols = ("sys_now", "lwip_init", "sys_check_timeouts")
+          net_dir = ROOT / "lib" / "networking"
+          if net_dir.exists():
+              for cfile in list(net_dir.rglob("*.c")) + list(net_dir.rglob("*.cpp")):
+                  txt = cfile.read_text(encoding="utf-8", errors="ignore")
+                  new_txt = txt
+                  for sym in weak_symbols:
+                      pattern = rf"(?m)^(?!.*__attribute__\(\(weak\)\))(\s*(?:uint32_t|u32_t|void)\s+{sym}\s*\([^;]*\)\s*\{{)"
+                      new_txt = re.sub(pattern, r"__attribute__((weak)) \1", new_txt)
+                  if new_txt != txt:
+                      cfile.write_text(new_txt, encoding="utf-8")
+                      print(f"[BLE-WIFI] lwIP weak-Guard angewendet auf: {cfile}")
+
+          # 6) CMakeLists.txt fuer Pico 2 W + BLE/WLAN + Flash-Offset 0x3EE000 patchen
+          cmake_file = ROOT / "CMakeLists.txt"
+          cmake_txt = cmake_file.read_text(encoding="utf-8", errors="ignore")
+          if "GP2040_BLE_WIFI_CMAKE_PATCH" not in cmake_txt:
+              # Haupt-Executable-Namen automatisch erkennen (meist ${PROJECT_NAME} oder GP2040-CE)
+              m_exe = re.search(r"add_executable\s*\(\s*([^\s\)]+)", cmake_txt)
+              target_name = m_exe.group(1) if m_exe else "${PROJECT_NAME}"
+
+              cmake_block = f"""
+          # === GP2040_BLE_WIFI_CMAKE_PATCH (Pico 2 W: BLE + WLAN + 0x3EE000 Flash-Bank) ===
+          option(ENABLE_BLUETOOTH "Enable BLE + CYW43 Wi-Fi support on Pico 2 W" OFF)
+          if(ENABLE_BLUETOOTH AND PICO_BOARD STREQUAL "pico2_w")
+              target_sources({target_name} PRIVATE src/addons/ble_wifi.cpp)
+              target_include_directories({target_name} PRIVATE ${{CMAKE_CURRENT_LIST_DIR}}/headers)
+              target_compile_definitions({target_name} PRIVATE
+                  ENABLE_BLUETOOTH=1
+                  PICO_CYW43_SUPPORTED=1
+                  PICO_FLASH_BANK_STORAGE_OFFSET={FLASH_OFFSET}
+                  CYW43_LWIP=1
+              )
+              target_link_libraries({target_name}
+                  pico_cyw43_arch_lwip_poll
+                  pico_btstack_ble
+                  pico_btstack_cyw43
+              )
+              target_link_options({target_name} PRIVATE -Wl,--allow-multiple-definition)
+          endif()
+          # === END GP2040_BLE_WIFI_CMAKE_PATCH ===
+          """
+              # Einrueckung entfernen und sauber anhaengen
+              clean_block = "\n".join(line[10:] if line.startswith("          ") else line for line in cmake_block.splitlines())
+              cmake_file.write_text(cmake_txt.rstrip() + "\n" + clean_block + "\n", encoding="utf-8")
+              print(f"[BLE-WIFI] CMakeLists.txt gepatcht (Target: {target_name}, Offset: {FLASH_OFFSET})")
+
+          print("[BLE-WIFI] Inline-Patch abgeschlossen.")
+          PY
+
+      - name: Optional – Patch 05 (EEPROM-Pruning) anwenden
+        if: ${{ inputs.enable_patch_05 }}
+        run: |
+          set -euo pipefail
           STUDIO_DIR="$GITHUB_WORKSPACE/studio"
           SRC_DIR="$GITHUB_WORKSPACE/gp2040-src"
-
-          # Python-Abhaengigkeiten fuer nanopb / Patch-Skripte isoliert bereitstellen
-          python3 -m venv "$HOME/patch-venv"
-          # shellcheck disable=SC1091
-          source "$HOME/patch-venv/bin/activate"
-          pip install --quiet --upgrade pip protobuf grpcio-tools || true
-
           cd "${SRC_DIR}"
 
-          # 1) 16-Makro-Patch (inkl. 64 KB EEPROM & WebConfig-Buffer)
-          if [ -f "${STUDIO_DIR}/scripts/patch_16_macros.py" ]; then
-            echo "=== Fuehre patch_16_macros.py aus ==="
-            python3 "${STUDIO_DIR}/scripts/patch_16_macros.py"
+          PATCH05_SCRIPT="$(find "${STUDIO_DIR}/scripts" -maxdepth 2 -type f -name '*patch*05*.py' 2>/dev/null | head -n 1 || true)"
+          if [ -n "${PATCH05_SCRIPT}" ]; then
+            echo "=== Fuehre vorhandenes Patch-05-Skript aus: ${PATCH05_SCRIPT} ==="
+            python3 "${PATCH05_SCRIPT}"
           else
-            echo "::error::scripts/patch_16_macros.py nicht im Studio-Repository gefunden."
-            exit 1
+            echo "=== Kein externes Patch-05-Skript gefunden – fuehre eingebettetes EEPROM-Pruning aus ==="
+            python3 - <<'PY'
+            import pathlib
+            import re
+
+            board_cfg = pathlib.Path("configs/Pico2W/BoardConfig.h")
+            if board_cfg.exists():
+                txt = board_cfg.read_text(encoding="utf-8", errors="ignore")
+                disable_flags = [
+                    "WII_EXTENSION_ENABLED",
+                    "SNES_PAD_ENABLED",
+                    "KEYBOARD_HOST_ENABLED",
+                    "BUZZER_ENABLED",
+                    "ROTARY_ENCODER_ENABLED",
+                    "REACTIVE_LED_ENABLED",
+                    "HE_TRIGGER_ENABLED",
+                ]
+                additions = []
+                for flag in disable_flags:
+                    if re.search(rf"#define\s+{flag}\b", txt):
+                        txt = re.sub(rf"(#define\s+{flag}\s+)\d+", r"\g<1>0", txt)
+                    else:
+                        additions.append(f"#define {flag} 0")
+                if additions:
+                    txt = txt.rstrip() + "\n// Inline Patch 05 Pruning\n" + "\n".join(additions) + "\n"
+                board_cfg.write_text(txt, encoding="utf-8")
+                print(f"[PATCH-05] Pruning auf {board_cfg} angewendet.")
+            PY
           fi
-
-          # 2) BLE + WLAN Patch mit kollisionsfreiem BTstack-Flash-Offset (0x3EE000)
-          if [ -f "${STUDIO_DIR}/scripts/patch_ble_wifi.py" ]; then
-            echo "=== Fuehre patch_ble_wifi.py (--flash-offset ${BTSTACK_FLASH_OFFSET}) aus ==="
-            if [ -z "${WIFI_SSID}" ]; then
-              echo "::warning::Secret WIFI_SSID ist leer – WLAN-Auto-Connect wird uebersprungen oder nutzt Fallback."
-            fi
-            python3 "${STUDIO_DIR}/scripts/patch_ble_wifi.py" --flash-offset "${BTSTACK_FLASH_OFFSET}"
-          else
-            echo "::error::scripts/patch_ble_wifi.py nicht im Studio-Repository gefunden."
-            exit 1
-          fi
-
-          # 3) Optional: Patch 05 (EEPROM-Pruning)
-          if [ "${ENABLE_PATCH_05}" = "true" ]; then
-            PATCH05_SCRIPT="$(find "${STUDIO_DIR}/scripts" -maxdepth 2 -type f -name '*patch*05*.py' | head -n 1 || true)"
-            if [ -n "${PATCH05_SCRIPT}" ]; then
-              echo "=== Fuehre Patch 05 aus: ${PATCH05_SCRIPT} ==="
-              python3 "${PATCH05_SCRIPT}"
-            else
-              echo "::warning::enable_patch_05=true, aber kein Patch-05-Skript unter studio/scripts gefunden."
-            fi
-          fi
-
-          # 4) WebConfig-Mindestpuffer (65536 Bytes) absichern
-          python3 - <<'PY'
-          import pathlib, re, os
-
-          min_buf = int(os.environ["MIN_WEBCONFIG_BUFFER"])
-          src = pathlib.Path(".")
-          patched_files = 0
-          for p in src.rglob("*.h"):
-              txt = p.read_text(encoding="utf-8", errors="ignore")
-              new_txt = re.sub(
-                  r"(#define\s+(?:WEBCONFIG_BUFFER_SIZE|HTTPD_MAX_REQUEST_URI_LEN|LWIP_HTTPD_POST_MANUAL_WND)\s+)(\d+)",
-                  lambda m: m.group(1) + str(max(int(m.group(2)), min_buf))
-                  if "WEBCONFIG_BUFFER_SIZE" in m.group(1) else m.group(0),
-                  txt,
-              )
-              if new_txt != txt:
-                  p.write_text(new_txt, encoding="utf-8")
-                  patched_files += 1
-          print(f"WebConfig-Buffer-Check abgeschlossen ({patched_files} Dateien angepasst).")
-          PY
 
       - name: Web-Configurator bauen (www/)
         if: ${{ inputs.build_webconfig }}
@@ -288,7 +719,6 @@ jobs:
 
       - name: Firmware mit CMake & Ninja kompilieren (Pico 2 W / RP2350)
         env:
-          BUILD_WEBCONFIG: ${{ inputs.build_webconfig }}
           SUPPRESS_SELECT_OUTPUT: ${{ inputs.suppress_select_output }}
         run: |
           set -euo pipefail
@@ -333,7 +763,6 @@ jobs:
           echo "=== Binaergroesse (arm-none-eabi-size) ==="
           arm-none-eabi-size "${ELF_FILE}"
 
-          # Exakte Flash-Belegung (.text + .data) gegen 0x3EE000 (4.120.576 Bytes) pruefen
           FLASH_BYTES="$(arm-none-eabi-size -B "${ELF_FILE}" | awk 'NR==2 {print $1 + $2}')"
           echo "Belegter Flash durch Firmware: ${FLASH_BYTES} Bytes (Limit vor BTstack-Bank: ${BTSTACK_FLASH_OFFSET_DEC} Bytes)"
 
@@ -392,7 +821,7 @@ jobs:
           fi
 
           NOTES=$(cat <<EOF
-          ## GP2040-CE Pico 2 W – 16 Makros + BLE/WLAN
+          ## GP2040-CE Pico 2 W – 16 Makros + BLE/WLAN (Standalone Build)
 
           - **Board / Plattform:** \`${BOARD_CONFIG}\` (\`pico2_w\` / \`rp2350-arm-s\`)
           - **Pico SDK:** \`${SDK_TAG}\` | **ARM Toolchain:** \`${ARM_VER}\`
