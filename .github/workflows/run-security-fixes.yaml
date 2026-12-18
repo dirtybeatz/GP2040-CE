@@ -1,0 +1,61 @@
+name: Apply Security Fixes (Einmalig)
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Testlauf (true = nur Vorschau, keine Änderungen pushen)"
+        type: boolean
+        required: true
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  apply-fixes:
+    runs-on: ubuntu-latest
+    steps:
+      - name: WORKFLOW_PAT prüfen
+        shell: bash
+        env:
+          PAT: ${{ secrets.WORKFLOW_PAT }}
+        run: |
+          if [ -z "$PAT" ]; then
+            echo "::error::Secret 'WORKFLOW_PAT' fehlt. Bitte unter Settings -> Secrets and variables -> Actions anlegen."
+            exit 1
+          fi
+
+      - name: Repository mit WORKFLOW_PAT auschecken
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.WORKFLOW_PAT }}
+          fetch-depth: 1
+
+      - name: Sicherheits- und Lint-Fixes ausführen
+        shell: bash
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then
+            python3 apply_security_fixes.py --dry-run
+          else
+            python3 apply_security_fixes.py
+            rm -f apply_security_fixes.py .github/workflows/run-security-fixes.yml
+            chmod +x scripts/sync-gist.sh
+          fi
+
+      - name: Änderungen committen und pushen
+        if: ${{ inputs.dry_run == false }}
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git update-index --chmod=+x scripts/sync-gist.sh
+          if git diff --cached --quiet; then
+            echo "Keine Änderungen zum Committen."
+          else
+            git commit -m "chore(ci): harden workflows, fix actionlint warnings and unify linting"
+            git push
+          fi
