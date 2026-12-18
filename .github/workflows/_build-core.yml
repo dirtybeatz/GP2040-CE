@@ -155,6 +155,11 @@ on:
         required: false
         default: "bottom-right"
         type: string
+      inject_wifi_secrets:
+        description: "WLAN-Secrets (WIFI_SSID/WIFI_PASSWORD) in Build injizieren (nur fuer Pico 2 W mit WLAN)"
+        required: false
+        default: false
+        type: boolean
     secrets:
       WIFI_SSID:
         required: false
@@ -181,6 +186,17 @@ jobs:
       npm_cache_key: ${{ steps.cache-meta.outputs.npm_cache_key }}
 
     steps:
+      - name: Sicherheitspruefung (keine WLAN-Secrets in oeffentlichen Repos)
+        if: ${{ inputs.inject_wifi_secrets }}
+        shell: bash
+        env:
+          REPO_PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          if [ "$REPO_PRIVATE" != "true" ]; then
+            echo "::error::Abbruch: inject_wifi_secrets=true ist in einem oeffentlichen Repository blockiert, da Actions-Artefakte (.uf2) oeffentlich herunterladbar sind. Stelle das Repo zuerst auf Private um."
+            exit 1
+          fi
+
       - name: Repository auschecken (flach fuer Vorab-Pruefung)
         uses: actions/checkout@v4
         with:
@@ -770,9 +786,13 @@ jobs:
         shell: bash
         env:
           CUSTOM_PATCH_COMMAND: ${{ fromJSON(needs.prepare-matrix.outputs.config).custom_patch_command }}
-          WIFI_SSID: ${{ secrets.WIFI_SSID }}
-          WIFI_PASSWORD: ${{ secrets.WIFI_PASSWORD }}
+          INJECT_WIFI_SECRETS: ${{ inputs.inject_wifi_secrets }}
+          WIFI_SSID: ${{ inputs.inject_wifi_secrets && secrets.WIFI_SSID || '' }}
+          WIFI_PASSWORD: ${{ inputs.inject_wifi_secrets && secrets.WIFI_PASSWORD || '' }}
         run: |
+          if [ "$INJECT_WIFI_SECRETS" != "true" ]; then
+            unset WIFI_SSID WIFI_PASSWORD
+          fi
           CMD="$CUSTOM_PATCH_COMMAND"
           if [ ! -d skripte ] && [ -d scripts ] && [[ "$CMD" == *"skripte/"* ]]; then
             echo "::warning::Pfad 'skripte/' im Custom Patch-Hook automatisch auf 'scripts/' umgeschrieben."
@@ -785,8 +805,9 @@ jobs:
         shell: bash
         env:
           EXTRA_CMAKE_ARGS: ${{ fromJSON(needs.prepare-matrix.outputs.config).extra_cmake_args }}
-          WIFI_SSID: ${{ secrets.WIFI_SSID }}
-          WIFI_PASSWORD: ${{ secrets.WIFI_PASSWORD }}
+          INJECT_WIFI_SECRETS: ${{ inputs.inject_wifi_secrets }}
+          WIFI_SSID: ${{ inputs.inject_wifi_secrets && secrets.WIFI_SSID || '' }}
+          WIFI_PASSWORD: ${{ inputs.inject_wifi_secrets && secrets.WIFI_PASSWORD || '' }}
         run: |
           rm -rf www/build www/dist
           CMAKE_ARGS=(
@@ -795,11 +816,13 @@ jobs:
             -DPICO_SDK_PATH="$HOME/pico-sdk"
             -DPICO_SDK_FETCH_FROM_GIT=OFF
           )
-          if [ -n "$WIFI_SSID" ]; then
-            CMAKE_ARGS+=("-DWIFI_SSID=$WIFI_SSID")
-          fi
-          if [ -n "$WIFI_PASSWORD" ]; then
-            CMAKE_ARGS+=("-DWIFI_PASSWORD=$WIFI_PASSWORD")
+          if [ "$INJECT_WIFI_SECRETS" = "true" ]; then
+            if [ -n "$WIFI_SSID" ]; then
+              CMAKE_ARGS+=("-DWIFI_SSID=$WIFI_SSID")
+            fi
+            if [ -n "$WIFI_PASSWORD" ]; then
+              CMAKE_ARGS+=("-DWIFI_PASSWORD=$WIFI_PASSWORD")
+            fi
           fi
           if [ -n "$EXTRA_CMAKE_ARGS" ]; then
             read -r -a EXTRA_ARR <<< "$EXTRA_CMAKE_ARGS"
