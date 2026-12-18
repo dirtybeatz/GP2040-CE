@@ -1,0 +1,53 @@
+name: Fix Workflow ShellCheck
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Nur Vorschau (keine Dateien aendern / committen)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  fix-and-lint:
+    name: ShellCheck-Fixes anwenden & actionlint pruefen
+    runs-on: ubuntu-latest
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v4
+
+      - name: Workflow-Fix-Skript ausfuehren
+        shell: bash
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then
+            python3 scripts/fix_workflow_shellcheck.py --dry-run
+          else
+            python3 scripts/fix_workflow_shellcheck.py
+          fi
+
+      - name: Aenderungen mit actionlint verifizieren
+        shell: bash
+        run: |
+          mkdir -p /tmp/actionlint-bin
+          curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash -o /tmp/actionlint-bin/download.bash
+          (cd /tmp/actionlint-bin && bash ./download.bash)
+          /tmp/actionlint-bin/actionlint -color
+
+      - name: Bereinigte Workflows committen & pushen
+        if: ${{ !inputs.dry_run }}
+        shell: bash
+        run: |
+          if [ -n "$(git status --porcelain -- .github/workflows/)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -- .github/workflows/
+            git commit -m "chore(ci): ShellCheck-Meldungen in Workflows bereinigen"
+            git push
+          else
+            echo "Keine Aenderungen zum Committen vorhanden."
+          fi
