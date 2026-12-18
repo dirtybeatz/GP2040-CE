@@ -79,7 +79,9 @@ jobs:
 
           {
             printf '# %s\n\n' "$GIST_DESC"
+            # shellcheck disable=SC2016
             printf -- '- **Repository:** `%s`\n' "$GITHUB_REPOSITORY"
+            # shellcheck disable=SC2016
             printf -- '- **Commit:** `%s` (%s)\n\n' "$COMMIT" "$COMMIT_DATE"
             echo '| Gist-Datei | Originalpfad |'
             echo '| :--- | :--- |'
@@ -90,6 +92,7 @@ jobs:
             local dst="$2"
             if [[ -f "$src" ]]; then
               cp "$src" "$STAGE_DIR/$dst"
+              # shellcheck disable=SC2016
               printf '| `%s` | `%s` |\n' "$dst" "$src" >> "$INDEX"
             else
               echo "Übersprungen (nicht gefunden): $src"
@@ -282,6 +285,7 @@ jobs:
           )
           PY
 
+          # shellcheck disable=SC1090
           source "$META_PATH"
 
           if [[ "$MODE" == "create" ]]; then

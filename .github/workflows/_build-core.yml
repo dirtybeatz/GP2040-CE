@@ -831,13 +831,15 @@ jobs:
 
           if [[ "$SIZE" =~ ^[0-9]+$ ]]; then
             FREE=$((LIMIT - SIZE))
-            echo "### EEPROM-Auslastung – ${TARGET_BOARD} (nanopb)" >> "$GITHUB_STEP_SUMMARY"
-            echo "| Kennzahl | Wert |" >> "$GITHUB_STEP_SUMMARY"
-            echo "| :--- | :--- |" >> "$GITHUB_STEP_SUMMARY"
-            echo "| **Board** | \`${TARGET_BOARD}\` |" >> "$GITHUB_STEP_SUMMARY"
-            echo "| **Generierte Config_size** | \`${SIZE} Bytes\` |" >> "$GITHUB_STEP_SUMMARY"
-            echo "| **EEPROM-Limit** | \`${LIMIT} Bytes\` |" >> "$GITHUB_STEP_SUMMARY"
-            echo "| **Freier Puffer** | \`${FREE} Bytes\` |" >> "$GITHUB_STEP_SUMMARY"
+            {
+              echo "### EEPROM-Auslastung – ${TARGET_BOARD} (nanopb)"
+              echo "| Kennzahl | Wert |"
+              echo "| :--- | :--- |"
+              echo "| **Board** | \`${TARGET_BOARD}\` |"
+              echo "| **Generierte Config_size** | \`${SIZE} Bytes\` |"
+              echo "| **EEPROM-Limit** | \`${LIMIT} Bytes\` |"
+              echo "| **Freier Puffer** | \`${FREE} Bytes\` |"
+            } >> "$GITHUB_STEP_SUMMARY"
             echo "[${TARGET_BOARD}] Config_size: ${SIZE} / ${LIMIT} Bytes (frei: ${FREE} Bytes)"
             printf '{"board":"%s","size":%s,"limit":%s,"free":%s}\n' "$TARGET_BOARD" "$SIZE" "$LIMIT" "$FREE" > "release_out/eeprom_${ARTIFACT_BOARD}.json"
           else
@@ -903,7 +905,7 @@ jobs:
 
           (
             cd release_bundle
-            sha256sum *.uf2 > SHA256SUMS.txt
+            sha256sum -- *.uf2 > SHA256SUMS.txt
           )
 
           python3 - <<'PY'

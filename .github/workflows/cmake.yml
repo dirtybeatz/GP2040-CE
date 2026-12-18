@@ -83,7 +83,9 @@ jobs:
       - uses: actions/checkout@v6.0.1
       - id: set-matrix
         run: |
+          # shellcheck disable=SC2012
           CONFIG_DIRS=$(ls -d ./configs/*/ | cut -f3 -d'/' | jq -R -s -c 'split("\n")[:-1]')
+          # shellcheck disable=SC2086
           echo "matrix=$CONFIG_DIRS" >> $GITHUB_OUTPUT
   build:
     needs: [call-node-workflow, build-config-list]
@@ -133,7 +135,7 @@ jobs:
 
       - name: Get core count
         id: core_count
-        run: cat /proc/cpuinfo  | grep processor | wc -l
+        run: grep -c '^processor' /proc/cpuinfo
         #End Global Setup
 
       - name: Pico Build Configure CMake
