@@ -1,0 +1,54 @@
+name: Fast Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Ziel / Board"
+        required: true
+        default: "default"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      # 1. Shallow Clone: zieht nur den letzten Commit statt der ganzen Historie
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      # 2. Ninja für schnellere parallele Builds installieren
+      - name: Install Ninja
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+
+      # 3. Compiler-Cache (installiert ccache automatisch und sichert Objektdateien)
+      - name: Setup ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: ccache-${{ inputs.target }}
+          max-size: 500M
+
+      # 4. Optional: Geladene SDKs, Toolchains oder gebaute Frontend-Assets cachen
+      - name: Cache SDK & Assets
+        id: cache-deps
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/toolchain
+            www/build
+          key: deps-${{ runner.os }}-${{ hashFiles('CMakeLists.txt', 'www/package-lock.json') }}
+
+      # 5. Nur ausführen, wenn der Cache oben noch nicht existiert
+      - name: Setup Dependencies (bei Cache-Miss)
+        if: steps.cache-deps.outputs.cache-hit != 'true'
+        run: |
+          echo "Hier nur einmalig Toolchain/SDK laden oder Web-Assets bauen"
+
+      # 6. Kompilieren mit Ninja + ccache auf allen Kernen
+      - name: Configure & Build
+        run: |
+          cmake -B build -G Ninja \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          cmake --build build --parallel
