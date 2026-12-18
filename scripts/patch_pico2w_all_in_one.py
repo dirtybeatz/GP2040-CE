@@ -2,8 +2,10 @@
 """
 All-in-One Patcher fuer GP2040-CE (Raspberry Pi Pico 2 W / RP2350):
   1) 16 Makro-Slots, 30 Inputs, 64 KB EEPROM (0x3F0000-0x3FFFFF) & Web-UI
-  2) BLE (BTstack) + WLAN (CYW43) als Core-1 Add-on (inkl. postprocess/reinit)
-     mit kollisionsfreier BTstack-Flash-Bank auf 0x3EE000
+  2) BLE (BTstack) + WLAN (CYW43) als Core-1 Add-on
+     - vollstaendige GPAddon-Schnittstelle (inkl. postprocess & reinit)
+     - automatische Erkennung von AddonManager::LoadAddon (1 vs. 2 Argumente)
+     - kollisionsfreie BTstack-Flash-Bank auf 0x3EE000
   3) lwIP __attribute__((weak)) Guards gegen Linker-Konflikte
   4) CMakeLists.txt Patch mit automatischer Plain/Keyword-Signatur-Erkennung
   5) Optionales Patch-05 EEPROM-Pruning (--enable-patch-05)
@@ -247,8 +249,7 @@ def apply_ble_wifi_patch(
         "#define HCI_HOST_SCO_PACKET_LEN 120\n"
         "#define HCI_HOST_SCO_PACKET_NUM 3\n\n"
         "#define HAVE_EMBEDDED_TIME_MS\n"
-        "#define HAVE_ASSERT\n"
-        "#define HAVE_BTSTACK_STDIN\n\n"
+        "#define HAVE_ASSERT\n\n"
         "#endif // GP2040_BTSTACK_CONFIG_H_\n",
         encoding="utf-8",
     )
@@ -364,22 +365,34 @@ def apply_ble_wifi_patch(
     )
     print(f"[PATCH] Erstellt: {addon_h} & {addon_cpp}")
 
-    # 2.4 Core-1 Add-on in src/gp2040aux.cpp registrieren
+    # 2.4 Core-1 Add-on in src/gp2040aux.cpp registrieren (1- vs. 2-Argument-Signatur erkennen)
+    addon_mgr_h = root / "headers" / "addonmanager.h"
+    use_two_args = False
+    if addon_mgr_h.exists():
+        mgr_txt = addon_mgr_h.read_text(encoding="utf-8", errors="ignore")
+        use_two_args = bool(re.search(r"LoadAddon\s*\(\s*GPAddon\s*\*\s*[^,)]*,", mgr_txt))
+
+    load_call = (
+        "addons.LoadAddon(new BleWifiAddon(), CORE1_LOOP);"
+        if use_two_args
+        else "addons.LoadAddon(new BleWifiAddon());"
+    )
+
     def register_aux(txt: str) -> str:
         if "GP2040_BLE_WIFI_PATCH" in txt:
-            return txt
+            return re.sub(
+                r"addons\.LoadAddon\(\s*new\s+BleWifiAddon\(\)[^;]*;",
+                load_call,
+                txt,
+            )
         txt = '#include "addons/ble_wifi.h" // GP2040_BLE_WIFI_PATCH\n' + txt
-        m = re.search(r"(addons\.LoadAddon\([^\n]+CORE1_LOOP\);\s*\n)", txt)
+        m = re.search(r"(void\s+GP2040Aux::setup\s*\(\s*\)\s*\{)", txt)
         if m:
-            inject = "    addons.LoadAddon(new BleWifiAddon(), CORE1_LOOP); // GP2040_BLE_WIFI_PATCH\n"
+            inject = f"\n    {load_call} // GP2040_BLE_WIFI_PATCH\n"
             return txt[: m.end()] + inject + txt[m.end() :]
-        m2 = re.search(r"(void\s+GP2040Aux::setup\s*\(\s*\)\s*\{)", txt)
-        if m2:
-            inject = "\n    addons.LoadAddon(new BleWifiAddon(), CORE1_LOOP); // GP2040_BLE_WIFI_PATCH\n"
-            return txt[: m2.end()] + inject + txt[m2.end() :]
         return txt
 
-    patch_file(root / "src" / "gp2040aux.cpp", register_aux, "Core-1 BleWifiAddon")
+    patch_file(root / "src" / "gp2040aux.cpp", register_aux, f"Core-1 BleWifiAddon ({load_call})")
 
     # 2.5 lwIP-Symbol-Konflikte als __attribute__((weak)) markieren
     weak_syms = ("sys_now", "lwip_init", "sys_check_timeouts")
