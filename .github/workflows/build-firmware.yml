@@ -31,9 +31,24 @@ on:
         default: true
 
       enable_side_swap:
-        description: "Patch 06: Live P1/P2 Quick-Side-Swap (GPIO 8 Slider / GPIO 27 Taster)"
+        description: "Patch 06: Live P1/P2 Quick-Side-Swap (Flatbox GPIO 8 / Haute42 GPIO 27 / Pico2W konfigurierbar)"
         type: boolean
         default: true
+
+      pico2w_side_swap_trigger:
+        description: "Pico 2 W Side-Swap Trigger-Typ (nur fuer Pico2W)"
+        type: choice
+        required: true
+        default: "GPIO_PIN"
+        options:
+          - "GPIO_PIN"
+          - "SLIDER_PIN"
+
+      pico2w_side_swap_pin:
+        description: "Pico 2 W Side-Swap GPIO-Pin (0-28, NICHT 23/24/25/29 = CYW43)"
+        type: string
+        required: true
+        default: "27"
 
       enable_usb_host_ddi:
         description: "Patch 07: Gamepad USB Host + Dual Directional Input (DDI)"
@@ -41,7 +56,7 @@ on:
         default: true
 
       pico2w_wireless:
-        description: "Pico 2 W Bluetooth-Profil (nur für Pico2W)"
+        description: "Pico 2 W Bluetooth-Profil (nur fuer Pico2W)"
         type: choice
         required: true
         default: "ble-only"
@@ -50,7 +65,7 @@ on:
           - "usb-only"
 
       create_release:
-        description: "Eigenes GitHub Release für diesen Lauf erstellen"
+        description: "Eigenes GitHub Release fuer diesen Lauf erstellen"
         type: boolean
         default: true
 
@@ -66,7 +81,7 @@ on:
         default: ""
 
       release_suffix:
-        description: "Optionaler Suffix für Release-Präfix (z. B. v1-test)"
+        description: "Optionaler Suffix fuer Release-Praefix (z. B. v1-test)"
         type: string
         required: false
         default: ""
@@ -82,13 +97,15 @@ jobs:
       matrix: ${{ steps.build-matrix.outputs.matrix }}
       has_targets: ${{ steps.build-matrix.outputs.has_targets }}
     steps:
-      - name: Board-Konfigurationen für _build-core.yml auflösen
+      - name: Board-Konfigurationen fuer _build-core.yml aufloesen
         id: build-matrix
         env:
           TARGET_BOARD: ${{ inputs.target_board }}
           MACRO_TIER: ${{ inputs.macro_tier }}
           COMBO_BANKS: ${{ inputs.enable_combo_banks }}
           SIDE_SWAP: ${{ inputs.enable_side_swap }}
+          PICO2W_SIDE_SWAP_TRIGGER: ${{ inputs.pico2w_side_swap_trigger }}
+          PICO2W_SIDE_SWAP_PIN: ${{ inputs.pico2w_side_swap_pin }}
           USB_HOST_DDI: ${{ inputs.enable_usb_host_ddi }}
           PICO2W_WIRELESS: ${{ inputs.pico2w_wireless }}
           RELEASE_TAG: ${{ inputs.release_tag }}
@@ -99,6 +116,35 @@ jobs:
           import os
           import re
           import sys
+
+          selection = os.environ["TARGET_BOARD"]
+          if selection == "ALL_RP2040":
+              chosen = ["FlatboxRev4", "Haute42COSMOX"]
+          elif selection == "ALL_BOARDS":
+              chosen = ["FlatboxRev4", "Haute42COSMOX", "Pico2W"]
+          else:
+              chosen = [selection]
+
+          requested_macros = os.environ["MACRO_TIER"]
+          combo_banks = os.environ["COMBO_BANKS"].lower() == "true"
+          side_swap = os.environ["SIDE_SWAP"].lower() == "true"
+          usb_host_ddi = os.environ["USB_HOST_DDI"].lower() == "true"
+          wireless = os.environ["PICO2W_WIRELESS"].strip()
+          raw_tag = re.sub(r"\s+", "-", os.environ.get("RELEASE_TAG", "").strip())
+          raw_suffix = re.sub(r"[^a-zA-Z0-9._-]+", "-", os.environ.get("RELEASE_SUFFIX", "").strip()).strip("-")
+
+          pico2w_trigger = os.environ.get("PICO2W_SIDE_SWAP_TRIGGER", "GPIO_PIN").strip()
+          pico2w_pin_raw = os.environ.get("PICO2W_SIDE_SWAP_PIN", "27").strip()
+          pico2w_pin = 27
+          if side_swap and "Pico2W" in chosen:
+              try:
+                  pico2w_pin = int(pico2w_pin_raw)
+              except ValueError:
+                  print(f"::error::Ungueltiger pico2w_side_swap_pin '{pico2w_pin_raw}' – erwartet wird eine Ganzzahl (0-28).")
+                  sys.exit(1)
+              if pico2w_pin < 0 or pico2w_pin > 28 or pico2w_pin in (23, 24, 25, 29):
+                  print(f"::error::GPIO {pico2w_pin} ist auf dem Pico 2 W ungueltig oder durch CYW43 (23, 24, 25, 29) belegt.")
+                  sys.exit(1)
 
           BOARDS = {
               "FlatboxRev4": {
@@ -128,26 +174,10 @@ jobs:
                   "arch": "rp2350",
                   "default_macros": 16,
                   "max_macros": 16,
-                  "side_swap_trigger": "SLIDER_PIN",
-                  "side_swap_pin": -1,
+                  "side_swap_trigger": pico2w_trigger,
+                  "side_swap_pin": pico2w_pin,
               },
           }
-
-          selection = os.environ["TARGET_BOARD"]
-          if selection == "ALL_RP2040":
-              chosen = ["FlatboxRev4", "Haute42COSMOX"]
-          elif selection == "ALL_BOARDS":
-              chosen = ["FlatboxRev4", "Haute42COSMOX", "Pico2W"]
-          else:
-              chosen = [selection]
-
-          requested_macros = os.environ["MACRO_TIER"]
-          combo_banks = os.environ["COMBO_BANKS"].lower() == "true"
-          side_swap = os.environ["SIDE_SWAP"].lower() == "true"
-          usb_host_ddi = os.environ["USB_HOST_DDI"].lower() == "true"
-          wireless = os.environ["PICO2W_WIRELESS"].strip()
-          raw_tag = re.sub(r"\s+", "-", os.environ.get("RELEASE_TAG", "").strip())
-          raw_suffix = re.sub(r"[^a-zA-Z0-9._-]+", "-", os.environ.get("RELEASE_SUFFIX", "").strip()).strip("-")
 
           targets = []
           for key in chosen:
@@ -160,10 +190,10 @@ jobs:
                   macros = int(requested_macros)
                   if macros > cfg["max_macros"]:
                       if selection in ("ALL_RP2040", "ALL_BOARDS"):
-                          print(f"::warning::{key} unterstützt max. {cfg['max_macros']} Makros – automatisch begrenzt.")
+                          print(f"::warning::{key} unterstuetzt max. {cfg['max_macros']} Makros – automatisch begrenzt.")
                           macros = cfg["max_macros"]
                       else:
-                          print(f"::error::{key} überschreitet mit {macros} Makros das EEPROM-Limit (max. {cfg['max_macros']}).")
+                          print(f"::error::{key} ueberschreitet mit {macros} Makros das EEPROM-Limit (max. {cfg['max_macros']}).")
                           sys.exit(1)
 
               # Makro-Patch & EEPROM-Parameter exakt auf _build-core.yml abbilden
