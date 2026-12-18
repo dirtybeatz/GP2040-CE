@@ -74,7 +74,7 @@ on:
         default: ""
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   prepare:
@@ -195,11 +195,13 @@ jobs:
                   extra_cmake_args = " ".join(cmake_parts)
                   wireless_slug = wireless.replace("+", "-")
                   release_prefix = f"{cfg['slug']}-{macros}macros-{wireless_slug}"
+                  inject_wifi_secrets = wireless == "ble+wlan"
               else:
                   pico_sdk_tag = ""
                   arm_toolchain_version = "13.2.rel1"
                   extra_cmake_args = ""
                   release_prefix = f"{cfg['slug']}-{macros}macros"
+                  inject_wifi_secrets = False
 
               if raw_suffix:
                   release_prefix = f"{release_prefix}-{raw_suffix}"
@@ -233,6 +235,7 @@ jobs:
                   "enable_side_swap": has_side_swap,
                   "side_swap_trigger": cfg["side_swap_trigger"],
                   "side_swap_gpio_pin": str(max(0, cfg["side_swap_pin"])),
+                  "inject_wifi_secrets": inject_wifi_secrets,
               })
 
           matrix_json = json.dumps({"include": targets}, separators=(",", ":"))
@@ -247,6 +250,8 @@ jobs:
     name: Build ${{ matrix.label }} (${{ matrix.macro_slots }}M)
     needs: prepare
     if: ${{ needs.prepare.outputs.has_targets == 'true' }}
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
@@ -287,4 +292,7 @@ jobs:
       side_swap_trigger: ${{ matrix.side_swap_trigger }}
       side_swap_gpio_pin: ${{ matrix.side_swap_gpio_pin }}
       side_swap_oled_mode: "bottom-right"
-    secrets: inherit
+      inject_wifi_secrets: ${{ matrix.inject_wifi_secrets }}
+    secrets:
+      WIFI_SSID: ${{ secrets.WIFI_SSID }}
+      WIFI_PASSWORD: ${{ secrets.WIFI_PASSWORD }}
