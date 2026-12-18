@@ -1,60 +1,81 @@
-name: Pico 2 W – 16 Macros Build
+name: Build GP2040-CE (Pico 2 W - 16 Makros + BLE/WLAN)
 
 on:
   workflow_dispatch:
     inputs:
-      boards:
-        description: "Ziel-Board(s) aus configs/, kommagetrennt"
+      create_release:
+        description: "Privates GitHub Release mit .uf2 & SHA256 erstellen"
         required: false
-        default: "Pico2W"
-        type: string
-      enable_bluetooth:
-        description: "Bluetooth / BLE-WLAN-Patch (patch_ble_wifi.py) aktivieren"
-        required: false
-        default: false
+        default: true
         type: boolean
-      pico_sdk_tag:
-        description: "Pico-SDK Tag fuer RP2350 / Pico 2 W"
-        required: false
-        default: "2.3.1"
-        type: string
-      arm_toolchain_version:
-        description: "ARM GNU Toolchain Version (exakte Schreibweise wie im ARM-Downloadpfad)"
-        required: false
-        default: "15.3.Rel1"
-        type: string
-      eeprom_limit_bytes:
-        description: "EEPROM-Limit in Bytes (fuer 16-Makro-Layout anpassen)"
-        required: false
-        default: "65536"
-        type: string
       release_as_draft:
-        description: "Privater Entwurf (Draft)"
+        description: "Release als privaten Entwurf (Draft) anlegen"
         required: false
         default: true
         type: boolean
       release_tag:
-        description: "Optionaler Tag-Name (leer = automatisch)"
+        description: "Optionaler eigener Release-Tag (leer = automatisch)"
         required: false
         default: ""
         type: string
+      inject_wifi_secrets:
+        description: "WLAN-Secrets (WIFI_SSID / WIFI_PASSWORD) in den Build injizieren"
+        required: false
+        default: true
+        type: boolean
+      suppress_select_output:
+        description: "Select/Share-Ausgabe unterdruecken"
+        required: false
+        default: false
+        type: boolean
+      enable_patch_05:
+        description: "Optional: Patch 05 (EEPROM-Pruning) zusaetzlich aktivieren"
+        required: false
+        default: false
+        type: boolean
+      pico_sdk_tag:
+        description: "Pico SDK Git-Tag"
+        required: false
+        default: "2.3.1"
+        type: string
+      arm_toolchain_version:
+        description: "ARM GNU Toolchain Version (z. B. 14.3.rel1)"
+        required: false
+        default: "14.3.rel1"
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: gp2040ce-16macros-ble-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  build-pico2w-16macros:
-    permissions:
-      contents: write
+  build-16macros-ble:
+    name: build-16macros-ble
     uses: ./.github/workflows/_build-core.yml
     with:
-      boards: ${{ inputs.boards }}
-      release_prefix: "pico2w-16macros"
-      create_release: true
+      boards: "Pico2W"
+      build_all_presets: false
+      release_prefix: "gp2040ce-16macros-ble"
+      create_release: ${{ inputs.create_release }}
       release_as_draft: ${{ inputs.release_as_draft }}
       release_tag: ${{ inputs.release_tag }}
+      enable_8_macros: false
+      max_macro_inputs: "30"
+      enable_webconfig_buffers: true
+      min_webconfig_buffer: "65536"
+      enable_hardcoded_banks: false
+      suppress_select_output: ${{ inputs.suppress_select_output }}
+      enable_oled_bank_status: false
+      enable_patch_05: ${{ inputs.enable_patch_05 }}
+      inject_wifi_secrets: ${{ inputs.inject_wifi_secrets }}
+      custom_patch_command: "python3 scripts/patch_pico2w_all_in_one.py --board Pico2W --slots 16 --max-inputs 30 --eeprom-bytes 65536 --min-webconfig-buffer 65536 --flash-offset 0x3EE000"
       pico_sdk_tag: ${{ inputs.pico_sdk_tag }}
       arm_toolchain_version: ${{ inputs.arm_toolchain_version }}
-      eeprom_limit_bytes: ${{ inputs.eeprom_limit_bytes }}
-      extra_cmake_args: "-DPICO_BOARD=pico2_w -DPICO_PLATFORM=rp2350-arm-s${{ inputs.enable_bluetooth && ' -DENABLE_BLUETOOTH=ON' || '' }}"
-      custom_patch_command: "python3 scripts/patch_16_macros.py${{ inputs.enable_bluetooth && ' && python3 scripts/patch_ble_wifi.py --flash-offset 0x3EE000' || '' }}"
+      extra_cmake_args: "-DPICO_BOARD=pico2_w -DPICO_PLATFORM=rp2350-arm-s -DENABLE_BLUETOOTH=ON -DPICO_FLASH_BANK_STORAGE_OFFSET=0x3EE000"
+      eeprom_limit_bytes: "65536"
     secrets:
       WIFI_SSID: ${{ secrets.WIFI_SSID }}
       WIFI_PASSWORD: ${{ secrets.WIFI_PASSWORD }}
