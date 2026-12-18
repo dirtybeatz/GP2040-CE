@@ -11,7 +11,7 @@ Aufgaben (alle Schritte sind idempotent):
      sowie OLED-Status-API und registriert es in src/gp2040aux.cpp.
   4. Patcht optional src/display/ui/screens/ButtonLayoutScreen.cpp fuer ein 8x8-Pixel-Bluetooth-Icon
      oben rechts (x=120, y=0) und das Pairing-Reset-Popup auf dem 128x64-OLED.
-  5. Fuegt den CMake-Block fuer CYW43 (pico_cyw43_arch_none, ohne lwIP/WLAN) +
+  5. Fuegt den CMake-Block fuer CYW43 (pico_cyw43_arch_threadsafe_background, ohne lwIP/WLAN) +
      BTstack inkl. sicherem Flash-Offset (Standard: 0x3EE000) in CMakeLists.txt ein.
 """
 
@@ -792,6 +792,7 @@ def build_oled_inc_block() -> str:
 #if defined(PICO_CYW43_SUPPORTED) && defined(CYW43_ENABLE_BLUETOOTH) && (CYW43_ENABLE_BLUETOOTH == 1)
 #if defined(__has_include)
 #if __has_include("addons/pico2w_ble_wifi.h")
+#include <string>
 #include "addons/pico2w_ble_wifi.h"
 #include "pico/time.h"
 #define PICO2W_BLE_OLED_ENABLED 1
@@ -806,8 +807,8 @@ def build_oled_draw_block(icon_x: int, icon_y: int) -> str:
 #if defined(PICO2W_BLE_OLED_ENABLED)
     {{
         const Pico2WBleStatus btStatus = pico2w_ble_get_status();
-        auto* renderer = getRenderer();
-        if (btStatus != Pico2WBleStatus::OFF && renderer != nullptr) {{
+        auto* btRenderer = getRenderer();
+        if (btStatus != Pico2WBleStatus::OFF && btRenderer != nullptr) {{
             static constexpr uint8_t BT_ICON_X = {icon_x}u;
             static constexpr uint8_t BT_ICON_Y = {icon_y}u;
             // 8x8-Pixel-Bluetooth-Rune (MSB links)
@@ -837,7 +838,7 @@ def build_oled_draw_block(icon_x: int, icon_y: int) -> str:
                                 color = isRune ? 1u : 0u;
                             }}
                         }}
-                        renderer->drawPixel(
+                        btRenderer->drawPixel(
                             static_cast<uint8_t>(baseX + col),
                             static_cast<uint8_t>(baseY + row),
                             color
@@ -846,7 +847,7 @@ def build_oled_draw_block(icon_x: int, icon_y: int) -> str:
                 }}
             }};
 
-            const uint32_t nowMs = to_ms_since_boot(get_absolute_time());
+            const uint32_t btNowMs = to_ms_since_boot(get_absolute_time());
 
             // 1. 8x8-Bluetooth-Icon oben rechts
             switch (btStatus) {{
@@ -854,16 +855,16 @@ def build_oled_draw_block(icon_x: int, icon_y: int) -> str:
                     drawBtIcon8x8(BT_ICON_X, BT_ICON_Y, true, true);
                     break;
                 case Pico2WBleStatus::CONNECTING:
-                    drawBtIcon8x8(BT_ICON_X, BT_ICON_Y, ((nowMs / 250u) % 2u) == 0u, false);
+                    drawBtIcon8x8(BT_ICON_X, BT_ICON_Y, ((btNowMs / 250u) % 2u) == 0u, false);
                     break;
                 case Pico2WBleStatus::ADVERTISING:
-                    drawBtIcon8x8(BT_ICON_X, BT_ICON_Y, ((nowMs / 500u) % 2u) == 0u, false);
+                    drawBtIcon8x8(BT_ICON_X, BT_ICON_Y, ((btNowMs / 500u) % 2u) == 0u, false);
                     break;
                 case Pico2WBleStatus::RESET_HOLD:
-                    drawBtIcon8x8(BT_ICON_X, BT_ICON_Y, true, ((nowMs / 180u) % 2u) == 0u);
+                    drawBtIcon8x8(BT_ICON_X, BT_ICON_Y, true, ((btNowMs / 180u) % 2u) == 0u);
                     break;
                 case Pico2WBleStatus::RESET_DONE:
-                    drawBtIcon8x8(BT_ICON_X, BT_ICON_Y, true, ((nowMs / 80u) % 2u) == 0u);
+                    drawBtIcon8x8(BT_ICON_X, BT_ICON_Y, true, ((btNowMs / 80u) % 2u) == 0u);
                     break;
                 default:
                     break;
@@ -878,11 +879,11 @@ def build_oled_draw_block(icon_x: int, icon_y: int) -> str:
                     bar.push_back((i < filled) ? '#' : '.');
                 }}
                 bar += "]  ";
-                renderer->drawText(2, 3, "  BT RESET HOLD  ", true);
-                renderer->drawText(2, 4, bar, true);
+                btRenderer->drawText(2, 3, "  BT RESET HOLD  ", true);
+                btRenderer->drawText(2, 4, bar, true);
             }} else if (btStatus == Pico2WBleStatus::RESET_DONE) {{
-                renderer->drawText(2, 3, "   BT PAIRINGS   ", true);
-                renderer->drawText(2, 4, "   GELOESCHT!    ", true);
+                btRenderer->drawText(2, 3, "   BT PAIRINGS   ", true);
+                btRenderer->drawText(2, 4, "   GELOESCHT!    ", true);
             }}
         }}
     }}
@@ -890,8 +891,31 @@ def build_oled_draw_block(icon_x: int, icon_y: int) -> str:
     {OLED_DRAW_END}"""
 
 
+def cmake_uses_plain_link_signature(cmake_text: str) -> bool:
+    """Prueft, ob CMakeLists.txt target_link_libraries ohne PRIVATE/PUBLIC/INTERFACE nutzt."""
+    outside = cmake_text
+    if CMAKE_MARKER_START in cmake_text and CMAKE_MARKER_END in cmake_text:
+        before = cmake_text.split(CMAKE_MARKER_START, 1)[0]
+        after = cmake_text.split(CMAKE_MARKER_END, 1)[1]
+        outside = before + "\n" + after
+
+    pattern = re.compile(
+        r"target_link_libraries\s*\(\s*(?:\$\{PROJECT_NAME\}|GP2040-CE)\s+([^\s\)]+)",
+        flags=re.IGNORECASE,
+    )
+    for match in pattern.finditer(outside):
+        first_arg = match.group(1).upper()
+        if first_arg not in ("PRIVATE", "PUBLIC", "INTERFACE"):
+            return True
+    return False
+
+
 def build_cmake_block(
-    board_dir_rel: str, flash_offset: str, flash_size: int, add_addon_source: bool
+    board_dir_rel: str,
+    flash_offset: str,
+    flash_size: int,
+    add_addon_source: bool,
+    plain_link_sig: bool,
 ) -> str:
     addon_source_block = ""
     if add_addon_source:
@@ -903,6 +927,8 @@ def build_cmake_block(
 
 """
 
+    link_kw = "" if plain_link_sig else " PRIVATE"
+
     return f"""{CMAKE_MARKER_START}
 option(ENABLE_BLUETOOTH "Bluetooth (CYW43439 / BTstack) aktivieren" OFF)
 set(BT_MODE "ble" CACHE STRING "Bluetooth-Modus: ble, classic oder both")
@@ -910,9 +936,9 @@ set(BT_FLASH_BANK_OFFSET "{flash_offset}" CACHE STRING "Flash-Offset fuer BTstac
 set(BT_FLASH_BANK_SIZE "{flash_size}" CACHE STRING "Groesse der BTstack Pairing-Bank in Bytes (2 x 4 KB Sektoren)")
 
 if(PICO_BOARD STREQUAL "pico2_w")
-{addon_source_block}  # Reiner CYW43-Treiber ohne lwIP/WLAN-Stack (CYW43_LWIP=0)
-  target_link_libraries(${{PROJECT_NAME}} PRIVATE
-    pico_cyw43_arch_none
+{addon_source_block}  # CYW43 Background-Treiber ohne lwIP/WLAN-Stack (CYW43_LWIP=0, async_context fuer BTstack)
+  target_link_libraries(${{PROJECT_NAME}}{link_kw}
+    pico_cyw43_arch_threadsafe_background
   )
 
   if(ENABLE_BLUETOOTH)
@@ -931,18 +957,18 @@ if(PICO_BOARD STREQUAL "pico2_w")
       PICO_FLASH_BANK_TOTAL_SIZE=${{BT_FLASH_BANK_SIZE}}
     )
 
-    target_link_libraries(${{PROJECT_NAME}} PRIVATE
+    target_link_libraries(${{PROJECT_NAME}}{link_kw}
       pico_btstack_cyw43
     )
 
     if(BT_MODE STREQUAL "ble" OR BT_MODE STREQUAL "both")
-      target_link_libraries(${{PROJECT_NAME}} PRIVATE pico_btstack_ble)
+      target_link_libraries(${{PROJECT_NAME}}{link_kw} pico_btstack_ble)
     elseif(NOT BT_MODE STREQUAL "classic")
       message(FATAL_ERROR "Ungueltiger BT_MODE='${{BT_MODE}}'. Erlaubt: ble, classic, both.")
     endif()
 
     if(BT_MODE STREQUAL "classic" OR BT_MODE STREQUAL "both")
-      target_link_libraries(${{PROJECT_NAME}} PRIVATE pico_btstack_classic)
+      target_link_libraries(${{PROJECT_NAME}}{link_kw} pico_btstack_classic)
     endif()
 
     set(PICO2W_GATT_FILE "${{CMAKE_CURRENT_LIST_DIR}}/{board_dir_rel}/controller.gatt")
@@ -1177,11 +1203,13 @@ def patch_cmakelists(
 
     original = cmake_path.read_text(encoding="utf-8")
     add_addon_source = include_addon and not cmake_already_globs_addons(original)
+    plain_link_sig = cmake_uses_plain_link_signature(original)
     block = build_cmake_block(
         board_dir_rel=board_dir_rel.replace("\\", "/"),
         flash_offset=flash_offset,
         flash_size=flash_size,
         add_addon_source=add_addon_source,
+        plain_link_sig=plain_link_sig,
     )
     updated, action = replace_or_insert_block(
         text=original,
@@ -1198,7 +1226,8 @@ def patch_cmakelists(
     if not dry_run:
         cmake_path.write_text(updated, encoding="utf-8")
     tag = "DRY-RUN" if dry_run else action
-    print(f"[OK]   {tag}: CMakeLists.txt (BLE-HID-Gamepad, BT Flash-Offset={flash_offset}, Groesse={flash_size} B)")
+    sig_label = "plain" if plain_link_sig else "keyword"
+    print(f"[OK]   {tag}: CMakeLists.txt (BLE-HID, {sig_label}-link, BT Flash-Offset={flash_offset}, Groesse={flash_size} B)")
     return True
 
 
@@ -1228,7 +1257,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--oled-icon-y", type=int, default=0, help="Y-Position (0..56) fuer das 8x8-OLED-Icon (Standard: 0).")
     parser.add_argument("--skip-addon", action="store_true", help="Kein Add-on erzeugen/registrieren.")
     parser.add_argument("--skip-oled", action="store_true", help="Keinen OLED-Status-Patch in ButtonLayoutScreen.cpp anwenden.")
-    parser.add_argument("--skip-lwip-weak", action="store_true", help="Kompatibilitaets-Flag (nicht mehr noetig bei pico_cyw43_arch_none).")
+    parser.add_argument("--skip-lwip-weak", action="store_true", help="Kompatibilitaets-Flag (nicht mehr noetig ohne lwIP).")
     parser.add_argument("--dry-run", action="store_true", help="Zeigt geplante Aenderungen an, ohne Dateien zu schreiben.")
     return parser.parse_args(argv)
 
