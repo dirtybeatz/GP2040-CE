@@ -40,6 +40,13 @@ jobs:
           }
 
 
+          def norm_path(fp: str) -> str:
+              fp = str(fp).replace("\\", "/")
+              while fp.startswith("./"):
+                  fp = fp[2:]
+              return fp
+
+
           def fix_build_core(text: str) -> tuple[str, list[str]]:
               changes: list[str] = []
               lines = text.splitlines()
@@ -128,6 +135,7 @@ jobs:
           )
           raw_out = res.stdout.strip()
           issues = json.loads(raw_out) if raw_out else []
+          print(f"Verbleibende actionlint-Meldungen vor Schritt 2: {len(issues)}")
 
           sc_re = re.compile(r"(SC\d+):[a-z]+:(\d+):(\d+):")
           block_re = re.compile(r"^[ \t]*run:[ \t]*[|>][-+]?[ \t]*(?:#.*)?$")
@@ -137,7 +145,7 @@ jobs:
           for item in issues:
               if item.get("kind") != "shellcheck":
                   continue
-              rel = str(item.get("filepath", "")).lstrip("./")
+              rel = norm_path(item.get("filepath", ""))
               if rel not in TARGET_FILES:
                   continue
               m = sc_re.search(item.get("message", ""))
@@ -158,9 +166,13 @@ jobs:
               if target_idx >= len(lines):
                   continue
 
-              # Bei Zeilenfortsetzung (`\`) an den Anfang des Befehls wandern
-              while target_idx > run_line and lines[target_idx - 1].rstrip().endswith("\\"):
-                  target_idx -= 1
+              # Bei Zeilenfortsetzung (\, |, &&, ||) an den Befehlsanfang wandern
+              while target_idx > run_line:
+                  prev = lines[target_idx - 1].rstrip()
+                  if prev.endswith(("\\", "|", "&&", "||")):
+                      target_idx -= 1
+                  else:
+                      break
 
               per_file[rel][target_idx].add(code)
 
