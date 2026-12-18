@@ -2,8 +2,9 @@
 """
 All-in-One Patcher fuer GP2040-CE (Raspberry Pi Pico 2 W / RP2350):
   1) 16 Makro-Slots, 30 Inputs, 64 KB EEPROM (0x3F0000-0x3FFFFF) & Web-UI
-  2) BLE (BTstack) + WLAN (CYW43) als Core-1 Add-on mit Flash-Bank 0x3EE000
-  3) lwIP __attribute__((weak)) Guards gegen Linker-Konflikte mit TinyUSB-Netzwerk
+  2) BLE (BTstack) + WLAN (CYW43) als Core-1 Add-on (inkl. postprocess/reinit)
+     mit kollisionsfreier BTstack-Flash-Bank auf 0x3EE000
+  3) lwIP __attribute__((weak)) Guards gegen Linker-Konflikte
   4) CMakeLists.txt Patch mit automatischer Plain/Keyword-Signatur-Erkennung
   5) Optionales Patch-05 EEPROM-Pruning (--enable-patch-05)
 """
@@ -156,7 +157,7 @@ def apply_16_macros_patch(
                 for f in folder.rglob(ext):
                     patch_file(f, bump_buffers, f"WebConfig-Buffer>={min_web_buf}")
 
-    # 1.6 Web-UI (www/src) fuer 16 Makro-Slots patchen (wird danach von CMake/Vite gebaut)
+    # 1.6 Web-UI (www/src) fuer 16 Makro-Slots patchen
     www_src = root / "www" / "src"
     if www_src.exists():
         for ui_file in www_src.rglob("*.ts*"):
@@ -205,16 +206,26 @@ def apply_ble_wifi_patch(
     )
     print(f"[PATCH] Erstellt: {wifi_hdr} (WLAN konfiguriert: {bool(wifi_cfg)})")
 
-    # 2.2 headers/btstack_config.h
+    # 2.2 headers/btstack_config.h (mit #ifndef-Guards gegen SDK-CLI-Defines)
     btstack_hdr = root / "headers" / "btstack_config.h"
     btstack_hdr.write_text(
         "#ifndef GP2040_BTSTACK_CONFIG_H_\n"
         "#define GP2040_BTSTACK_CONFIG_H_\n\n"
-        "#define ENABLE_BLE\n"
-        "#define ENABLE_LE_PERIPHERAL\n"
-        "#define ENABLE_LOG_ERROR\n"
-        "#define ENABLE_SOFTWARE_AES128\n"
-        "#define ENABLE_MICRO_ECC_FOR_LE_SECURE_CONNECTIONS\n\n"
+        "#ifndef ENABLE_BLE\n"
+        "#define ENABLE_BLE 1\n"
+        "#endif\n"
+        "#ifndef ENABLE_LE_PERIPHERAL\n"
+        "#define ENABLE_LE_PERIPHERAL 1\n"
+        "#endif\n"
+        "#ifndef ENABLE_LOG_ERROR\n"
+        "#define ENABLE_LOG_ERROR 1\n"
+        "#endif\n"
+        "#ifndef ENABLE_SOFTWARE_AES128\n"
+        "#define ENABLE_SOFTWARE_AES128 1\n"
+        "#endif\n"
+        "#ifndef ENABLE_MICRO_ECC_FOR_LE_SECURE_CONNECTIONS\n"
+        "#define ENABLE_MICRO_ECC_FOR_LE_SECURE_CONNECTIONS 1\n"
+        "#endif\n\n"
         "#define HCI_OUTGOING_PRE_BUFFER_SIZE 4\n"
         "#define HCI_ACL_PAYLOAD_SIZE (1691 + 4)\n"
         "#define HCI_ACL_CHUNK_SIZE_ALIGNMENT 4\n"
@@ -243,13 +254,14 @@ def apply_ble_wifi_patch(
     )
     print(f"[PATCH] Erstellt: {btstack_hdr}")
 
-    # 2.3 Core-1 Add-on (headers/addons/ble_wifi.h & src/addons/ble_wifi.cpp)
+    # 2.3 Core-1 Add-on (vollstaendige GPAddon-Schnittstelle inkl. postprocess & reinit)
     addon_h = root / "headers" / "addons" / "ble_wifi.h"
     addon_h.write_text(
         "#ifndef GP2040_BLE_WIFI_ADDON_H_\n"
         "#define GP2040_BLE_WIFI_ADDON_H_\n\n"
         "#include \"gpaddon.h\"\n"
-        "#include <cstdint>\n\n"
+        "#include <cstdint>\n"
+        "#include <string>\n\n"
         "#define BleWifiName \"BleWifi\"\n\n"
         "class BleWifiAddon : public GPAddon {\n"
         "public:\n"
@@ -257,6 +269,8 @@ def apply_ble_wifi_patch(
         "    void setup() override;\n"
         "    void preprocess() override {}\n"
         "    void process() override;\n"
+        "    void postprocess(bool isSent) override { (void)isSent; }\n"
+        "    void reinit() override {}\n"
         "    std::string name() override { return BleWifiName; }\n"
         "private:\n"
         "    bool cyw43Ready = false;\n"
@@ -368,22 +382,22 @@ def apply_ble_wifi_patch(
     patch_file(root / "src" / "gp2040aux.cpp", register_aux, "Core-1 BleWifiAddon")
 
     # 2.5 lwIP-Symbol-Konflikte als __attribute__((weak)) markieren
-    net_dir = root / "lib" / "networking"
-    if net_dir.exists():
-        weak_syms = ("sys_now", "lwip_init", "sys_check_timeouts")
+    weak_syms = ("sys_now", "lwip_init", "sys_check_timeouts")
 
-        def add_weak_guards(txt: str) -> str:
-            for sym in weak_syms:
-                pattern = (
-                    rf"(?m)^(?!.*__attribute__\(\(weak\)\))"
-                    rf"(\s*(?:uint32_t|u32_t|void)\s+{sym}\s*\([^;]*\)\s*\{{)"
-                )
-                txt = re.sub(pattern, r"__attribute__((weak)) \1", txt)
-            return txt
+    def add_weak_guards(txt: str) -> str:
+        for sym in weak_syms:
+            pattern = (
+                rf"(?m)^(?!.*__attribute__\(\(weak\)\))"
+                rf"(\s*(?:uint32_t|u32_t|void)\s+{sym}\s*\([^;]*\)\s*\{{)"
+            )
+            txt = re.sub(pattern, r"__attribute__((weak)) \1", txt)
+        return txt
 
-        for ext in ("*.c", "*.cpp"):
-            for f in net_dir.rglob(ext):
-                patch_file(f, add_weak_guards, "lwIP weak-Guard")
+    for net_dir in (root / "lib" / "networking", root / "lib" / "lwip-port"):
+        if net_dir.exists():
+            for ext in ("*.c", "*.cpp"):
+                for f in net_dir.rglob(ext):
+                    patch_file(f, add_weak_guards, "lwIP weak-Guard")
 
 
 # ---------------------------------------------------------------------------
@@ -399,8 +413,7 @@ def detect_plain_tll(cmake_txt: str, target_names: set[str]) -> bool:
         body = re.sub(r"#[^\n]*", "", m.group(2)).strip()
         if not body:
             continue
-        first_token = body.split()[0]
-        if first_token not in ("PRIVATE", "PUBLIC", "INTERFACE"):
+        if body.split()[0] not in ("PRIVATE", "PUBLIC", "INTERFACE"):
             return True
     return False
 
@@ -413,7 +426,7 @@ def apply_cmake_patch(root: pathlib.Path, flash_offset: str, eeprom_bytes: int) 
 
     txt = cmake_file.read_text(encoding="utf-8", errors="ignore")
 
-    # Eventuell vorhandenen frueheren Block dieses Skripts sauber entfernen (Idempotenz)
+    # Vorherigen Block dieses Skripts sauber entfernen (Idempotenz)
     txt = re.sub(
         rf"\n?{re.escape(CMAKE_MARKER_START)}.*?{re.escape(CMAKE_MARKER_END)}\n?",
         "\n",
@@ -430,7 +443,7 @@ def apply_cmake_patch(root: pathlib.Path, flash_offset: str, eeprom_bytes: int) 
     sig_mode = "PLAIN (ohne PRIVATE/PUBLIC)" if use_plain else "KEYWORD (mit PRIVATE)"
     print(f"[CMake] Target='{target_name}' | Erkannte Signatur: {sig_mode}")
 
-    # Sicherheitsnetz: Falls ein alter manueller Patch noch ein widerspruechliches Keyword enthaelt
+    # Sicherheitsnetz: eventuell vorhandene widerspruechliche Keywords bereinigen
     if use_plain:
         for tgt in candidate_targets:
             txt = re.sub(
@@ -442,13 +455,14 @@ def apply_cmake_patch(root: pathlib.Path, flash_offset: str, eeprom_bytes: int) 
     block = f"""
 {CMAKE_MARKER_START}
 option(ENABLE_BLUETOOTH "Enable BLE + CYW43 Wi-Fi support on Pico 2 W" OFF)
+set(PICO_FLASH_BANK_STORAGE_OFFSET "{flash_offset}" CACHE STRING "BTstack TLV flash bank offset below EEPROM")
 if(ENABLE_BLUETOOTH AND PICO_BOARD STREQUAL "pico2_w")
     target_sources({target_name} PRIVATE src/addons/ble_wifi.cpp)
     target_include_directories({target_name} PRIVATE ${{CMAKE_CURRENT_LIST_DIR}}/headers)
     target_compile_definitions({target_name} PRIVATE
         ENABLE_BLUETOOTH=1
         PICO_CYW43_SUPPORTED=1
-        PICO_FLASH_BANK_STORAGE_OFFSET={flash_offset}
+        PICO_FLASH_BANK_STORAGE_OFFSET=${{PICO_FLASH_BANK_STORAGE_OFFSET}}
         CYW43_LWIP=1
         EEPROM_SIZE={eeprom_bytes}
     )
