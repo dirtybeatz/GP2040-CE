@@ -28,9 +28,12 @@ jobs:
             python3 scripts/fix_workflow_shellcheck.py --dry-run
           else
             python3 scripts/fix_workflow_shellcheck.py
+            echo "--- Geaenderte Dateien ---"
+            git diff --stat -- .github/workflows/
           fi
 
       - name: Aenderungen mit actionlint verifizieren
+        if: ${{ !inputs.dry_run }}
         shell: bash
         run: |
           mkdir -p /tmp/actionlint-bin
