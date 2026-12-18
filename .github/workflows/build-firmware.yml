@@ -16,14 +16,13 @@ on:
           - "Pico2W"
 
       macro_tier:
-        description: "Web-UI Makro-Slots (auto = 10 auf RP2040, 16 auf Pico 2 W)"
+        description: "Web-UI Makro-Slots (auto = 8 mit 20 Zeilen auf RP2040, 16 auf Pico 2 W)"
         type: choice
         required: true
         default: "auto"
         options:
           - "auto"
           - "8"
-          - "10"
           - "16"
 
       enable_combo_banks:
@@ -42,12 +41,11 @@ on:
         default: true
 
       pico2w_wireless:
-        description: "Pico 2 W Funk-Profil (nur für Pico2W)"
+        description: "Pico 2 W Bluetooth-Profil (nur für Pico2W)"
         type: choice
         required: true
-        default: "ble+wlan"
+        default: "ble-only"
         options:
-          - "ble+wlan"
           - "ble-only"
           - "usb-only"
 
@@ -108,8 +106,8 @@ jobs:
                   "label": "Flatbox-Ultra",
                   "slug": "flatbox-ultra",
                   "arch": "rp2040",
-                  "default_macros": 10,
-                  "max_macros": 10,
+                  "default_macros": 8,
+                  "max_macros": 8,
                   "side_swap_trigger": "SLIDER_PIN",
                   "side_swap_pin": 8,
               },
@@ -118,8 +116,8 @@ jobs:
                   "label": "Haute42-S16",
                   "slug": "haute42-s16",
                   "arch": "rp2040",
-                  "default_macros": 10,
-                  "max_macros": 10,
+                  "default_macros": 8,
+                  "max_macros": 8,
                   "side_swap_trigger": "GPIO_PIN",
                   "side_swap_pin": 27,
               },
@@ -170,38 +168,31 @@ jobs:
 
               # Makro-Patch & EEPROM-Parameter exakt auf _build-core.yml abbilden
               enable_8_macros = macros == 8
-              max_macro_inputs = "30" if macros >= 16 else ("16" if macros == 10 else "20")
+              max_macro_inputs = "30" if macros >= 16 else "20"
               eeprom_limit = "65536" if macros >= 16 else "32768"
               min_webconfig_buffer = "65536" if macros >= 16 else "32768"
 
               patch_cmds = []
-              if macros == 10:
-                  patch_cmds.append(
-                      f"MAX_MACROS=10 MAX_MACRO_INPUTS={max_macro_inputs} python3 scripts/patch_10_macros.py"
-                  )
-              elif macros >= 16:
+              if macros >= 16:
                   patch_cmds.append(
                       f"MAX_MACROS={macros} MAX_MACRO_INPUTS={max_macro_inputs} EEPROM_SIZE_BYTES={eeprom_limit} python3 scripts/patch_16_macros.py"
                   )
 
-              # Architektur-, SDK- & Funk-Parameter
+              # Architektur-, SDK- & Bluetooth-Parameter (ohne WLAN)
               if is_rp2350:
                   pico_sdk_tag = "2.3.1"
                   arm_toolchain_version = "15.3.Rel1"
                   cmake_parts = ["-DPICO_BOARD=pico2_w", "-DPICO_PLATFORM=rp2350-arm-s"]
-                  if wireless != "usb-only":
+                  if wireless == "ble-only":
                       cmake_parts.append("-DENABLE_BLUETOOTH=ON")
                       patch_cmds.append("python3 scripts/patch_ble_wifi.py --flash-offset 0x3EE000")
                   extra_cmake_args = " ".join(cmake_parts)
-                  wireless_slug = wireless.replace("+", "-")
-                  release_prefix = f"{cfg['slug']}-{macros}macros-{wireless_slug}"
-                  inject_wifi_secrets = wireless == "ble+wlan"
+                  release_prefix = f"{cfg['slug']}-{macros}macros-{wireless}"
               else:
                   pico_sdk_tag = ""
                   arm_toolchain_version = "13.2.rel1"
                   extra_cmake_args = ""
                   release_prefix = f"{cfg['slug']}-{macros}macros"
-                  inject_wifi_secrets = False
 
               if raw_suffix:
                   release_prefix = f"{release_prefix}-{raw_suffix}"
@@ -225,7 +216,7 @@ jobs:
                   "enable_hardcoded_banks": combo_banks and not is_rp2350,
                   "enable_oled_bank_status": combo_banks and not is_rp2350,
                   "enable_patch_05": not is_rp2350,
-                  "prune_splash_image": (macros == 10 and not is_rp2350),
+                  "prune_splash_image": False,
                   "enable_patch_07_ddi_gusb": usb_host_ddi,
                   "custom_patch_command": " && ".join(patch_cmds),
                   "pico_sdk_tag": pico_sdk_tag,
@@ -235,7 +226,6 @@ jobs:
                   "enable_side_swap": has_side_swap,
                   "side_swap_trigger": cfg["side_swap_trigger"],
                   "side_swap_gpio_pin": str(max(0, cfg["side_swap_pin"])),
-                  "inject_wifi_secrets": inject_wifi_secrets,
               })
 
           matrix_json = json.dumps({"include": targets}, separators=(",", ":"))
@@ -292,7 +282,4 @@ jobs:
       side_swap_trigger: ${{ matrix.side_swap_trigger }}
       side_swap_gpio_pin: ${{ matrix.side_swap_gpio_pin }}
       side_swap_oled_mode: "bottom-right"
-      inject_wifi_secrets: ${{ matrix.inject_wifi_secrets }}
-    secrets:
-      WIFI_SSID: ${{ secrets.WIFI_SSID }}
-      WIFI_PASSWORD: ${{ secrets.WIFI_PASSWORD }}
+      inject_wifi_secrets: false
