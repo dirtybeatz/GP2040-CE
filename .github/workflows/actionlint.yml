@@ -14,18 +14,29 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: actionlint-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   actionlint:
     runs-on: ubuntu-latest
     steps:
       - name: Repository auschecken
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
-      - name: actionlint herunterladen
-        id: get_actionlint
+      - name: actionlint installieren (gepinnte Version)
         shell: bash
-        run: bash <(curl -sSL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash)
+        env:
+          ACTIONLINT_VERSION: "v1.7.7"
+        run: |
+          go install "github.com/rhysd/actionlint/cmd/actionlint@${ACTIONLINT_VERSION}"
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
       - name: Workflow-Dateien prüfen
         shell: bash
-        run: ${{ steps.get_actionlint.outputs.executable }} -color
+        run: |
+          actionlint -version
+          actionlint -color
