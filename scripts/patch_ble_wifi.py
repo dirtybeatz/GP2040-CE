@@ -11,7 +11,7 @@ Aufgaben (alle Schritte sind idempotent):
      sowie OLED-Status-API und registriert es in src/gp2040aux.cpp.
   4. Patcht optional src/display/ui/screens/ButtonLayoutScreen.cpp fuer ein 8x8-Pixel-Bluetooth-Icon
      oben rechts (x=120, y=0) und das Pairing-Reset-Popup auf dem 128x64-OLED.
-  5. Fuegt den CMake-Block fuer CYW43 (pico_cyw43_arch_threadsafe_background, ohne lwIP/WLAN) +
+  5. Fuegt den CMake-Block fuer CYW43 (pico_cyw43_arch_none, CYW43_LWIP=0 ohne WLAN-Stack) +
      BTstack inkl. sicherem Flash-Offset (Standard: 0x3EE000) in CMakeLists.txt ein.
 """
 
@@ -936,9 +936,9 @@ set(BT_FLASH_BANK_OFFSET "{flash_offset}" CACHE STRING "Flash-Offset fuer BTstac
 set(BT_FLASH_BANK_SIZE "{flash_size}" CACHE STRING "Groesse der BTstack Pairing-Bank in Bytes (2 x 4 KB Sektoren)")
 
 if(PICO_BOARD STREQUAL "pico2_w")
-{addon_source_block}  # CYW43 Background-Treiber ohne lwIP/WLAN-Stack (CYW43_LWIP=0, async_context fuer BTstack)
+{addon_source_block}  # Reiner CYW43-Treiber ohne lwIP/WLAN-Stack (setzt CYW43_LWIP=0, inkl. async_context fuer BTstack)
   target_link_libraries(${{PROJECT_NAME}}{link_kw}
-    pico_cyw43_arch_threadsafe_background
+    pico_cyw43_arch_none
   )
 
   if(ENABLE_BLUETOOTH)
@@ -1227,7 +1227,7 @@ def patch_cmakelists(
         cmake_path.write_text(updated, encoding="utf-8")
     tag = "DRY-RUN" if dry_run else action
     sig_label = "plain" if plain_link_sig else "keyword"
-    print(f"[OK]   {tag}: CMakeLists.txt (BLE-HID, {sig_label}-link, BT Flash-Offset={flash_offset}, Groesse={flash_size} B)")
+    print(f"[OK]   {tag}: CMakeLists.txt (BLE-HID, {sig_label}-link, pico_cyw43_arch_none, BT Flash-Offset={flash_offset}, Groesse={flash_size} B)")
     return True
 
 
