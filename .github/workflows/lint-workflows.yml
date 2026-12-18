@@ -1,0 +1,40 @@
+name: Lint Workflows & Patch Scripts
+
+on:
+  push:
+    paths:
+      - ".github/workflows/**"
+      - "scripts/**"
+  pull_request:
+    paths:
+      - ".github/workflows/**"
+      - "scripts/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lint-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: actionlint & Python Syntax
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Python-Patch-Skripte prüfen
+        run: |
+          shopt -s nullglob
+          files=(scripts/*.py)
+          if [ ${#files[@]} -gt 0 ]; then
+            python3 -m py_compile "${files[@]}"
+            echo "OK: ${#files[@]} Python-Skripte syntaktisch gültig."
+          fi
+
+      - name: actionlint installieren und ausführen
+        run: |
+          bash <(curl -sSL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash)
+          ./actionlint -color
