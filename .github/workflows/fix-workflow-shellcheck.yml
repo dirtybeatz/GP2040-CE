@@ -1,7 +1,7 @@
 name: Fix Workflow ShellCheck (All-in-One)
 
 on:
-  workflow_dispatch:
+  workflow_dispatch: {}
 
 permissions:
   contents: write
@@ -236,9 +236,14 @@ jobs:
             .github/workflows/sync-gist.yml
 
       - name: Direkt pushen (nur wenn WORKFLOW_PAT gesetzt ist)
-        if: ${{ secrets.WORKFLOW_PAT != '' }}
         shell: bash
+        env:
+          WORKFLOW_PAT: ${{ secrets.WORKFLOW_PAT }}
         run: |
+          if [ -z "${WORKFLOW_PAT:-}" ]; then
+            echo "Kein WORKFLOW_PAT gesetzt – Push uebersprungen (Dateien liegen im Artifact 'fixed-workflows')."
+            exit 0
+          fi
           if [ -n "$(git status --porcelain -- .github/workflows/)" ]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
