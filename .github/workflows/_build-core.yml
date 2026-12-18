@@ -172,6 +172,7 @@ jobs:
       matrix: ${{ steps.resolve-config.outputs.matrix }}
       boards_csv: ${{ steps.resolve-config.outputs.boards_csv }}
       config: ${{ steps.resolve-config.outputs.config }}
+      artifact_scope: ${{ steps.resolve-config.outputs.artifact_scope }}
       arm_cache_key: ${{ steps.cache-meta.outputs.arm_cache_key }}
       arm_toolchain_url: ${{ steps.cache-meta.outputs.arm_toolchain_url }}
       arm_toolchain_resolved: ${{ steps.cache-meta.outputs.arm_toolchain_resolved }}
@@ -221,6 +222,7 @@ jobs:
           python3 - <<'PY'
           import json
           import os
+          import re
           import sys
           from pathlib import Path
 
@@ -391,18 +393,23 @@ jobs:
               ]
           }
 
+          scope_raw = cfg.get("release_prefix") or ("all-presets" if len(boards) > 3 else "-".join(boards))
+          artifact_scope = re.sub(r"[^a-zA-Z0-9._-]+", "-", scope_raw).strip("-")[:48] or "default"
+
           matrix_json = json.dumps(matrix_obj, separators=(",", ":"))
           cfg_json = json.dumps(cfg, separators=(",", ":"))
           boards_csv = ", ".join(boards)
 
           print(f"Aktives Profil: {cfg['profile_name']} ({cfg['profile_file'] or 'direkte Inputs'})")
           print(f"Geplante Boards ({len(boards)}): {boards_csv}")
+          print(f"Artifact-Scope: {artifact_scope}")
           print(f"Patch 07 (DDI + Gamepad USB Host / Board-Pin): {cfg['enable_patch_07_ddi_gusb']}")
 
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
               fh.write(f"matrix={matrix_json}\n")
               fh.write(f"boards_csv={boards_csv}\n")
               fh.write(f"config={cfg_json}\n")
+              fh.write(f"artifact_scope={artifact_scope}\n")
               fh.write(f"pico_sdk_tag={cfg['pico_sdk_tag']}\n")
               fh.write(f"arm_toolchain_version={cfg['arm_toolchain_version']}\n")
           PY
@@ -851,7 +858,7 @@ jobs:
       - name: Firmware-Artifact hochladen (.uf2 + EEPROM-Metadaten)
         uses: actions/upload-artifact@v4
         with:
-          name: GP2040-CE-${{ env.ARTIFACT_BOARD }}-Modular
+          name: GP2040-CE-${{ needs.prepare-matrix.outputs.artifact_scope }}-${{ env.ARTIFACT_BOARD }}-Modular
           path: |
             release_out/*.uf2
             release_out/eeprom_*.json
@@ -869,7 +876,7 @@ jobs:
       - name: Alle Matrix-Artifacts einsammeln
         uses: actions/download-artifact@v4
         with:
-          pattern: GP2040-CE-*-Modular
+          pattern: GP2040-CE-${{ needs.prepare-matrix.outputs.artifact_scope }}-*-Modular
           path: downloaded_artifacts
           merge-multiple: false
 
