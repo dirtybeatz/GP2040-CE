@@ -439,21 +439,26 @@ def patch_input_macro(root: Path, dry_run: bool) -> bool:
         else:
             text = f"{inc_block}\n\n{text}"
 
-    # 2. InputMacro::process() finden
-    proc_match = re.search(r"void\s+InputMacro::process\s*\(\s*\)\s*\{", text)
+    # 2. InputMacro::preprocess() oder InputMacro::process() finden (inkl. Zeilenumbruch vor '{')
+    proc_match = re.search(r"void\s+InputMacro::(preprocess|process)\s*\(\s*\)\s*\{", text)
     if not proc_match:
-        print("[FEHLER] InputMacro::process() in src/addons/input_macro.cpp nicht gefunden.", file=sys.stderr)
+        print(
+            "[FEHLER] Weder InputMacro::preprocess() noch InputMacro::process() "
+            "in src/addons/input_macro.cpp gefunden.",
+            file=sys.stderr,
+        )
         return False
 
+    hook_fn = proc_match.group(1)
     open_brace = proc_match.end() - 1
     close_brace = find_matching_brace(text, open_brace)
     if close_brace == -1:
-        print("[FEHLER] Ende von InputMacro::process() nicht erkannt.", file=sys.stderr)
+        print(f"[FEHLER] Ende von InputMacro::{hook_fn}() nicht erkannt.", file=sys.stderr)
         return False
 
     proc_body = text[open_brace + 1 : close_brace]
 
-    # 2a. SideSwap::update(...) am Anfang von InputMacro::process() einhaengen
+    # 2a. SideSwap::update(...) am Anfang von preprocess()/process() einhaengen
     upd_block = (
         f"    {UPD_START}\n"
         f"    SideSwap::update(Storage::getInstance().GetGamepad());\n"
@@ -467,19 +472,13 @@ def patch_input_macro(root: Path, dry_run: bool) -> bool:
         stripped_body = proc_body.lstrip("\r\n")
         proc_body = f"\n{upd_block}\n{stripped_body}"
 
-    # 2b. Alle lesenden .buttonMask / ->buttonMask Zugriffe in InputMacro::process() spiegeln
-    proc_body, wrapped_count = wrap_button_mask_reads(proc_body)
-
     text = text[: open_brace + 1] + proc_body + text[close_brace:]
 
-    # Fallback: Falls buttonMask nur in Hilfsfunktionen ausserhalb von process() liegt
-    already_mirrored = "SideSwap::mirrorMacroMask(" in text
-    if not already_mirrored:
-        text, fallback_count = wrap_button_mask_reads(text)
-        wrapped_count += fallback_count
-        already_mirrored = "SideSwap::mirrorMacroMask(" in text
+    # 2b. Alle lesenden .buttonMask / ->buttonMask Zugriffe in input_macro.cpp spiegeln
+    #     (greift z. B. in InputMacro::runCurrentMacro() auf macroInput.buttonMask)
+    text, wrapped_count = wrap_button_mask_reads(text)
 
-    if not already_mirrored:
+    if "SideSwap::mirrorMacroMask(" not in text:
         print(
             "[WARN] Kein .buttonMask-Zugriff in src/addons/input_macro.cpp gefunden - "
             "Makro-Spiegelung bitte pruefen."
@@ -492,7 +491,10 @@ def patch_input_macro(root: Path, dry_run: bool) -> bool:
     if not dry_run:
         macro_file.write_text(text, encoding="utf-8")
     tag = "DRY-RUN" if dry_run else "Gepatcht"
-    print(f"[OK]   {tag}: src/addons/input_macro.cpp (SideSwap::update + {wrapped_count} neue Mirror-Stellen)")
+    print(
+        f"[OK]   {tag}: src/addons/input_macro.cpp "
+        f"(Hook: InputMacro::{hook_fn}(), {wrapped_count} neue Mirror-Stellen)"
+    )
     return True
 
 
