@@ -1,0 +1,1050 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GP2040-CE Live-Input-Tester · 60 FPS Frame-Monitor</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --bg-elev: #111827;
+      --panel: #151e2e;
+      --panel-hover: #1b273d;
+      --border: #26344d;
+      --text: #e5edf8;
+      --muted: #93a6c2;
+      --accent: #38bdf8;
+      --green: #10b981;
+      --amber: #f59e0b;
+      --purple: #a78bfa;
+      --red: #f87171;
+      --radius: 12px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: var(--sans);
+      background: radial-gradient(circle at top right, #132038 0%, var(--bg) 52%);
+      color: var(--text);
+      line-height: 1.45;
+      padding: 20px 16px 48px;
+    }
+
+    .wrap { max-width: 1120px; margin: 0 auto; }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 16px;
+    }
+
+    .brand h1 { margin: 0; font-size: 21px; letter-spacing: -0.01em; }
+    .brand .sub { margin-top: 4px; font-size: 13px; color: var(--muted); }
+
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+    .pill, .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      font-weight: 600;
+      font-family: inherit;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--text);
+      text-decoration: none;
+      cursor: pointer;
+      transition: border-color .15s, background .15s;
+    }
+    .pill { border-radius: 999px; cursor: default; }
+    a.pill { cursor: pointer; }
+    a.pill:hover, .btn:hover { border-color: var(--accent); background: var(--panel-hover); }
+    .btn.primary { background: #1d4ed8; border-color: #2563eb; color: #fff; }
+    .btn.primary:hover { background: #2563eb; }
+    .btn.active { background: rgba(56, 189, 248, 0.16); border-color: var(--accent); color: var(--accent); }
+    .btn.danger { border-color: rgba(248, 113, 113, 0.45); color: #fca5a5; }
+    .btn.danger:hover { background: rgba(248, 113, 113, 0.15); border-color: var(--red); }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+    .dot.ok { background: var(--green); box-shadow: 0 0 8px rgba(16, 185, 129, .8); }
+    .dot.warn { background: var(--amber); }
+
+    .bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 14px;
+      border-radius: var(--radius);
+      background: var(--panel);
+      border: 1px solid var(--border);
+      margin-bottom: 16px;
+    }
+
+    .bar-group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+    select, input[type="number"] {
+      background: var(--bg-elev);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 6px 10px;
+      font-size: 12.5px;
+      font-family: inherit;
+    }
+
+    .chip {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+    .chip.ok { border-color: rgba(16, 185, 129, .5); color: #6ee7b7; }
+    .chip.warn { border-color: rgba(245, 158, 11, .5); color: #fcd34d; }
+    .chip.err { border-color: rgba(248, 113, 113, .55); color: #fca5a5; }
+
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1.35fr 0.95fr;
+      gap: 16px;
+      align-items: start;
+    }
+
+    @media (max-width: 900px) {
+      .main-grid { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+
+    .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .card h2 {
+      margin: 0;
+      font-size: 14px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+    }
+
+    .hitbox-stage {
+      background: linear-gradient(180deg, #0d131f 0%, #090d16 100%);
+      border: 1px solid #223049;
+      border-radius: 14px;
+      padding: 18px 14px 16px;
+      position: relative;
+      user-select: none;
+    }
+
+    .aux-row {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+
+    .aux-btn {
+      min-width: 64px;
+      padding: 5px 9px;
+      border-radius: 999px;
+      background: #141d2e;
+      border: 1.5px solid #2c3c59;
+      color: var(--muted);
+      font-size: 11px;
+      font-family: var(--mono);
+      text-align: center;
+      transition: transform .05s, background .05s, border-color .05s, box-shadow .05s;
+    }
+    .aux-btn.pressed {
+      background: rgba(167, 139, 250, 0.25);
+      border-color: var(--purple);
+      color: #fff;
+      box-shadow: 0 0 12px rgba(167, 139, 250, .6);
+      transform: translateY(1px);
+    }
+
+    .deck-layout {
+      display: grid;
+      grid-template-columns: 1fr 1.25fr;
+      gap: 16px;
+      align-items: center;
+    }
+
+    @media (max-width: 640px) {
+      .deck-layout { grid-template-columns: 1fr; }
+    }
+
+    .dir-cluster {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .dir-top {
+      display: flex;
+      gap: 10px;
+      align-items: flex-end;
+    }
+
+    .dir-thumb {
+      display: flex;
+      justify-content: flex-end;
+      width: 100%;
+      padding-right: 12px;
+    }
+
+    .action-cluster {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      justify-items: center;
+    }
+
+    .key-btn {
+      width: 62px;
+      height: 62px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #22304a, #121a29);
+      border: 2px solid #334666;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      color: var(--text);
+      box-shadow: inset 0 2px 4px rgba(255,255,255,.06), 0 4px 10px rgba(0,0,0,.45);
+      transition: transform .04s, border-color .04s, box-shadow .04s, background .04s;
+    }
+
+    .key-btn.thumb {
+      width: 72px;
+      height: 72px;
+      border-color: #3f5880;
+    }
+
+    .key-btn .k-main { font-size: 14px; font-weight: 700; line-height: 1.1; }
+    .key-btn .k-sub { font-size: 10px; font-family: var(--mono); color: var(--muted); margin-top: 2px; }
+
+    .key-btn.dir.pressed {
+      background: radial-gradient(circle at 35% 30%, #38bdf8, #0284c7);
+      border-color: #bae6fd;
+      color: #06131f;
+      box-shadow: 0 0 18px rgba(56, 189, 248, .8);
+      transform: translateY(2px) scale(0.97);
+    }
+    .key-btn.dir.pressed .k-sub { color: #082f49; }
+
+    .key-btn.act.pressed {
+      background: radial-gradient(circle at 35% 30%, #34d399, #059669);
+      border-color: #a7f3d0;
+      color: #041c13;
+      box-shadow: 0 0 18px rgba(16, 185, 129, .8);
+      transform: translateY(2px) scale(0.97);
+    }
+    .key-btn.act.pressed .k-sub { color: #064e3b; }
+
+    .dir-readout {
+      margin-top: 16px;
+      padding-top: 12px;
+      border-top: 1px solid #1e2a40;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 12.5px;
+    }
+
+    .numpad-box {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--mono);
+    }
+    .numpad-big {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 36px;
+      height: 36px;
+      border-radius: 8px;
+      background: #132036;
+      border: 1px solid var(--accent);
+      color: var(--accent);
+      font-size: 18px;
+      font-weight: 800;
+    }
+
+    .history-wrap {
+      background: #0a0e16;
+      border: 1px solid #222e45;
+      border-radius: 10px;
+      height: 440px;
+      overflow-y: auto;
+      font-family: var(--mono);
+      font-size: 12.5px;
+    }
+
+    .hist-row {
+      display: grid;
+      grid-template-columns: 44px 1fr 98px 54px;
+      gap: 8px;
+      align-items: center;
+      padding: 6px 10px;
+      border-bottom: 1px solid #151e2e;
+    }
+    .hist-row:first-child { background: rgba(56, 189, 248, 0.08); }
+    .hist-row.neutral { opacity: 0.6; }
+
+    .hist-dir {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: #162135;
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    .hist-btns { display: flex; flex-wrap: wrap; gap: 4px; }
+    .h-tag {
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: rgba(16, 185, 129, 0.18);
+      border: 1px solid rgba(16, 185, 129, 0.45);
+      color: #6ee7b7;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .h-tag.aux {
+      background: rgba(167, 139, 250, 0.18);
+      border-color: rgba(167, 139, 250, 0.45);
+      color: #ddd6fe;
+    }
+
+    .hist-frames {
+      text-align: right;
+      color: #fcd34d;
+      font-weight: 700;
+    }
+    .hist-ms {
+      text-align: right;
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .raw-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+      gap: 6px;
+      font-family: var(--mono);
+      font-size: 11px;
+    }
+    .raw-cell {
+      padding: 5px 6px;
+      border-radius: 6px;
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      color: var(--muted);
+    }
+    .raw-cell.on {
+      background: rgba(56, 189, 248, 0.16);
+      border-color: var(--accent);
+      color: #fff;
+      font-weight: 700;
+    }
+
+    .axes-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .export-box {
+      width: 100%;
+      margin-top: 10px;
+      background: #090d14;
+      color: #a5f3fc;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      min-height: 110px;
+      display: none;
+    }
+    .export-box.show { display: block; }
+
+    .note { font-size: 12px; color: var(--muted); margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <h1>GP2040-CE Live-Input-Tester</h1>
+        <div class="sub">Browser Gamepad API · 60-FPS Frame-Timing (16.666 ms) · SOCD &amp; P1/P2 Side-Swap Check · 0 externe Abhängigkeiten</div>
+      </div>
+      <div class="actions">
+        <a class="pill" href="./index.html">&larr; Tools Hub</a>
+        <span id="connPill" class="pill">
+          <span id="connDot" class="dot warn"></span>
+          <span id="connText">Warte auf Tastendruck am Controller…</span>
+        </span>
+      </div>
+    </header>
+
+    <section class="bar">
+      <div class="bar-group">
+        <label for="padSelect" style="font-size:12px;color:var(--muted);">Controller:</label>
+        <select id="padSelect">
+          <option value="">Kein Gamepad erkannt (Taste drücken)</option>
+        </select>
+
+        <label for="notationSelect" style="font-size:12px;color:var(--muted);">Notation:</label>
+        <select id="notationSelect">
+          <option value="mk">MK11 / Fighting (1-4 + B/F/D/U)</option>
+          <option value="gp2040">GP2040-CE (B1-B4 / L1-R2)</option>
+          <option value="ps">PlayStation (✕ ○ □ △)</option>
+          <option value="xbox">Xbox / XInput (A B X Y)</option>
+        </select>
+
+        <button id="sideToggle" class="btn" type="button" title="Spiegelt nur die Anzeige (P1/P2), um Hardware-Side-Swap gegenzuprüfen">Seite: P1 (Links→Rechts)</button>
+      </div>
+      <div class="bar-group">
+        <span id="pollChip" class="chip">Poll: -- Hz</span>
+        <span id="mappingChip" class="chip">Mapping: -</span>
+        <span id="socdChip" class="chip ok">SOCD: Sauber</span>
+      </div>
+    </section>
+
+    <div class="main-grid">
+      <div>
+        <section class="card">
+          <div class="card-head">
+            <h2>Leverless / Hitbox Live-Ansicht</h2>
+            <div class="bar-group">
+              <span id="activeCountChip" class="chip">Aktiv: 0</span>
+              <button id="swapCheckBtn" class="btn" type="button">Side-Swap-Test</button>
+            </div>
+          </div>
+
+          <div class="hitbox-stage">
+            <div class="aux-row">
+              <div class="aux-btn" data-b="8">S1 / Sel</div>
+              <div class="aux-btn" data-b="9">S2 / St</div>
+              <div class="aux-btn" data-b="16">A1 / Home</div>
+              <div class="aux-btn" data-b="17">A2 / TP</div>
+              <div class="aux-btn" data-b="10">L3</div>
+              <div class="aux-btn" data-b="11">R3</div>
+            </div>
+
+            <div class="deck-layout">
+              <div class="dir-cluster">
+                <div class="dir-top">
+                  <div class="key-btn dir" data-dir="left">
+                    <span class="k-main">&larr;</span>
+                    <span class="k-sub">LEFT</span>
+                  </div>
+                  <div class="key-btn dir" data-dir="down">
+                    <span class="k-main">&darr;</span>
+                    <span class="k-sub">DOWN</span>
+                  </div>
+                  <div class="key-btn dir" data-dir="right">
+                    <span class="k-main">&rarr;</span>
+                    <span class="k-sub">RIGHT</span>
+                  </div>
+                </div>
+                <div class="dir-thumb">
+                  <div class="key-btn dir thumb" data-dir="up">
+                    <span class="k-main">&uarr;</span>
+                    <span class="k-sub">UP</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="action-cluster">
+                <div class="key-btn act" data-b="2"><span class="k-main" data-lbl="2">1</span><span class="k-sub">B3</span></div>
+                <div class="key-btn act" data-b="3"><span class="k-main" data-lbl="3">2</span><span class="k-sub">B4</span></div>
+                <div class="key-btn act" data-b="5"><span class="k-main" data-lbl="5">R1</span><span class="k-sub">R1</span></div>
+                <div class="key-btn act" data-b="4"><span class="k-main" data-lbl="4">L1</span><span class="k-sub">L1</span></div>
+
+                <div class="key-btn act" data-b="0"><span class="k-main" data-lbl="0">3</span><span class="k-sub">B1</span></div>
+                <div class="key-btn act" data-b="1"><span class="k-main" data-lbl="1">4</span><span class="k-sub">B2</span></div>
+                <div class="key-btn act" data-b="7"><span class="k-main" data-lbl="7">R2</span><span class="k-sub">R2</span></div>
+                <div class="key-btn act" data-b="6"><span class="k-main" data-lbl="6">L2</span><span class="k-sub">L2</span></div>
+              </div>
+            </div>
+
+            <div class="dir-readout">
+              <div class="numpad-box">
+                <span id="numpadBig" class="numpad-big">5</span>
+                <div>
+                  <div id="dirText" style="font-weight:700;">Neutral (5)</div>
+                  <div id="dirSource" style="font-size:11px;color:var(--muted);">Quelle: D-Pad + Stick</div>
+                </div>
+              </div>
+              <div id="swapCheckMsg" style="font-size:12px;color:var(--muted);">
+                Tipp: Hardware-Side-Swap (GPIO 8 / 27) umschalten und kurz Links tippen.
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <h2>Rohdaten-Inspektor (Buttons &amp; Achsen)</h2>
+            <span id="rawSummary" class="chip">0 Buttons · 0 Achsen</span>
+          </div>
+          <div id="rawButtons" class="raw-grid"></div>
+          <div id="rawAxes" class="axes-row"></div>
+          <p class="note">
+            Hinweis: Browser geben Gamepads aus Sicherheitsgründen erst nach dem ersten Tastendruck frei.
+            Funktioniert direkt per USB (XInput, PS4, Switch, HID) und über Bluetooth BLE (Pico 2 W) ohne Bridge.
+          </p>
+        </section>
+      </div>
+
+      <div>
+        <section class="card">
+          <div class="card-head">
+            <h2>60-FPS Input-Verlauf (16.666 ms/F)</h2>
+            <div class="bar-group">
+              <button id="pauseBtn" class="btn" type="button">Pause</button>
+              <button id="clearBtn" class="btn danger" type="button">Leeren</button>
+              <button id="exportBtn" class="btn primary" type="button">Macro-JSON</button>
+            </div>
+          </div>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:11.5px;color:var(--muted);font-family:var(--mono);padding:0 10px;">
+            <span>DIR</span>
+            <span>BUTTONS</span>
+            <span>DAUER (60FPS)</span>
+            <span>MS</span>
+          </div>
+          <div id="historyList" class="history-wrap">
+            <div style="padding:18px;color:var(--muted);text-align:center;">
+              Drücke Tasten auf deiner Hitbox – jede Eingabe wird live mit exakter Frame-Dauer (1 F = 16.666 ms) protokolliert.
+            </div>
+          </div>
+
+          <textarea id="exportBox" class="export-box" readonly spellcheck="false"></textarea>
+          <div id="exportActions" class="bar-group" style="margin-top:8px;display:none;">
+            <button id="copyJsonBtn" class="btn" type="button">JSON kopieren</button>
+            <button id="dlJsonBtn" class="btn" type="button">Als .json laden</button>
+            <span id="exportNote" class="note" style="margin:0;"></span>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      var FRAME_MS = 1000 / 60;
+      var AXIS_DEADZONE = 0.45;
+      var MAX_HISTORY = 120;
+
+      var BTN_TO_GP2040_MASK = {
+        0: 16,      // B1
+        1: 32,      // B2
+        2: 64,      // B3
+        3: 128,     // B4
+        4: 256,     // L1
+        5: 512,     // R1
+        6: 1024,    // L2
+        7: 2048,    // R2
+        8: 4096,    // S1
+        9: 8192,    // S2
+        10: 16384,  // L3
+        11: 32768,  // R3
+        16: 65536,  // A1
+        17: 131072  // A2
+      };
+
+      var LABELS = {
+        mk:     { 0: "3", 1: "4", 2: "1", 3: "2", 4: "L1", 5: "R1", 6: "L2", 7: "R2", 8: "S1", 9: "S2", 10: "L3", 11: "R3", 16: "A1", 17: "A2" },
+        gp2040: { 0: "B1", 1: "B2", 2: "B3", 3: "B4", 4: "L1", 5: "R1", 6: "L2", 7: "R2", 8: "S1", 9: "S2", 10: "L3", 11: "R3", 16: "A1", 17: "A2" },
+        ps:     { 0: "✕", 1: "○", 2: "□", 3: "△", 4: "L1", 5: "R1", 6: "L2", 7: "R2", 8: "SH", 9: "OP", 10: "L3", 11: "R3", 16: "PS", 17: "TP" },
+        xbox:   { 0: "A", 1: "B", 2: "X", 3: "Y", 4: "LB", 5: "RB", 6: "LT", 7: "RT", 8: "VW", 9: "MN", 10: "LS", 11: "RS", 16: "XB", 17: "A2" }
+      };
+
+      var DIR_ARROWS = {
+        1: "↙", 2: "↓", 3: "↘",
+        4: "←", 5: "•", 6: "→",
+        7: "↖", 8: "↑", 9: "↗"
+      };
+
+      var state = {
+        selectedIndex: null,
+        notation: "mk",
+        p2View: false,
+        paused: false,
+        swapCheckActive: false,
+        lastKeySig: null,
+        history: [],
+        pollCount: 0,
+        pollWindowStart: performance.now(),
+        lastPollHz: 0
+      };
+
+      var el = {
+        connDot: document.getElementById("connDot"),
+        connText: document.getElementById("connText"),
+        padSelect: document.getElementById("padSelect"),
+        notationSelect: document.getElementById("notationSelect"),
+        sideToggle: document.getElementById("sideToggle"),
+        pollChip: document.getElementById("pollChip"),
+        mappingChip: document.getElementById("mappingChip"),
+        socdChip: document.getElementById("socdChip"),
+        activeCountChip: document.getElementById("activeCountChip"),
+        swapCheckBtn: document.getElementById("swapCheckBtn"),
+        swapCheckMsg: document.getElementById("swapCheckMsg"),
+        numpadBig: document.getElementById("numpadBig"),
+        dirText: document.getElementById("dirText"),
+        dirSource: document.getElementById("dirSource"),
+        rawSummary: document.getElementById("rawSummary"),
+        rawButtons: document.getElementById("rawButtons"),
+        rawAxes: document.getElementById("rawAxes"),
+        historyList: document.getElementById("historyList"),
+        pauseBtn: document.getElementById("pauseBtn"),
+        clearBtn: document.getElementById("clearBtn"),
+        exportBtn: document.getElementById("exportBtn"),
+        exportBox: document.getElementById("exportBox"),
+        exportActions: document.getElementById("exportActions"),
+        copyJsonBtn: document.getElementById("copyJsonBtn"),
+        dlJsonBtn: document.getElementById("dlJsonBtn"),
+        exportNote: document.getElementById("exportNote")
+      };
+
+      function getConnectedPads() {
+        var raw = navigator.getGamepads ? navigator.getGamepads() : [];
+        var list = [];
+        for (var i = 0; i < raw.length; i++) {
+          if (raw[i]) list.push(raw[i]);
+        }
+        return list;
+      }
+
+      function refreshPadList() {
+        var pads = getConnectedPads();
+        var prev = state.selectedIndex;
+        el.padSelect.innerHTML = "";
+
+        if (pads.length === 0) {
+          var opt = document.createElement("option");
+          opt.value = "";
+          opt.textContent = "Kein Gamepad erkannt (Taste drücken)";
+          el.padSelect.appendChild(opt);
+          state.selectedIndex = null;
+          el.connDot.className = "dot warn";
+          el.connText.textContent = "Warte auf Tastendruck am Controller…";
+          el.mappingChip.textContent = "Mapping: -";
+          return;
+        }
+
+        var foundPrev = false;
+        pads.forEach(function (p) {
+          var o = document.createElement("option");
+          o.value = String(p.index);
+          o.textContent = "#" + p.index + " · " + p.id.slice(0, 46);
+          if (p.index === prev) foundPrev = true;
+          el.padSelect.appendChild(o);
+        });
+
+        state.selectedIndex = foundPrev ? prev : pads[0].index;
+        el.padSelect.value = String(state.selectedIndex);
+        var activePad = pads.find(function (p) { return p.index === state.selectedIndex; }) || pads[0];
+        el.connDot.className = "dot ok";
+        el.connText.textContent = "Verbunden: " + activePad.id.slice(0, 38);
+        el.mappingChip.textContent = "Mapping: " + (activePad.mapping || "raw");
+      }
+
+      function applyButtonLabels() {
+        var map = LABELS[state.notation] || LABELS.mk;
+        document.querySelectorAll("[data-lbl]").forEach(function (node) {
+          var idx = Number(node.getAttribute("data-lbl"));
+          if (map[idx]) node.textContent = map[idx];
+        });
+      }
+
+      function readDirections(pad) {
+        var b = pad.buttons || [];
+        var a = pad.axes || [];
+
+        var dUp = !!(b[12] && b[12].pressed);
+        var dDown = !!(b[13] && b[13].pressed);
+        var dLeft = !!(b[14] && b[14].pressed);
+        var dRight = !!(b[15] && b[15].pressed);
+
+        var axX = a.length > 0 ? a[0] : 0;
+        var axY = a.length > 1 ? a[1] : 0;
+        var sLeft = axX < -AXIS_DEADZONE;
+        var sRight = axX > AXIS_DEADZONE;
+        var sUp = axY < -AXIS_DEADZONE;
+        var sDown = axY > AXIS_DEADZONE;
+
+        var rawLeft = dLeft || sLeft;
+        var rawRight = dRight || sRight;
+        var rawUp = dUp || sUp;
+        var rawDown = dDown || sDown;
+
+        var lrConflict = dLeft && dRight;
+        var udConflict = dUp && dDown;
+
+        var x = (rawRight ? 1 : 0) - (rawLeft ? 1 : 0);
+        var y = (rawUp ? 1 : 0) - (rawDown ? 1 : 0);
+
+        var numpad = 5 + x + (y * 3);
+        var notationNumpad = state.p2View ? (5 - x + (y * 3)) : numpad;
+
+        var source = "Neutral";
+        if (dUp || dDown || dLeft || dRight) {
+          source = (sUp || sDown || sLeft || sRight) ? "D-Pad + Stick" : "D-Pad (Buttons 12-15)";
+        } else if (sUp || sDown || sLeft || sRight) {
+          source = "Left Stick (Axes 0/1)";
+        }
+
+        return {
+          up: rawUp,
+          down: rawDown,
+          left: rawLeft,
+          right: rawRight,
+          numpad: numpad,
+          notationNumpad: notationNumpad,
+          lrConflict: lrConflict,
+          udConflict: udConflict,
+          source: source
+        };
+      }
+
+      function computeMask(dir, pressedIndices) {
+        var mask = 0;
+        if (dir.up) mask |= 1;
+        if (dir.down) mask |= 2;
+        if (dir.left) mask |= 4;
+        if (dir.right) mask |= 8;
+        for (var i = 0; i < pressedIndices.length; i++) {
+          var m = BTN_TO_GP2040_MASK[pressedIndices[i]];
+          if (m) mask |= m;
+        }
+        return mask;
+      }
+
+      function formatDirName(n) {
+        var names = {
+          1: "Down-Back (1)", 2: "Down (2)", 3: "Down-Forward (3)",
+          4: "Back (4)",      5: "Neutral (5)", 6: "Forward (6)",
+          7: "Up-Back (7)",   8: "Up (8)",   9: "Up-Forward (9)"
+        };
+        return names[n] || "Neutral (5)";
+      }
+
+      function renderHistory() {
+        if (state.history.length === 0) {
+          el.historyList.innerHTML =
+            '<div style="padding:18px;color:var(--muted);text-align:center;">Verlauf geleert. Drücke Tasten am Controller.</div>';
+          return;
+        }
+        var map = LABELS[state.notation] || LABELS.mk;
+        var html = "";
+        for (var i = 0; i < state.history.length; i++) {
+          var item = state.history[i];
+          var frames = Math.max(1, Math.round(item.durationMs / FRAME_MS));
+          var isNeutral = item.numpad === 5 && item.buttons.length === 0;
+          var btnTags = item.buttons.map(function (idx) {
+            var isAux = idx >= 8;
+            var lbl = map[idx] || ("B" + idx);
+            return '<span class="h-tag' + (isAux ? " aux" : "") + '">' + lbl + "</span>";
+          }).join("");
+          if (!btnTags) btnTags = '<span style="color:#4b5c78;">—</span>';
+
+          html +=
+            '<div class="hist-row' + (isNeutral ? " neutral" : "") + '">' +
+              '<span class="hist-dir">' + (DIR_ARROWS[item.notationNumpad] || "•") + " " + item.notationNumpad + "</span>" +
+              '<div class="hist-btns">' + btnTags + "</div>" +
+              '<span class="hist-frames">' + frames + " F</span>" +
+              '<span class="hist-ms">' + Math.round(item.durationMs) + "</span>" +
+            "</div>";
+        }
+        el.historyList.innerHTML = html;
+      }
+
+      function renderRawInspector(pad) {
+        var btns = pad.buttons || [];
+        var axes = pad.axes || [];
+        el.rawSummary.textContent = btns.length + " Buttons · " + axes.length + " Achsen";
+
+        var bHtml = "";
+        for (var i = 0; i < btns.length; i++) {
+          var on = !!(btns[i] && (btns[i].pressed || btns[i].value > 0.5));
+          var val = btns[i] ? btns[i].value.toFixed(1) : "0.0";
+          bHtml += '<div class="raw-cell' + (on ? " on" : "") + '"><span>B' + i + "</span><span>" + (on ? val : "0") + "</span></div>";
+        }
+        el.rawButtons.innerHTML = bHtml;
+
+        var aHtml = "";
+        for (var j = 0; j < axes.length; j++) {
+          var v = axes[j] || 0;
+          var active = Math.abs(v) > AXIS_DEADZONE;
+          aHtml += '<span class="chip' + (active ? " ok" : "") + '">Axis ' + j + ": " + v.toFixed(2) + "</span>";
+        }
+        el.rawAxes.innerHTML = aHtml;
+      }
+
+      function updateDeckVisuals(pad, dir, pressedAction) {
+        document.querySelectorAll(".key-btn.dir").forEach(function (node) {
+          var d = node.getAttribute("data-dir");
+          node.classList.toggle("pressed", !!dir[d]);
+        });
+
+        var b = pad.buttons || [];
+        document.querySelectorAll("[data-b]").forEach(function (node) {
+          var idx = Number(node.getAttribute("data-b"));
+          var on = !!(b[idx] && (b[idx].pressed || b[idx].value > 0.5));
+          node.classList.toggle("pressed", on);
+        });
+
+        el.numpadBig.textContent = String(dir.notationNumpad);
+        el.dirText.textContent = formatDirName(dir.notationNumpad) + (state.p2View ? " [P2-Ansicht]" : "");
+        el.dirSource.textContent = "Quelle: " + dir.source;
+        el.activeCountChip.textContent = "Aktiv: " + (pressedAction.length + (dir.numpad !== 5 ? 1 : 0));
+
+        if (dir.lrConflict || dir.udConflict) {
+          var msg = (dir.lrConflict ? "L+R " : "") + (dir.udConflict ? "U+D" : "");
+          el.socdChip.textContent = "SOCD Roh-Overlap: " + msg.trim();
+          el.socdChip.className = "chip err";
+        } else {
+          el.socdChip.textContent = "SOCD: Sauber";
+          el.socdChip.className = "chip ok";
+        }
+
+        if (state.swapCheckActive) {
+          if (dir.left && !dir.right) {
+            el.swapCheckMsg.innerHTML = '<strong style="color:var(--accent);">Empfangen: LINKS (&larr;)</strong> — Side-Swap AUS (P1) oder Rechte Taste gedrückt.';
+          } else if (dir.right && !dir.left) {
+            el.swapCheckMsg.innerHTML = '<strong style="color:var(--green);">Empfangen: RECHTS (&rarr;)</strong> — Side-Swap AN (gespiegelt) oder Rechte Taste gedrückt.';
+          }
+        }
+      }
+
+      function tick(now) {
+        var pads = getConnectedPads();
+        if (state.selectedIndex === null && pads.length > 0) {
+          refreshPadList();
+        }
+
+        var pad = state.selectedIndex !== null ? pads.find(function (p) { return p.index === state.selectedIndex; }) : null;
+
+        state.pollCount++;
+        var elapsed = now - state.pollWindowStart;
+        if (elapsed >= 500) {
+          state.lastPollHz = Math.round((state.pollCount * 1000) / elapsed);
+          el.pollChip.textContent = "Poll: " + state.lastPollHz + " Hz";
+          state.pollCount = 0;
+          state.pollWindowStart = now;
+        }
+
+        if (pad) {
+          var dir = readDirections(pad);
+          var btns = pad.buttons || [];
+          var pressedNonDir = [];
+          for (var i = 0; i < btns.length; i++) {
+            if (i >= 12 && i <= 15) continue;
+            if (btns[i] && (btns[i].pressed || btns[i].value > 0.5)) {
+              pressedNonDir.push(i);
+            }
+          }
+
+          updateDeckVisuals(pad, dir, pressedNonDir);
+          renderRawInspector(pad);
+
+          if (!state.paused) {
+            var sig = dir.numpad + "|" + pressedNonDir.join(",");
+            if (sig !== state.lastKeySig) {
+              state.lastKeySig = sig;
+              var entry = {
+                startedAt: now,
+                durationMs: FRAME_MS,
+                numpad: dir.numpad,
+                notationNumpad: dir.notationNumpad,
+                buttons: pressedNonDir.slice(),
+                mask: computeMask(dir, pressedNonDir)
+              };
+              state.history.unshift(entry);
+              if (state.history.length > MAX_HISTORY) {
+                state.history.length = MAX_HISTORY;
+              }
+              renderHistory();
+            } else if (state.history.length > 0) {
+              state.history[0].durationMs = Math.max(FRAME_MS, now - state.history[0].startedAt);
+              var firstRow = el.historyList.firstElementChild;
+              if (firstRow && firstRow.classList.contains("hist-row")) {
+                var frames = Math.max(1, Math.round(state.history[0].durationMs / FRAME_MS));
+                var fEl = firstRow.querySelector(".hist-frames");
+                var mEl = firstRow.querySelector(".hist-ms");
+                if (fEl) fEl.textContent = frames + " F";
+                if (mEl) mEl.textContent = String(Math.round(state.history[0].durationMs));
+              }
+            }
+          }
+        }
+
+        window.requestAnimationFrame(tick);
+      }
+
+      function buildMacroExport() {
+        var chrono = state.history.slice().reverse();
+        while (chrono.length && chrono[0].mask === 0) chrono.shift();
+        while (chrono.length && chrono[chrono.length - 1].mask === 0) chrono.pop();
+
+        var inputs = [];
+        for (var i = 0; i < chrono.length; i++) {
+          var step = chrono[i];
+          var frames = Math.max(1, Math.round(step.durationMs / FRAME_MS));
+          var durUs = Math.round(frames * FRAME_MS * 1000);
+          if (step.mask === 0 && inputs.length > 0) {
+            inputs[inputs.length - 1].waitDuration += durUs;
+          } else {
+            inputs.push({
+              buttonMask: step.mask,
+              duration: durUs,
+              waitDuration: 0
+            });
+          }
+        }
+
+        return {
+          macroLabel: "Live-Aufnahme (" + inputs.length + " Schritte)",
+          macroType: 1,
+          enabled: true,
+          exclusive: true,
+          interruptible: true,
+          showFrames: true,
+          useMacroTriggerButton: false,
+          macroTriggerButton: 0,
+          macroInputs: inputs
+        };
+      }
+
+      window.addEventListener("gamepadconnected", refreshPadList);
+      window.addEventListener("gamepaddisconnected", refreshPadList);
+
+      el.padSelect.addEventListener("change", function () {
+        state.selectedIndex = el.padSelect.value === "" ? null : Number(el.padSelect.value);
+      });
+
+      el.notationSelect.addEventListener("change", function () {
+        state.notation = el.notationSelect.value;
+        applyButtonLabels();
+        renderHistory();
+      });
+
+      el.sideToggle.addEventListener("click", function () {
+        state.p2View = !state.p2View;
+        el.sideToggle.textContent = state.p2View ? "Seite: P2 (Gespiegelt)" : "Seite: P1 (Links→Rechts)";
+        el.sideToggle.classList.toggle("active", state.p2View);
+      });
+
+      el.swapCheckBtn.addEventListener("click", function () {
+        state.swapCheckActive = !state.swapCheckActive;
+        el.swapCheckBtn.classList.toggle("active", state.swapCheckActive);
+        el.swapCheckMsg.textContent = state.swapCheckActive
+          ? "Side-Swap-Test aktiv: Drücke jetzt die physisch linke Richtungstaste…"
+          : "Tipp: Hardware-Side-Swap (GPIO 8 / 27) umschalten und kurz Links tippen.";
+      });
+
+      el.pauseBtn.addEventListener("click", function () {
+        state.paused = !state.paused;
+        el.pauseBtn.textContent = state.paused ? "Fortsetzen" : "Pause";
+        el.pauseBtn.classList.toggle("active", state.paused);
+      });
+
+      el.clearBtn.addEventListener("click", function () {
+        state.history = [];
+        state.lastKeySig = null;
+        renderHistory();
+        el.exportBox.classList.remove("show");
+        el.exportActions.style.display = "none";
+      });
+
+      el.exportBtn.addEventListener("click", function () {
+        var obj = buildMacroExport();
+        el.exportBox.value = JSON.stringify(obj, null, 2);
+        el.exportBox.classList.add("show");
+        el.exportActions.style.display = "flex";
+        el.exportNote.textContent = obj.macroInputs.length + " Schritte (60 FPS → µs) · RP2040-Limit: 20 / Pico 2 W: 30";
+      });
+
+      el.copyJsonBtn.addEventListener("click", function () {
+        if (!el.exportBox.value) return;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(el.exportBox.value).then(function () {
+            el.exportNote.textContent = "In Zwischenablage kopiert.";
+          });
+        } else {
+          el.exportBox.select();
+          document.execCommand("copy");
+          el.exportNote.textContent = "In Zwischenablage kopiert.";
+        }
+      });
+
+      el.dlJsonBtn.addEventListener("click", function () {
+        if (!el.exportBox.value) return;
+        var blob = new Blob([el.exportBox.value + "\n"], { type: "application/json" });
+        var a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = "gp2040-live-macro.json";
+        a.click();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+      });
+
+      applyButtonLabels();
+      refreshPadList();
+      window.requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>
