@@ -391,7 +391,7 @@
     <header>
       <div class="brand">
         <h1>GP2040-CE Tools Hub</h1>
-        <div class="sub">Makro-Studios, Offline-Bibliothek, Fleet-Manager &amp; Gist-Backups · 0 externe Abhängigkeiten</div>
+        <div class="sub">Makro-Studios, Offline-Bibliothek, Fleet-Manager, Input-Tester &amp; Gist-Backups · 0 externe Abhängigkeiten</div>
       </div>
       <div class="header-actions">
         <a id="backToCfg" class="pill" href="/" style="display:none;">&larr; Web Configurator</a>
@@ -414,10 +414,10 @@
 
     <div class="toolbar">
       <div class="tabs" role="tablist" aria-label="Tool-Kategorien">
-        <button class="tab active" type="button" data-filter="all">Alle (8)</button>
+        <button class="tab active" type="button" data-filter="all">Alle (9)</button>
         <button class="tab" type="button" data-filter="live">Live-API (4)</button>
         <button class="tab" type="button" data-filter="offline">Offline &amp; JSON (2)</button>
-        <button class="tab" type="button" data-filter="utility">Flotte &amp; Gist (2)</button>
+        <button class="tab" type="button" data-filter="utility">Flotte &amp; Gist (3)</button>
       </div>
       <div class="search-box">
         <input id="searchInput" type="search" placeholder="Tool suchen… (Taste /)" aria-label="Tool suchen">
@@ -960,6 +960,18 @@
         {
           section: "Flotte & Gist-Backups",
           category: "utility",
+          title: "Live-Input-Tester (60 FPS)",
+          href: "./input-tester.html",
+          rel: "input-tester.html",
+          desc: "Browser Gamepad-API-Tester mit Leverless-Layout, 60-FPS Frame-Verlauf, SOCD-/Side-Swap-Check und Macro-JSON-Export.",
+          badge: "Gamepad API",
+          badgeClass: "badge-live",
+          supportsLive: false,
+          sizeKb: 21
+        },
+        {
+          section: "Flotte & Gist-Backups",
+          category: "utility",
           title: "Gist-Revisions-Explorer",
           href: "./gist-revisions-explorer.html",
           rel: "gist-revisions-explorer.html",
@@ -973,9 +985,11 @@
 
       var host = location.hostname || "";
       var protocol = location.protocol || "";
-      var isController = host === "192.168.7.1" || host === "localhost" || host === "127.0.0.1";
+      var isLocalBridge = (host === "127.0.0.1" || host === "localhost") && location.port !== "";
+      var isController = host === "192.168.7.1" || isLocalBridge || host === "localhost" || host === "127.0.0.1";
       var isGitHubPages = host.endsWith(".github.io");
       var isLocalFile = protocol === "file:";
+      var apiPrefix = isLocalBridge ? "/bridge/api" : "/api";
 
       var state = {
         filter: "all",
@@ -1011,6 +1025,25 @@
           .replace(/"/g, "&quot;");
       }
 
+      function updateTabCounts() {
+        var counts = { all: TOOLS.length, live: 0, offline: 0, utility: 0 };
+        TOOLS.forEach(function (t) {
+          if (typeof counts[t.category] === "number") counts[t.category]++;
+        });
+        var labels = {
+          all: "Alle",
+          live: "Live-API",
+          offline: "Offline & JSON",
+          utility: "Flotte & Gist"
+        };
+        document.querySelectorAll(".tab").forEach(function (btn) {
+          var key = btn.getAttribute("data-filter");
+          if (labels[key] && typeof counts[key] === "number") {
+            btn.textContent = labels[key] + " (" + counts[key] + ")";
+          }
+        });
+      }
+
       function fetchJsonWithTimeout(url, timeoutMs) {
         var controller = typeof AbortController !== "undefined" ? new AbortController() : null;
         var timer = controller ? setTimeout(function () { controller.abort(); }, timeoutMs) : null;
@@ -1034,14 +1067,16 @@
 
         if (isController) {
           envPill.classList.add("env-controller");
-          envLabel.textContent = "Controller · " + host;
-          backToCfg.style.display = "inline-flex";
+          envLabel.textContent = isLocalBridge ? ("Live-Bridge · " + location.host) : ("Controller · " + host);
+          backToCfg.style.display = isLocalBridge ? "none" : "inline-flex";
           refreshBtn.style.display = "inline-flex";
-          repoLink.style.display = "none";
+          repoLink.style.display = isLocalBridge ? "inline-flex" : "none";
 
           if (state.apiReachable) {
             statusBanner.classList.add("is-live");
-            statusTitle.textContent = "Controller-Live-Modus aktiv (" + host + ")";
+            statusTitle.textContent = isLocalBridge
+              ? "Live-Bridge verbunden (192.168.7.1 via " + location.host + ")"
+              : "Controller-Live-Modus aktiv (" + host + ")";
             statusDetail.textContent = "Die GP2040-CE Web-API antwortet. Alle Live-Editoren können Makros direkt lesen und schreiben.";
             var chips = [];
             if (state.fwVersion) chips.push("FW " + state.fwVersion);
@@ -1060,18 +1095,18 @@
           envLabel.textContent = "GitHub Pages";
           statusBanner.classList.add("is-pages");
           statusTitle.textContent = "GitHub-Pages-Modus (HTTPS / Offline-Workflow)";
-          statusDetail.textContent = "Direkte Aufrufe an http://192.168.7.1/api sind aus HTTPS-Seiten browserseitig blockiert. Nutze hier JSON-Import/Export, die Offline-Bibliothek oder den Gist-Explorer – für Live-Schreiben öffne 192.168.7.1/tools/index.html.";
+          statusDetail.textContent = "Direkte Aufrufe an http://192.168.7.1/api sind aus HTTPS-Seiten browserseitig blockiert. Nutze hier JSON-Import/Export, die Offline-Bibliothek, den Live-Input-Tester oder den Gist-Explorer – für Live-Schreiben öffne 192.168.7.1/tools/index.html.";
           telemetry.innerHTML = '<span class="chip">Host: ' + esc(host) + "</span>";
         } else if (isLocalFile) {
           envPill.classList.add("env-local");
           envLabel.textContent = "Lokal (file://)";
           statusTitle.textContent = "Lokaler Dateimodus (file://)";
-          statusDetail.textContent = "Alle Tools sind offline per relativen Pfaden nutzbar. Für Live-Controller-Zugriff das Hub direkt unter http://192.168.7.1/tools/index.html öffnen.";
+          statusDetail.textContent = "Alle Tools sind offline per relativen Pfaden nutzbar. Für Live-Controller-Zugriff das Hub über Fleet-Manager.cmd oder http://192.168.7.1/tools/index.html öffnen.";
         } else {
           envPill.classList.add("env-local");
           envLabel.textContent = "LAN · " + (host || "Browser");
           statusTitle.textContent = "Browser-Modus (" + (host || "unbekannter Host") + ")";
-          statusDetail.textContent = "Relative Links funktionieren vollständig. Live-Controller-API wird automatisch aktiviert, sobald die Seite über 192.168.7.1 geladen wird.";
+          statusDetail.textContent = "Relative Links funktionieren vollständig. Live-Controller-API wird automatisch aktiviert, sobald die Seite über 192.168.7.1 oder die lokale Bridge geladen wird.";
         }
       }
 
@@ -1081,10 +1116,10 @@
           renderTools();
           return;
         }
-        statusDetail.textContent = "Frage /api/getFirmwareVersion und /api/getMacroAddonOptions ab…";
+        statusDetail.textContent = "Frage " + apiPrefix + "/getFirmwareVersion und " + apiPrefix + "/getMacroAddonOptions ab…";
         Promise.allSettled([
-          fetchJsonWithTimeout("/api/getFirmwareVersion", 2500),
-          fetchJsonWithTimeout("/api/getMacroAddonOptions", 2500)
+          fetchJsonWithTimeout(apiPrefix + "/getFirmwareVersion", 2500),
+          fetchJsonWithTimeout(apiPrefix + "/getMacroAddonOptions", 2500)
         ]).then(function (results) {
           var fwRes = results[0];
           var macroRes = results[1];
@@ -1108,8 +1143,8 @@
           state.apiReachable = ok;
           updateEnvironmentUI();
           if (!ok) {
-            statusTitle.textContent = "Controller-Host (" + host + ") — API derzeit nicht erreichbar";
-            statusDetail.textContent = "Keine Antwort von /api/getMacroAddonOptions. Prüfe die USB-Verbindung im Web-Configurator-Modus und klicke auf „API prüfen“.";
+            statusTitle.textContent = (isLocalBridge ? "Live-Bridge (" + location.host + ")" : "Controller-Host (" + host + ")") + " — API derzeit nicht erreichbar";
+            statusDetail.textContent = "Keine Antwort von " + apiPrefix + "/getMacroAddonOptions. Prüfe die USB-Verbindung im Web-Configurator-Modus und klicke auf „API prüfen“.";
           }
           renderTools();
         });
@@ -1156,7 +1191,7 @@
                 modeNote = "API / JSON";
               }
             } else {
-              modeNote = "Offline / Web";
+              modeNote = t.badge === "Gamepad API" ? "Browser Live" : "Offline / Web";
             }
 
             return (
@@ -1214,6 +1249,7 @@
 
       refreshBtn.addEventListener("click", probeControllerApi);
 
+      updateTabCounts();
       updateEnvironmentUI();
       renderTools();
       probeControllerApi();
