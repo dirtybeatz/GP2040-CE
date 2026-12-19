@@ -1,0 +1,2605 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GP2040-CE Offline Macro Suite</title>
+  <style>
+    :root {
+      --bg: #0f1218;
+      --panel: #171c26;
+      --panel-2: #1f2634;
+      --border: #2c3547;
+      --text: #e6ecf5;
+      --muted: #93a1b8;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --ok: #10b981;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    header {
+      padding: 14px 20px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    header h1 { margin: 0; font-size: 1.15rem; }
+    .meta { font-size: 0.82rem; color: var(--muted); }
+    nav.tabs {
+      display: flex;
+      gap: 6px;
+      padding: 10px 20px 0;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      border-bottom: none;
+      border-radius: 8px 8px 0 0;
+      padding: 9px 15px;
+      color: var(--muted);
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-btn:hover { color: var(--text); border-color: var(--border); }
+    .tab-btn.active {
+      background: var(--bg);
+      color: #fff;
+      border-color: var(--border);
+      position: relative;
+      top: 1px;
+    }
+    .tab-panel { display: none; max-width: 1280px; margin: 0 auto; padding: 16px; }
+    .tab-panel.active { display: block; }
+    .editor-grid {
+      display: grid;
+      grid-template-columns: 280px 1fr;
+      gap: 16px;
+    }
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 920px) {
+      .editor-grid, .two-col { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+    .card h2 {
+      margin: 0 0 10px;
+      font-size: 0.92rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .card h3 { margin: 12px 0 6px; font-size: 0.95rem; color: #fff; }
+    label { display: block; font-size: 0.82rem; color: var(--muted); margin: 8px 0 4px; }
+    input[type="text"], input[type="number"], select, textarea {
+      width: 100%;
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 9px;
+      font-size: 0.88rem;
+      font-family: inherit;
+    }
+    textarea {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 0.79rem;
+      min-height: 150px;
+    }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .row > * { flex: 1; min-width: 90px; }
+    .row.tight > * { flex: 0 0 auto; min-width: auto; }
+    button {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 11px;
+      font-size: 0.84rem;
+      cursor: pointer;
+    }
+    button:hover { border-color: var(--accent); }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.primary:hover { background: var(--accent-hover); }
+    button.ok { background: var(--ok); border-color: var(--ok); color: #062118; font-weight: 600; }
+    button.danger { background: transparent; border-color: var(--danger); color: var(--danger); }
+    .list-item {
+      padding: 8px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      margin-bottom: 6px;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.87rem;
+    }
+    .list-item.active { border-color: var(--accent); background: #1d2c46; }
+    .badge {
+      font-size: 0.74rem;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: #273247;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .badge.ok { background: rgba(16, 185, 129, 0.18); color: var(--ok); }
+    .badge.warn { background: rgba(245, 158, 11, 0.18); color: var(--warn); }
+    .badge.danger { background: rgba(239, 68, 68, 0.2); color: var(--danger); }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 0.85rem; }
+    th, td { border-bottom: 1px solid var(--border); padding: 7px 6px; text-align: left; vertical-align: middle; }
+    th { color: var(--muted); font-weight: 600; font-size: 0.76rem; text-transform: uppercase; }
+    .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+    .chip {
+      padding: 3px 7px;
+      font-size: 0.76rem;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--muted);
+      cursor: pointer;
+      user-select: none;
+    }
+    .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+    .chip.dir.on { background: var(--warn); border-color: var(--warn); color: #1d1404; }
+    .num-sm { width: 66px !important; text-align: center; }
+    .stats {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      padding: 10px 12px;
+      background: var(--panel-2);
+      border-radius: 8px;
+      margin: 10px 0;
+      font-size: 0.84rem;
+    }
+    .stats strong { color: #fff; }
+    .mono, code {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 0.84rem;
+    }
+    code {
+      background: var(--panel-2);
+      padding: 2px 5px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+    }
+    .notice {
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: #1b2436;
+      border-left: 3px solid var(--accent);
+      font-size: 0.85rem;
+      color: var(--text);
+      margin-bottom: 12px;
+    }
+    .status-msg { font-size: 0.82rem; color: var(--ok); }
+    .check-inline {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.8rem;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .kbd {
+      display: inline-block;
+      padding: 2px 6px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      font-family: ui-monospace, monospace;
+      font-size: 0.78rem;
+      color: #fff;
+    }
+
+    /* ================= USB LIVE PANEL & MODALS ================= */
+    .hidden { display: none !important; }
+    button:disabled { opacity: 0.48; cursor: not-allowed; }
+    button.warn { background: rgba(245, 158, 11, 0.16); border-color: rgba(245, 158, 11, 0.55); color: var(--warn); font-weight: 600; }
+    button.warn:hover:not(:disabled) { background: var(--warn); color: #1b1303; }
+    button.sm { padding: 4px 8px; font-size: 0.77rem; }
+
+    .header-title-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .mode-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(147, 161, 184, 0.14);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      cursor: pointer;
+    }
+    .mode-badge:hover { border-color: var(--accent); color: var(--text); }
+    .mode-badge.live-ok { background: rgba(16, 185, 129, 0.16); color: var(--ok); border-color: rgba(16, 185, 129, 0.5); }
+    .mode-badge.live-busy { background: rgba(245, 158, 11, 0.16); color: var(--warn); border-color: rgba(245, 158, 11, 0.5); }
+    .mode-badge.live-err { background: rgba(239, 68, 68, 0.18); color: var(--danger); border-color: rgba(239, 68, 68, 0.5); }
+    .mode-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+    .mode-badge.live-ok .mode-dot { box-shadow: 0 0 8px var(--ok); }
+
+    .usb-wrap { max-width: 1280px; margin: 14px auto 0; padding: 0 16px; }
+    .usb-panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .usb-panel.is-connected { border-color: rgba(16, 185, 129, 0.55); }
+    .usb-panel.is-error { border-color: rgba(239, 68, 68, 0.55); }
+
+    .usb-header {
+      padding: 10px 14px;
+      background: var(--panel-2);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .usb-panel.collapsed .usb-header { border-bottom: none; }
+    .usb-panel.collapsed .usb-body { display: none; }
+
+    .usb-header-left, .usb-header-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .usb-led {
+      width: 10px; height: 10px; border-radius: 50%;
+      background: var(--muted); flex-shrink: 0;
+    }
+    .usb-led.ok { background: var(--ok); box-shadow: 0 0 9px var(--ok); }
+    .usb-led.busy { background: var(--warn); box-shadow: 0 0 8px var(--warn); animation: usbPulse 1s infinite ease-in-out; }
+    .usb-led.err { background: var(--danger); box-shadow: 0 0 8px var(--danger); }
+    @keyframes usbPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+    .usb-title { font-weight: 700; font-size: 0.9rem; color: #fff; }
+    .usb-status-text { font-size: 0.8rem; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+
+    .usb-body { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+    .usb-row { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px; }
+    .usb-group { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+    .usb-field { display: flex; flex-direction: column; gap: 3px; }
+    .usb-field label { margin: 0; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+
+    .usb-check-box {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: var(--panel-2); border: 1px solid var(--border);
+      border-radius: 6px; padding: 6px 10px; min-height: 34px;
+      font-size: 0.8rem; color: var(--text); cursor: pointer; margin: 0;
+    }
+    .usb-check-box input { accent-color: var(--accent); margin: 0; cursor: pointer; }
+
+    .usb-actions {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+      padding-top: 10px; border-top: 1px solid var(--border);
+    }
+    .usb-sep { width: 1px; height: 24px; background: var(--border); margin: 0 2px; }
+    .usb-single-box {
+      display: inline-flex; align-items: center; gap: 4px;
+      background: var(--bg); border: 1px solid var(--border);
+      border-radius: 6px; padding: 2px;
+    }
+    .usb-single-box select {
+      width: auto; border: none; background: transparent;
+      padding: 4px 6px; font-size: 0.8rem;
+    }
+    .usb-single-box select option { background: var(--panel); color: var(--text); }
+
+    .usb-seg {
+      display: inline-flex; background: var(--bg); border: 1px solid var(--border);
+      border-radius: 6px; padding: 2px; gap: 2px;
+    }
+    .usb-seg button { border: none; background: transparent; padding: 4px 7px; font-size: 0.75rem; color: var(--muted); }
+    .usb-seg button:hover { color: #fff; background: var(--panel-2); }
+
+    .usb-payload {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 8px 14px; background: var(--bg); border: 1px solid var(--border);
+      border-radius: 6px; padding: 6px 10px;
+      font-size: 0.76rem; color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+    .usb-meter { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 220px; }
+    .usb-track {
+      flex: 1; max-width: 210px; height: 7px;
+      background: var(--panel-2); border: 1px solid var(--border);
+      border-radius: 999px; overflow: hidden;
+    }
+    .usb-fill { height: 100%; width: 0%; background: var(--ok); transition: width 0.2s, background 0.2s; }
+    .usb-fill.warn { background: var(--warn); }
+    .usb-fill.danger { background: var(--danger); }
+
+    .usb-banner {
+      border-radius: 6px; padding: 8px 11px; font-size: 0.81rem;
+      border: 1px solid; display: flex; flex-wrap: wrap;
+      align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .usb-banner.ok { background: rgba(16, 185, 129, 0.14); border-color: rgba(16, 185, 129, 0.45); color: #a7f3d0; }
+    .usb-banner.warn { background: rgba(245, 158, 11, 0.14); border-color: rgba(245, 158, 11, 0.45); color: #fde68a; }
+    .usb-banner.err { background: rgba(239, 68, 68, 0.15); border-color: rgba(239, 68, 68, 0.48); color: #fecaca; }
+    .usb-banner.info { background: rgba(59, 130, 246, 0.14); border-color: rgba(59, 130, 246, 0.45); color: #bfdbfe; }
+
+    .editor-usb-strip {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 8px; margin-top: 10px; padding: 8px 10px;
+      background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+    }
+    .editor-usb-strip select { width: auto; min-width: 150px; padding: 5px 8px; font-size: 0.8rem; }
+
+    .badge.info { background: rgba(59, 130, 246, 0.18); color: #93c5fd; }
+    .slot-cb { width: 15px; height: 15px; accent-color: var(--accent); cursor: pointer; }
+    .slot-act-group { display: flex; flex-wrap: nowrap; gap: 3px; }
+
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(4, 7, 13, 0.74);
+      z-index: 300; display: none; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 10px; width: 100%; max-width: 680px;
+      max-height: 90vh; overflow-y: auto; padding: 16px 18px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+    }
+    .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+    .modal-head h3 { margin: 0; font-size: 1rem; color: #fff; }
+    .modal-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+
+    .diff-wrap { max-height: 300px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; margin-top: 8px; }
+    .diff-wrap table { margin-top: 0; font-size: 0.8rem; min-width: 500px; }
+    .diff-wrap th { position: sticky; top: 0; background: var(--panel-2); z-index: 1; }
+    .diff-mod { background: rgba(245, 158, 11, 0.06); }
+    .diff-new { background: rgba(16, 185, 129, 0.06); }
+    .diff-oob { background: rgba(239, 68, 68, 0.08); opacity: 0.75; }
+
+    .import-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 8px; margin-bottom: 10px; padding: 10px;
+      background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px;
+    }
+    .import-grid label { margin: 0 0 3px; font-size: 0.72rem; text-transform: uppercase; }
+
+    .toast-box {
+      position: fixed; bottom: 16px; right: 16px; z-index: 400;
+      display: flex; flex-direction: column; gap: 7px; max-width: 360px; pointer-events: none;
+    }
+    .toast {
+      pointer-events: auto; background: var(--panel); color: var(--text);
+      border: 1px solid var(--border); border-left: 4px solid var(--ok);
+      border-radius: 6px; padding: 9px 12px; font-size: 0.82rem; font-weight: 600;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+    }
+    .toast.info { border-left-color: var(--accent); }
+    .toast.warn { border-left-color: var(--warn); }
+    .toast.error { border-left-color: var(--danger); }
+
+    @media (max-width: 720px) {
+      .usb-sep { display: none; }
+      .usb-track { max-width: none; }
+    }
+  </style>
+  <script src="./macro-validator.js"></script>
+  <script src="./gp2040-macro-api.js"></script>
+</head>
+<body>
+  <header>
+    <div>
+      <div class="header-title-row">
+        <h1>GP2040-CE Offline Macro Suite</h1>
+        <button type="button" id="headerModeBadge" class="mode-badge" title="Zur USB Live-Verbindung springen" onclick="focusUsbPanel()">
+          <span class="mode-dot"></span><span id="headerModeText">Offline</span>
+        </button>
+      </div>
+      <div class="meta" id="buildMeta">Lokaler Offline-Modus – 100 % ohne Internet</div>
+    </div>
+    <div class="row tight">
+      <button onclick="openImportModal()">JSON importieren</button>
+      <button class="primary" onclick="downloadBanksJson()">banks.json speichern</button>
+      <button class="ok" onclick="downloadFullBackupJson()">Komplettes Web-UI Backup</button>
+      <button onclick="saveOfflineHtml()" title="Speichert diesen Editor als eigenständige Offline-HTML-Datei">Offline-HTML</button>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab-btn active" data-tab="editor" onclick="switchTab('editor')">1. Combo-Editor (Bänke)</button>
+    <button class="tab-btn" data-tab="backup" onclick="switchTab('backup')">2. Web-UI Slots &amp; Backup</button>
+    <button class="tab-btn" data-tab="reference" onclick="switchTab('reference')">3. Referenz, Shortcuts &amp; Pin-Doku</button>
+  </nav>
+
+  <!-- ================= USB LIVE CONNECTION PANEL ================= -->
+  <div class="usb-wrap" id="usbWrap">
+    <div id="usbPanel" class="usb-panel">
+      <div class="usb-header" onclick="toggleUsbCollapse()">
+        <div class="usb-header-left">
+          <span id="usbLed" class="usb-led"></span>
+          <span class="usb-title">USB Live-Verbindung</span>
+          <span id="usbStatusText" class="usb-status-text">Nicht verbunden</span>
+          <span id="usbBoardBadge" class="badge ok hidden">0 Slots</span>
+        </div>
+        <div class="usb-header-right">
+          <span id="usbEnvBadge" class="badge">OFFLINE</span>
+          <button type="button" id="usbCollapseBtn" class="sm" onclick="event.stopPropagation(); toggleUsbCollapse()">Einklappen</button>
+        </div>
+      </div>
+
+      <div class="usb-body">
+        <div id="usbHttpsWarn" class="usb-banner warn hidden">
+          <span>
+            <strong>HTTPS-Hinweis (GitHub Pages):</strong> Browser blockieren direkte Anfragen von <code>https://</code> an <code>http://192.168.7.1</code> (Mixed Content / CORS). Für USB Live öffne diese Datei lokal (<code>file://</code>) oder direkt im GP2040-CE Web Configurator.
+          </span>
+          <button type="button" class="warn sm" onclick="saveOfflineHtml()">Offline-HTML herunterladen</button>
+        </div>
+
+        <div id="usbMsgBanner" class="usb-banner hidden">
+          <span id="usbMsgText"></span>
+          <button type="button" class="sm" onclick="hideUsbBanner()">×</button>
+        </div>
+
+        <div class="usb-row">
+          <div class="usb-group" style="flex:1;min-width:250px;">
+            <div class="usb-field" style="flex:1;min-width:200px;max-width:320px;">
+              <label for="usbBaseUrl">Controller-URL / IP (USB oder WLAN)</label>
+              <input type="text" id="usbBaseUrl" list="usbUrlPresets" value="http://192.168.7.1" placeholder="http://192.168.7.1" onchange="onUsbConfigChange()">
+              <datalist id="usbUrlPresets">
+                <option value="http://192.168.7.1"></option>
+                <option value="http://localhost:8080"></option>
+                <option value="http://gp2040-ce.local"></option>
+              </datalist>
+            </div>
+            <div class="usb-field" style="width:105px;">
+              <label for="usbTimeout">Timeout (ms)</label>
+              <input type="number" id="usbTimeout" value="6000" min="1500" max="30000" step="500" onchange="onUsbConfigChange()">
+            </div>
+            <label class="usb-check-box" title="Verwendet relative /api/... Pfade wenn die Datei direkt auf dem Controller liegt">
+              <input type="checkbox" id="usbUseRelative" onchange="onUsbConfigChange()">
+              <span>Relative API (Embedded)</span>
+            </label>
+          </div>
+          <div class="usb-group">
+            <button type="button" class="ok usb-act" onclick="usbCheckConnection()">Verbinden / Prüfen</button>
+            <button type="button" id="usbDiscBtn" class="usb-act hidden" onclick="usbDisconnect()">Trennen</button>
+          </div>
+        </div>
+
+        <div class="usb-actions">
+          <button type="button" class="primary sm usb-act" onclick="usbPullAllSlots()">↓ Alle Slots auslesen</button>
+
+          <div class="usb-single-box" title="Nur einen einzelnen Slot vom Board in Tab 2 (Web-UI Slots) laden">
+            <select id="usbSingleSlotSelect" aria-label="Einzel-Slot wählen"><option value="0">Slot 1</option></select>
+            <button type="button" class="sm usb-act" onclick="usbPullSelectedSingleSlot()">↓ Slot auslesen</button>
+          </div>
+
+          <button type="button" class="sm usb-act" onclick="usbImportBoardAsBank()" title="Lädt alle belegten Board-Slots als neue Bank in Tab 1 (Combo-Editor)">↓ Board → neue Bank</button>
+
+          <span class="usb-sep"></span>
+
+          <button type="button" class="ok sm usb-act" onclick="usbOpenPushDiff('all')">↑ Alle senden (Diff)</button>
+          <button type="button" class="warn sm usb-act" onclick="usbOpenPushDiff('selected')">↑ Ausgewählte <span id="usbSelCount">(0)</span></button>
+
+          <div class="usb-seg" title="Web-UI Slots für selektives Senden markieren">
+            <button type="button" onclick="selectWebSlotsForSync('all')">Alle</button>
+            <button type="button" onclick="selectWebSlotsForSync('changed')">Geändert</button>
+            <button type="button" onclick="selectWebSlotsForSync('none')">Keine</button>
+          </div>
+
+          <span class="usb-sep"></span>
+
+          <button type="button" class="sm usb-act" onclick="usbDownloadRawBackup()" title="Lädt die unveränderte Original-Antwort des Boards herunter">Board-Backup (.json)</button>
+        </div>
+
+        <div class="usb-payload">
+          <div class="usb-meter">
+            <span>Payload:</span>
+            <div class="usb-track"><div id="usbPayloadFill" class="usb-fill"></div></div>
+            <span id="usbPayloadText">0.0 KB / 32 KB</span>
+          </div>
+          <div>
+            <span id="usbMetaInfo">Board: —</span>
+            <span> · </span>
+            <span id="usbApiEngine">API: Inline</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= TAB 1: COMBO EDITOR ================= -->
+  <section id="tab-editor" class="tab-panel active">
+    <div class="editor-grid">
+      <aside class="card" style="margin-bottom:0;">
+        <h2>Bänke &amp; Slots</h2>
+        <div class="row" style="margin-bottom:8px;">
+          <button onclick="addBank()">+ Bank</button>
+          <button onclick="addSlot()">+ Slot</button>
+        </div>
+        <div id="bankList"></div>
+
+        <hr style="border:0;border-top:1px solid var(--border);margin:14px 0;">
+        <h2>Eingebettete Bibliothek</h2>
+        <select id="presetSelect" onchange="loadEmbeddedPreset(this.value)">
+          <option value="">(Build-Standard aktiv)</option>
+        </select>
+
+        <label for="fpsInput">Framerate (FPS)</label>
+        <input id="fpsInput" type="number" min="1" max="240" value="60" onchange="updateFps(this.value)">
+
+        <label for="maxInputsInput">Limit (MAX_MACRO_INPUT_LIMIT)</label>
+        <input id="maxInputsInput" type="number" min="1" max="64" value="20" onchange="renderAll()">
+      </aside>
+
+      <div>
+        <div class="card">
+          <div class="row" style="justify-content:space-between;margin-bottom:8px;">
+            <h2 style="margin:0;">Bank- &amp; Slot-Einstellungen</h2>
+            <div class="row tight">
+              <button onclick="mirrorSlotP1P2()" title="Tauscht F/R mit B/L in allen Steps">P1 ↔ P2 spiegeln</button>
+              <button onclick="duplicateSlot()">Slot duplizieren</button>
+              <button class="danger" onclick="deleteSlot()">Slot löschen</button>
+            </div>
+          </div>
+          <div class="row">
+            <div>
+              <label>Bank-Name</label>
+              <input id="bankName" type="text" oninput="updateBankField('name', this.value)">
+            </div>
+            <div>
+              <label>OLED-Tag (max. 16 Zeichen)</label>
+              <input id="bankOled" type="text" maxlength="16" oninput="updateBankField('oled_tag', this.value)">
+            </div>
+            <div>
+              <label>Slot-Label</label>
+              <input id="slotLabel" type="text" oninput="updateSlotField('label', this.value)">
+            </div>
+          </div>
+          <label>Trigger-Tasten (Hardcoded Bank)</label>
+          <div id="triggerChips" class="chips"></div>
+
+          <div class="editor-usb-strip">
+            <div class="row tight" style="gap:6px;">
+              <span class="badge info">USB / Web-UI</span>
+              <select id="editorUsbSlotSelect" aria-label="Ziel Web-UI Slot"></select>
+            </div>
+            <div class="row tight" style="gap:6px;">
+              <button type="button" class="sm usb-act" onclick="usbPullBoardSlotToCurrentBankSlot()" title="Liest diesen Board-Slot direkt in den aktuell ausgewählten Bank-Slot">↓ Vom Board in Bank-Slot</button>
+              <button type="button" class="sm primary" onclick="copyCurrentBankSlotToWebSlot()" title="Übernimmt diesen Bank-Slot in den gewählten Web-UI-Slot (Tab 2)">→ In Tab 2 Slot</button>
+              <button type="button" class="sm ok usb-act" onclick="usbPushCurrentBankSlotToBoard()" title="Sendet diesen Bank-Slot direkt an den gewählten Board-Slot (Diff-Vorschau)">↑ Direkt ans Board</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="row" style="justify-content:space-between;">
+            <h2 style="margin:0;">Combo-Steps (P1-Ausrichtung)</h2>
+            <div class="row tight">
+              <button class="primary" onclick="addStep()">+ Step hinzufügen</button>
+            </div>
+          </div>
+
+          <div class="stats" id="slotStats"></div>
+
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Richtungen &amp; Buttons</th>
+                <th>Hold (f)</th>
+                <th>Wait (f)</th>
+                <th>Zeit (µs)</th>
+                <th>Aktion</th>
+              </tr>
+            </thead>
+            <tbody id="stepsBody"></tbody>
+          </table>
+        </div>
+
+        <div class="card" style="margin-bottom:0;">
+          <div class="row" style="justify-content:space-between;margin-bottom:6px;">
+            <h2 style="margin:0;">Live-Export (Einzel-Slot &amp; banks.json)</h2>
+            <div class="row tight">
+              <select id="exportMode" style="width:auto;" onchange="renderExport()">
+                <option value="webui_slot">GP2040-CE Web-UI Einzel-Slot</option>
+                <option value="banks_json">Hardcoded Banks (macros/banks.json)</option>
+              </select>
+              <button onclick="downloadWebUiSlotJson()">Slot als JSON</button>
+              <button onclick="copyText('exportBox', 'copyMsg')">Kopieren</button>
+              <span id="copyMsg" class="status-msg"></span>
+            </div>
+          </div>
+          <textarea id="exportBox" readonly></textarea>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= TAB 2: 8/16-SLOT WEB-UI BACKUP ================= -->
+  <section id="tab-backup" class="tab-panel">
+    <div class="card">
+      <div class="row" style="justify-content:space-between;margin-bottom:10px;">
+        <div>
+          <h2 style="margin:0;">GP2040-CE Web-UI Slots &amp; Backup (Macro 1 – Macro N)</h2>
+          <div class="meta">Bearbeite Web-UI-Slots, lies einzelne oder alle Slots per USB Live aus, importiere JSONs oder sende per Read-Modify-Write zurück.</div>
+        </div>
+        <div class="row tight">
+          <select id="webMacroPinSelect" style="width:auto;" title="Globaler Macro Button Pin (macroPin)" onchange="webMacroPin = parseInt(this.value, 10); renderBackupPreview(); refreshUsbUiHelpers();"></select>
+          <select id="slotCountSelect" style="width:auto;" onchange="changeWebSlotCount(this.value)">
+            <option value="6">6 Slots (Standard)</option>
+            <option value="8" selected>8 Slots (32 KB EEPROM)</option>
+            <option value="10">10 Slots (Custom)</option>
+            <option value="12">12 Slots (Custom)</option>
+            <option value="16">16 Slots (RP2350 / Custom)</option>
+            <option value="24">24 Slots (Custom)</option>
+          </select>
+          <button onclick="autoFillSlotsFromBanks()">Alle Bänke zuweisen</button>
+        </div>
+      </div>
+
+      <div class="notice" id="backupMergeStatus">
+        <strong>Kein Basis-Backup geladen:</strong> Beim Export wird eine saubere <code>macroOptions.macroList</code>-JSON erzeugt.
+        Tipp: Lade rechts dein vorhandenes Controller-Backup aus dem Web-Configurator, damit beim Export ausschließlich <code>macroList</code> aktualisiert wird und alle Pin-Mappings, OLED- &amp; LED-Einstellungen erhalten bleiben.
+      </div>
+
+      <div class="row tight" style="margin-bottom:10px;">
+        <input type="file" id="baseBackupFile" accept=".json" style="display:none">
+        <button onclick="document.getElementById('baseBackupFile').click()">Basis-Backup laden (Merge)</button>
+        <button class="danger" onclick="clearBaseBackup()">Basis-Backup entfernen</button>
+        <button class="ok" onclick="downloadFullBackupJson()">Komplettes Backup speichern (.json)</button>
+        <button onclick="copyText('backupExportBox', 'backupCopyMsg')">JSON kopieren</button>
+        <span id="backupCopyMsg" class="status-msg"></span>
+      </div>
+
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:26px;"><input type="checkbox" id="webSlotsAllCb" class="slot-cb" title="Alle Slots markieren" onchange="selectWebSlotsForSync(this.checked ? 'all' : 'none')"></th>
+              <th>Slot / Sync</th>
+              <th>Aktiv</th>
+              <th>Quelle aus Bänken</th>
+              <th>Web-UI Label</th>
+              <th>Modus</th>
+              <th>Optionen</th>
+              <th>Steps</th>
+              <th>USB / Aktion</th>
+            </tr>
+          </thead>
+          <tbody id="webSlotsBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Vorschau: Export-JSON für Web-Configurator</h2>
+      <textarea id="backupExportBox" readonly style="min-height:220px;"></textarea>
+    </div>
+  </section>
+
+  <!-- ================= TAB 3: REFERENZ & PIN-DOKU ================= -->
+  <section id="tab-reference" class="tab-panel">
+    <div class="two-col">
+      <div class="card">
+        <h2>Controller-Steuerung &amp; Shortcuts</h2>
+        <h3>Hardcoded Macro Banks (Patch 03 &amp; 04)</h3>
+        <table>
+          <tbody>
+            <tr><td><span class="kbd">Select / S1</span></td><td>Wechselt zur nächsten Flash-ROM-Bank (Bank 1 → 2 → 3 → 1), inkl. 2s-OLED-Banner</td></tr>
+            <tr><td><span class="kbd">Select</span> + <span class="kbd">L1</span></td><td>Startet Slot 1 der aktiven Bank</td></tr>
+            <tr><td><span class="kbd">Select</span> + <span class="kbd">R1</span></td><td>Startet Slot 2 der aktiven Bank</td></tr>
+            <tr><td><strong>OLED Zeile 6</strong></td><td>Zeigt dauerhaft die aktive Bank (z. B. <code>B1:SCORP</code>)</td></tr>
+          </tbody>
+        </table>
+
+        <h3>Web-Configurator &amp; Firmware-Flash</h3>
+        <table>
+          <tbody>
+            <tr><td><strong>Web-UI öffnen</strong></td><td><span class="kbd">Start / S2</span> beim USB-Anstecken gedrückt halten → Browser: <code>http://192.168.7.1</code></td></tr>
+            <tr><td><strong>BOOTSEL-Modus</strong></td><td>BOOTSEL-Taste beim Einstecken halten (oder Web-UI → <em>Reboot → USB/BOOTSEL</em>) → <code>.uf2</code> auf Laufwerk <code>RPI-RP2</code> / <code>RP2350</code> ziehen</td></tr>
+            <tr><td><strong>EEPROM-Struktur geändert?</strong></td><td>Nach Wechsel von 6 → 8/16 Makros oder Pruning-Änderung einmalig <code>flash_nuke.uf2</code> flashen, dann neue Firmware + Backup einspielen</td></tr>
+            <tr><td><strong>Web-UI Backup einspielen</strong></td><td>Web-UI → <em>Data Backup and Restoration</em> → JSON aus Tab 2 laden → <em>Save</em></td></tr>
+          </tbody>
+        </table>
+
+        <h3>USB Live-Sync (<code>/api/getMacroAddonOptions</code> &amp; <code>/api/setMacroAddonOptions</code>)</h3>
+        <table>
+          <tbody>
+            <tr><td><strong>Auto-Erkennung</strong></td><td>Direkt auf <code>http://192.168.7.1</code> (oder LAN/<code>.local</code>) werden automatisch relative <code>/api/...</code>-Pfade genutzt. Lokal (<code>file://</code>) ist <code>http://192.168.7.1</code> voreingestellt.</td></tr>
+            <tr><td><strong>Read-Modify-Write</strong></td><td>Vor jedem Senden wird der aktuelle Board-Stand geholt, nur gewählte Slots werden ersetzt und <code>macroPin</code>, <code>macroBoardLedEnabled</code> sowie weitere Firmware-Felder bleiben erhalten.</td></tr>
+            <tr><td><strong>HTTPS-Sperre</strong></td><td>Über GitHub Pages (<code>https://</code>) blockieren Browser HTTP-Anfragen an <code>192.168.7.1</code>. Lade die Datei oben rechts als <em>Offline-HTML</em> herunter und öffne sie lokal.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2>Hardware- &amp; EEPROM-Referenz</h2>
+        <table>
+          <thead>
+            <tr><th>Board / Target</th><th>MCU</th><th>Hinweise</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>FlatboxRev4</code></td>
+              <td>RP2040</td>
+              <td>32 KB EEPROM (Patch 01–05 empfohlen, <code>MAX_MACRO_INPUT_LIMIT=20</code>, 128×64 I2C OLED)</td>
+            </tr>
+            <tr>
+              <td><code>Haute42COSMOX</code></td>
+              <td>RP2040</td>
+              <td>32 KB EEPROM, Standard-Target für Haute42/COSMOX-Serien (inkl. 16-Button-Layouts &amp; OLED)</td>
+            </tr>
+            <tr>
+              <td><code>Pico2W</code></td>
+              <td>RP2350</td>
+              <td>Pico SDK 2.3.1 + ARM Toolchain 15.3.Rel1, unterstützt 16-Makro- &amp; BLE/Wi-Fi-Builds</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3>GP2040-CE Bitmasken (<code>buttonMask</code>)</h3>
+        <table>
+          <thead>
+            <tr><th>Input</th><th>Bit</th><th>Hex</th><th>Dezimal</th></tr>
+          </thead>
+          <tbody id="maskRefBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row" style="justify-content:space-between;">
+        <h2 style="margin:0;">Frame-Timing-Tabelle (aktuell: <span id="refFpsLabel">60</span> FPS)</h2>
+        <span class="meta">Exakte Umrechnung für GP2040-CE <code>duration</code> &amp; <code>waitDuration</code></span>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Frames</th><th>Millisekunden</th><th>Mikrosekunden (µs)</th>
+            <th>Frames</th><th>Millisekunden</th><th>Mikrosekunden (µs)</th>
+          </tr>
+        </thead>
+        <tbody id="frameTableBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ================= IMPORT MODAL ================= -->
+  <div id="importModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-box" style="max-width:620px;">
+      <div class="modal-head">
+        <h3>GP2040-CE JSON importieren</h3>
+        <button type="button" class="sm" onclick="closeModal('importModal')">×</button>
+      </div>
+      <div class="import-grid">
+        <div>
+          <label for="importModeSel">Import-Ziel</label>
+          <select id="importModeSel" onchange="updateImportPreview()">
+            <option value="auto">Automatisch (banks.json / Backup / Slot)</option>
+            <option value="web_replace">Web-UI Slots ersetzen (alle)</option>
+            <option value="web_single">In einzelnen Web-UI Slot laden</option>
+            <option value="web_append">Als neue(n) Web-UI Slot(s) anhängen</option>
+            <option value="bank_add">Als neue Bank in Tab 1 (Editor)</option>
+          </select>
+        </div>
+        <div id="importTargetSlotWrap" class="hidden">
+          <label for="importTargetSlotSel">Ziel Web-UI Slot</label>
+          <select id="importTargetSlotSel"></select>
+        </div>
+        <div id="importSourceSlotWrap" class="hidden">
+          <label for="importSourceSlotSel">Quell-Slot aus JSON</label>
+          <select id="importSourceSlotSel"></select>
+        </div>
+      </div>
+      <label id="importPinWrap" class="usb-check-box hidden" style="margin-bottom:8px;width:100%;">
+        <input type="checkbox" id="importKeepPin" checked>
+        <span><code>macroPin</code> aus JSON übernehmen (falls enthalten)</span>
+      </label>
+      <input type="file" id="importModalFile" accept=".json,application/json" style="margin-bottom:8px;width:100%;" onchange="readImportModalFile(event)">
+      <textarea id="importModalTa" placeholder="JSON hier einfügen (banks.json, komplettes Web-UI Backup, {&quot;macroList&quot;: [...]} oder Einzel-Slot)..." oninput="updateImportPreview()"></textarea>
+      <div id="importModalStatus" class="usb-banner hidden" style="margin-top:8px;"></div>
+      <div class="modal-foot">
+        <button type="button" onclick="closeModal('importModal')">Abbrechen</button>
+        <button type="button" class="ok" onclick="applyImportModal()">Importieren</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= USB DIFF MODAL ================= -->
+  <div id="usbDiffModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-box" style="max-width:740px;">
+      <div class="modal-head">
+        <h3 id="usbDiffTitle">Änderungen ans Board senden (Vorschau)</h3>
+        <button type="button" class="sm" onclick="closeModal('usbDiffModal')">×</button>
+      </div>
+      <div id="usbDiffSummary" class="meta" style="margin-bottom:8px;line-height:1.5;"></div>
+      <div id="usbDiffGuard" class="usb-banner ok" style="margin-bottom:8px;"></div>
+      <div class="row tight" style="gap:8px;">
+        <label class="usb-check-box">
+          <input type="checkbox" id="usbDiffSyncPin" onchange="rebuildPendingDiffPreview()">
+          <span><code>macroPin</code> mitsenden</span>
+        </label>
+        <label id="usbDiffKeepTailWrap" class="usb-check-box hidden">
+          <input type="checkbox" id="usbDiffKeepTail" checked onchange="rebuildPendingDiffPreview()">
+          <span id="usbDiffKeepTailLabel">Übrige Board-Slots behalten</span>
+        </label>
+        <label id="usbDiffKeepTrigWrap" class="usb-check-box hidden">
+          <input type="checkbox" id="usbDiffKeepTrig" checked onchange="rebuildPendingDiffPreview()">
+          <span>Bestehenden Trigger des Board-Slots behalten</span>
+        </label>
+      </div>
+      <div class="diff-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Slot</th>
+              <th>Board (aktuell)</th>
+              <th>Neu</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="usbDiffTbody"></tbody>
+        </table>
+      </div>
+      <div class="modal-foot">
+        <button type="button" onclick="closeModal('usbDiffModal')">Abbrechen</button>
+        <button type="button" id="usbDiffConfirmBtn" class="ok" onclick="usbExecutePendingPush()">Jetzt ans Board senden</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toastBox" class="toast-box" aria-live="polite"></div>
+
+  <script>
+    const EMBEDDED_PAYLOAD = /*__EMBEDDED_PAYLOAD__*/ null;
+
+    const DIRS = ["U", "D", "B", "F"];
+    const BTNS = ["B1", "B2", "B3", "B4", "L1", "R1", "L2", "R2", "SELECT", "START", "L3", "R3"];
+
+    const GP2040_MASK = {
+      B1: 1 << 0, B2: 1 << 1, B3: 1 << 2, B4: 1 << 3,
+      L1: 1 << 4, R1: 1 << 5, L2: 1 << 6, R2: 1 << 7,
+      SELECT: 1 << 8, S1: 1 << 8, START: 1 << 9, S2: 1 << 9,
+      L3: 1 << 10, R3: 1 << 11, A1: 1 << 12, A2: 1 << 13,
+      U: 1 << 16, UP: 1 << 16,
+      D: 1 << 17, DOWN: 1 << 17,
+      B: 1 << 18, L: 1 << 18, LEFT: 1 << 18,
+      F: 1 << 19, R: 1 << 19, RIGHT: 1 << 19
+    };
+
+    const FALLBACK_DATA = {
+      fps: 60,
+      banks: [
+        {
+          id: 1,
+          name: "Scorpion",
+          oled_tag: "B1:SCORP",
+          slots: [
+            {
+              label: "BnB Midscreen",
+              trigger: ["SELECT", "L1"],
+              steps: [
+                { inputs: ["F", "B4"], hold_frames: 2, wait_frames: 10 },
+                { inputs: ["B3"], hold_frames: 2, wait_frames: 8 }
+              ]
+            }
+          ]
+        }
+      ]
+    };
+
+    let state = structuredClone((EMBEDDED_PAYLOAD && EMBEDDED_PAYLOAD.banks) || FALLBACK_DATA);
+    let selBank = 0;
+    let selSlot = 0;
+
+    let webSlotCount = 8;
+    let webMacroPin = -1;
+    let webExtraOptions = { macroBoardLedEnabled: true };
+    let webSlots = [];
+    let selectedWebSlots = {};
+    let baseBackupObj = null;
+    let baseBackupFilename = "";
+
+    function makeEmptyWebSlot(index) {
+      return {
+        enabled: false,
+        exclusive: true,
+        interruptible: true,
+        showFrames: true,
+        macroType: 1,
+        useMacroTriggerButton: false,
+        macroTriggerPin: -1,
+        macroTriggerButton: 0,
+        macroLabel: `Macro ${index + 1}`,
+        macroInputs: []
+      };
+    }
+
+    function ensureSlotCountOption(count) {
+      const sel = document.getElementById("slotCountSelect");
+      if (!sel) return;
+      const val = String(count);
+      if (!Array.from(sel.options).some(o => o.value === val)) {
+        const opt = document.createElement("option");
+        opt.value = val;
+        opt.textContent = `${count} Slots (Board/Custom)`;
+        sel.appendChild(opt);
+      }
+      sel.value = val;
+    }
+
+    function ensureWebSlots(count) {
+      const n = Math.max(1, parseInt(count, 10) || 8);
+      webSlotCount = n;
+      while (webSlots.length < n) webSlots.push(makeEmptyWebSlot(webSlots.length));
+      if (webSlots.length > n) webSlots = webSlots.slice(0, n);
+      ensureSlotCountOption(n);
+    }
+
+    function framesToUs(f, fps) {
+      return Math.round((Number(f) || 0) * (1000000 / (Number(fps) || 60)));
+    }
+
+    function computeButtonMask(inputs) {
+      let mask = 0;
+      for (const raw of (inputs || [])) {
+        const key = String(raw).trim().toUpperCase();
+        if (GP2040_MASK[key]) mask |= GP2040_MASK[key];
+      }
+      return mask >>> 0;
+    }
+
+    function currentBank() { return state.banks[selBank]; }
+    function currentSlot() { return currentBank().slots[selSlot]; }
+
+    function switchTab(name) {
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
+      document.querySelectorAll(".tab-panel").forEach(p => p.classList.toggle("active", p.id === "tab-" + name));
+      if (name === "backup") renderBackupTab();
+      if (name === "reference") renderReferenceTab();
+    }
+
+    function initMeta() {
+      if (!EMBEDDED_PAYLOAD) return;
+      const m = EMBEDDED_PAYLOAD.meta || {};
+      const parts = [];
+      if (m.tag) parts.push("Release: " + m.tag);
+      if (m.boards) parts.push("Boards: " + m.boards);
+      if (m.commit) parts.push("Commit: " + m.commit.slice(0, 7));
+      if (m.built_at) parts.push("Erstellt: " + m.built_at);
+      if (parts.length) document.getElementById("buildMeta").textContent = parts.join(" • ");
+
+      const sel = document.getElementById("presetSelect");
+      const lib = EMBEDDED_PAYLOAD.library || {};
+      for (const name of Object.keys(lib)) {
+        const opt = document.createElement("option");
+        opt.value = name;
+        opt.textContent = name;
+        sel.appendChild(opt);
+      }
+    }
+
+    function slotToWebUiMacro(slot, bankName) {
+      const fps = Number(state.fps) || 60;
+      const prefix = bankName ? `${bankName}: ` : "";
+      return {
+        enabled: true,
+        exclusive: true,
+        interruptible: true,
+        showFrames: true,
+        macroType: 1,
+        useMacroTriggerButton: false,
+        macroTriggerPin: -1,
+        macroTriggerButton: 0,
+        macroLabel: (prefix + (slot.label || "Macro")).slice(0, 64),
+        macroInputs: (slot.steps || []).map(st => ({
+          buttonMask: computeButtonMask(st.inputs),
+          duration: framesToUs(st.hold_frames, fps),
+          waitDuration: framesToUs(st.wait_frames, fps)
+        }))
+      };
+    }
+
+    function convertWebUiToSlot(obj, label) {
+      const fps = Number(state.fps) || 60;
+      const steps = (obj.macroInputs || []).map(mi => {
+        const inputs = [];
+        const mask = Number(mi.buttonMask) || 0;
+        for (const k of [...DIRS, ...BTNS]) {
+          if ((mask & GP2040_MASK[k]) !== 0) inputs.push(k);
+        }
+        return {
+          inputs,
+          hold_frames: Math.max(1, Math.round((Number(mi.duration) || 16667) / (1000000 / fps))),
+          wait_frames: Math.max(0, Math.round((Number(mi.waitDuration) || 0) / (1000000 / fps)))
+        };
+      });
+      return {
+        label: obj.macroLabel || label || "Import",
+        trigger: ["SELECT", "L1"],
+        steps: steps.length ? steps : [{ inputs: [], hold_frames: 2, wait_frames: 0 }]
+      };
+    }
+
+    function loadEmbeddedPreset(name) {
+      if (!EMBEDDED_PAYLOAD) return;
+      if (!name) {
+        state = structuredClone(EMBEDDED_PAYLOAD.banks || FALLBACK_DATA);
+      } else if (EMBEDDED_PAYLOAD.library && EMBEDDED_PAYLOAD.library[name]) {
+        const loaded = EMBEDDED_PAYLOAD.library[name];
+        if (loaded.banks) {
+          state = structuredClone(loaded);
+        } else if (loaded.macroInputs) {
+          state = {
+            fps: 60,
+            banks: [{
+              id: 1,
+              name: name.replace(/\.json$/i, ""),
+              oled_tag: "B1:IMPORT",
+              slots: [convertWebUiToSlot(loaded, name)]
+            }]
+          };
+        }
+      }
+      selBank = 0;
+      selSlot = 0;
+      renderAll();
+    }
+
+    function renderAll() {
+      renderEditorTab();
+      renderBackupTab();
+      renderReferenceTab();
+      if (typeof refreshUsbUiHelpers === "function") refreshUsbUiHelpers();
+    }
+
+    function renderEditorTab() {
+      if (!state.banks.length) state.banks = structuredClone(FALLBACK_DATA.banks);
+      if (selBank >= state.banks.length) selBank = 0;
+      if (!state.banks[selBank].slots.length) {
+        state.banks[selBank].slots.push({ label: "Slot 1", trigger: ["SELECT", "L1"], steps: [{ inputs: [], hold_frames: 2, wait_frames: 0 }] });
+      }
+      if (selSlot >= state.banks[selBank].slots.length) selSlot = 0;
+
+      document.getElementById("fpsInput").value = state.fps || 60;
+
+      const bankList = document.getElementById("bankList");
+      bankList.innerHTML = "";
+      state.banks.forEach((b, bi) => {
+        const bDiv = document.createElement("div");
+        bDiv.style.marginBottom = "10px";
+        const head = document.createElement("div");
+        head.className = "list-item" + (bi === selBank ? " active" : "");
+        head.innerHTML = `<strong>B${b.id}: ${esc(b.name)}</strong><span class="badge">${esc(b.oled_tag)}</span>`;
+        head.onclick = () => { selBank = bi; selSlot = 0; renderEditorTab(); };
+        bDiv.appendChild(head);
+
+        b.slots.forEach((s, si) => {
+          const sDiv = document.createElement("div");
+          sDiv.className = "list-item" + (bi === selBank && si === selSlot ? " active" : "");
+          sDiv.style.marginLeft = "12px";
+          sDiv.innerHTML = `<span>${esc(s.label)}</span><span class="badge">${s.steps.length} St.</span>`;
+          sDiv.onclick = () => { selBank = bi; selSlot = si; renderEditorTab(); };
+          bDiv.appendChild(sDiv);
+        });
+        bankList.appendChild(bDiv);
+      });
+
+      const bank = currentBank();
+      const slot = currentSlot();
+      document.getElementById("bankName").value = bank.name;
+      document.getElementById("bankOled").value = bank.oled_tag;
+      document.getElementById("slotLabel").value = slot.label;
+
+      const trigBox = document.getElementById("triggerChips");
+      trigBox.innerHTML = "";
+      BTNS.forEach(btn => {
+        const on = (slot.trigger || []).includes(btn);
+        const el = document.createElement("span");
+        el.className = "chip" + (on ? " on" : "");
+        el.textContent = btn;
+        el.onclick = () => {
+          slot.trigger = slot.trigger || [];
+          const idx = slot.trigger.indexOf(btn);
+          if (idx >= 0) slot.trigger.splice(idx, 1);
+          else slot.trigger.push(btn);
+          renderEditorTab();
+        };
+        trigBox.appendChild(el);
+      });
+
+      const fps = Number(state.fps) || 60;
+      const limit = Number(document.getElementById("maxInputsInput").value) || 20;
+      let totalFrames = 0;
+      for (const st of slot.steps) totalFrames += (Number(st.hold_frames) || 0) + (Number(st.wait_frames) || 0);
+      const totalMs = (totalFrames * (1000 / fps)).toFixed(2);
+      const overLimit = slot.steps.length > limit;
+      document.getElementById("slotStats").innerHTML =
+        `<span>Steps: <strong style="color:${overLimit ? 'var(--danger)' : 'var(--ok)'}">${slot.steps.length} / ${limit}</strong></span>` +
+        `<span>Gesamt: <strong>${totalFrames} Frames</strong> (${totalMs} ms @ ${fps} FPS)</span>` +
+        `<span>1 Frame = <strong>${(1000 / fps).toFixed(3)} ms</strong></span>`;
+
+      const tbody = document.getElementById("stepsBody");
+      tbody.innerHTML = "";
+      slot.steps.forEach((st, idx) => {
+        const tr = document.createElement("tr");
+        const holdUs = framesToUs(st.hold_frames, fps);
+        const waitUs = framesToUs(st.wait_frames, fps);
+
+        const tdIdx = document.createElement("td");
+        tdIdx.textContent = String(idx + 1);
+        tr.appendChild(tdIdx);
+
+        const tdIn = document.createElement("td");
+        const chips = document.createElement("div");
+        chips.className = "chips";
+        for (const k of DIRS) chips.appendChild(makeInputChip(st, k, true));
+        for (const k of BTNS.slice(0, 8)) chips.appendChild(makeInputChip(st, k, false));
+        tdIn.appendChild(chips);
+        tr.appendChild(tdIn);
+
+        const tdHold = document.createElement("td");
+        const inHold = document.createElement("input");
+        inHold.type = "number"; inHold.min = "1"; inHold.className = "num-sm";
+        inHold.value = st.hold_frames;
+        inHold.onchange = () => { st.hold_frames = Math.max(1, parseInt(inHold.value, 10) || 1); renderEditorTab(); };
+        tdHold.appendChild(inHold);
+        tr.appendChild(tdHold);
+
+        const tdWait = document.createElement("td");
+        const inWait = document.createElement("input");
+        inWait.type = "number"; inWait.min = "0"; inWait.className = "num-sm";
+        inWait.value = st.wait_frames;
+        inWait.onchange = () => { st.wait_frames = Math.max(0, parseInt(inWait.value, 10) || 0); renderEditorTab(); };
+        tdWait.appendChild(inWait);
+        tr.appendChild(tdWait);
+
+        const tdUs = document.createElement("td");
+        tdUs.className = "mono";
+        tdUs.textContent = `${holdUs} / ${waitUs}`;
+        tr.appendChild(tdUs);
+
+        const tdAct = document.createElement("td");
+        tdAct.innerHTML =
+          `<button onclick="moveStep(${idx},-1)" title="Hoch">↑</button> ` +
+          `<button onclick="moveStep(${idx},1)" title="Runter">↓</button> ` +
+          `<button class="danger" onclick="removeStep(${idx})" title="Löschen">✕</button>`;
+        tr.appendChild(tdAct);
+
+        tbody.appendChild(tr);
+      });
+
+      renderExport();
+      if (typeof refreshUsbUiHelpers === "function") refreshUsbUiHelpers();
+    }
+
+    function makeInputChip(step, key, isDir) {
+      const on = (step.inputs || []).includes(key);
+      const el = document.createElement("span");
+      el.className = "chip" + (isDir ? " dir" : "") + (on ? " on" : "");
+      el.textContent = key;
+      el.onclick = () => {
+        step.inputs = step.inputs || [];
+        const i = step.inputs.indexOf(key);
+        if (i >= 0) step.inputs.splice(i, 1);
+        else step.inputs.push(key);
+        renderEditorTab();
+      };
+      return el;
+    }
+
+    function renderExport() {
+      const mode = document.getElementById("exportMode").value;
+      const obj = mode === "banks_json" ? state : slotToWebUiMacro(currentSlot(), "");
+      document.getElementById("exportBox").value = JSON.stringify(obj, null, 2);
+    }
+
+    function getAllBankComboOptions() {
+      const opts = [];
+      state.banks.forEach((b, bi) => {
+        b.slots.forEach((s, si) => {
+          opts.push({ key: `${bi}:${si}`, label: `B${b.id} ${b.name} – ${s.label} (${s.steps.length} St.)`, bank: b, slot: s });
+        });
+      });
+      return opts;
+    }
+
+    function changeWebSlotCount(val) {
+      ensureWebSlots(parseInt(val, 10) || 8);
+      renderBackupTab();
+    }
+
+    function autoFillSlotsFromBanks() {
+      const combos = getAllBankComboOptions();
+      ensureWebSlots(webSlotCount);
+      for (let i = 0; i < webSlotCount; i++) {
+        if (i < combos.length) {
+          webSlots[i] = slotToWebUiMacro(combos[i].slot, combos[i].bank.name);
+        } else {
+          webSlots[i] = makeEmptyWebSlot(i);
+        }
+      }
+      renderBackupTab();
+    }
+
+    function assignComboToWebSlot(slotIndex, comboKey) {
+      if (!comboKey) return;
+      const [bi, si] = comboKey.split(":").map(Number);
+      const bank = state.banks[bi];
+      const slot = bank && bank.slots[si];
+      if (!slot) return;
+      webSlots[slotIndex] = slotToWebUiMacro(slot, bank.name);
+      renderBackupTab();
+    }
+
+    function clearWebSlot(slotIndex) {
+      webSlots[slotIndex] = makeEmptyWebSlot(slotIndex);
+      renderBackupTab();
+    }
+
+    function sanitizeWebSlotForFirmware(s) {
+      return {
+        enabled: Boolean(s && s.enabled),
+        exclusive: s && s.exclusive !== undefined ? Boolean(s.exclusive) : true,
+        interruptible: s && s.interruptible !== undefined ? Boolean(s.interruptible) : true,
+        showFrames: s && s.showFrames !== undefined ? Boolean(s.showFrames) : true,
+        macroType: [1, 2, 3].includes(Number(s && s.macroType)) ? Number(s.macroType) : 1,
+        useMacroTriggerButton: Boolean(s && s.useMacroTriggerButton),
+        macroTriggerPin: Number.isInteger(Number(s && s.macroTriggerPin)) ? Number(s.macroTriggerPin) : -1,
+        macroTriggerButton: Math.max(0, parseInt(s && s.macroTriggerButton, 10) || 0),
+        macroLabel: typeof (s && s.macroLabel) === "string" ? s.macroLabel.slice(0, 64) : "",
+        macroInputs: (Array.isArray(s && s.macroInputs) ? s.macroInputs : []).slice(0, 64).map(l => ({
+          buttonMask: (parseInt(l && l.buttonMask, 10) || 0) >>> 0,
+          duration: Math.max(0, parseInt(l && l.duration, 10) || 0),
+          waitDuration: Math.max(0, parseInt(l && l.waitDuration, 10) || 0)
+        }))
+      };
+    }
+
+    function buildMacroAddonPayload() {
+      ensureWebSlots(webSlotCount);
+      const base = webExtraOptions ? JSON.parse(JSON.stringify(webExtraOptions)) : {};
+      base.macroPin = Number.isInteger(webMacroPin) ? webMacroPin : -1;
+      base.macroList = webSlots.map(sanitizeWebSlotForFirmware);
+      return base;
+    }
+
+    function buildFullBackupObject() {
+      const addon = buildMacroAddonPayload();
+      if (baseBackupObj) {
+        const merged = structuredClone(baseBackupObj);
+        if (merged.macroOptions && typeof merged.macroOptions === "object") {
+          merged.macroOptions = { ...merged.macroOptions, ...addon };
+        } else if (Array.isArray(merged.macroList)) {
+          Object.assign(merged, addon);
+        } else {
+          merged.macroOptions = addon;
+        }
+        return merged;
+      }
+      return { macroOptions: addon };
+    }
+
+    function renderBackupTab() {
+      ensureWebSlots(webSlotCount);
+      const pinSel = document.getElementById("webMacroPinSelect");
+      if (pinSel) {
+        pinSel.innerHTML = `<option value="-1" ${webMacroPin === -1 ? "selected" : ""}>Pin: -1 (aus)</option>` +
+          Array.from({ length: 30 }, (_, p) => `<option value="${p}" ${webMacroPin === p ? "selected" : ""}>Pin: GPIO ${p}</option>`).join("");
+      }
+      const combos = getAllBankComboOptions();
+      const limit = Number(document.getElementById("maxInputsInput").value) || 20;
+
+      const statusBox = document.getElementById("backupMergeStatus");
+      if (baseBackupObj) {
+        statusBox.innerHTML =
+          `<strong>Basis-Backup aktiv (Merge-Modus):</strong> <code>${esc(baseBackupFilename)}</code>. ` +
+          `Alle Pin-Mappings, OLED- &amp; LED-Daten bleiben unverändert – nur <code>macroList</code> (${webSlotCount} Slots) wird aktualisiert.`;
+      } else {
+        statusBox.innerHTML =
+          `<strong>Kein Basis-Backup geladen:</strong> Beim Export wird eine eigenständige <code>macroOptions.macroList</code>-JSON erzeugt. ` +
+          `Für ein komplettes Controller-Backup lade links dein Backup aus <code>http://192.168.7.1</code> oder nutze oben <strong>USB Live</strong>.`;
+      }
+
+      const allCb = document.getElementById("webSlotsAllCb");
+      if (allCb) {
+        const checkedCount = webSlots.filter((_, i) => selectedWebSlots[i]).length;
+        allCb.checked = webSlots.length > 0 && checkedCount === webSlots.length;
+        allCb.indeterminate = checkedCount > 0 && checkedCount < webSlots.length;
+      }
+
+      const tbody = document.getElementById("webSlotsBody");
+      tbody.innerHTML = "";
+      const busyAttr = (typeof usbState !== "undefined" && usbState.busy) ? "disabled" : "";
+
+      webSlots.forEach((ws, idx) => {
+        const tr = document.createElement("tr");
+        const count = (ws.macroInputs || []).length;
+        const badgeCls = count === 0 ? "" : (count > limit ? "danger" : "ok");
+        const syncBadge = typeof getWebSlotSyncBadgeHtml === "function" ? getWebSlotSyncBadgeHtml(idx) : "";
+
+        const tdCb = document.createElement("td");
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.className = "slot-cb";
+        cb.checked = Boolean(selectedWebSlots[idx]);
+        cb.title = "Für selektives USB-Senden markieren";
+        cb.onchange = () => {
+          selectedWebSlots[idx] = cb.checked;
+          if (typeof refreshUsbUiHelpers === "function") refreshUsbUiHelpers();
+          if (allCb) {
+            const c = webSlots.filter((_, i) => selectedWebSlots[i]).length;
+            allCb.checked = c === webSlots.length;
+            allCb.indeterminate = c > 0 && c < webSlots.length;
+          }
+        };
+        tdCb.appendChild(cb);
+        tr.appendChild(tdCb);
+
+        const tdNum = document.createElement("td");
+        tdNum.innerHTML = `<strong>M${idx + 1}</strong>${syncBadge ? " " + syncBadge : ""}`;
+        tr.appendChild(tdNum);
+
+        const tdEn = document.createElement("td");
+        const chkEn = document.createElement("input");
+        chkEn.type = "checkbox";
+        chkEn.checked = Boolean(ws.enabled);
+        chkEn.onchange = () => { ws.enabled = chkEn.checked; renderBackupPreview(); refreshUsbUiHelpers(); };
+        tdEn.appendChild(chkEn);
+        tr.appendChild(tdEn);
+
+        const tdSrc = document.createElement("td");
+        const sel = document.createElement("select");
+        sel.style.minWidth = "135px";
+        sel.innerHTML = `<option value="">-- Bank --</option>` +
+          combos.map(c => `<option value="${c.key}">${esc(c.label)}</option>`).join("");
+        sel.onchange = () => assignComboToWebSlot(idx, sel.value);
+        tdSrc.appendChild(sel);
+        tr.appendChild(tdSrc);
+
+        const tdLbl = document.createElement("td");
+        const inLbl = document.createElement("input");
+        inLbl.type = "text";
+        inLbl.style.minWidth = "120px";
+        inLbl.value = ws.macroLabel || "";
+        inLbl.oninput = () => { ws.macroLabel = inLbl.value; renderBackupPreview(); refreshUsbUiHelpers(); };
+        tdLbl.appendChild(inLbl);
+        tr.appendChild(tdLbl);
+
+        const tdType = document.createElement("td");
+        const selType = document.createElement("select");
+        selType.style.minWidth = "96px";
+        selType.innerHTML = `<option value="1">Press (1)</option><option value="2">Hold (2)</option><option value="3">Toggle (3)</option>`;
+        selType.value = String(ws.macroType || 1);
+        selType.onchange = () => { ws.macroType = Number(selType.value); renderBackupPreview(); refreshUsbUiHelpers(); };
+        tdType.appendChild(selType);
+        tr.appendChild(tdType);
+
+        const tdOpts = document.createElement("td");
+        tdOpts.style.whiteSpace = "nowrap";
+        tdOpts.innerHTML =
+          `<label class="check-inline"><input type="checkbox" ${ws.exclusive ? "checked" : ""} onchange="webSlots[${idx}].exclusive=this.checked;renderBackupPreview();refreshUsbUiHelpers()">Excl</label> ` +
+          `<label class="check-inline"><input type="checkbox" ${ws.interruptible ? "checked" : ""} onchange="webSlots[${idx}].interruptible=this.checked;renderBackupPreview();refreshUsbUiHelpers()">Intr</label>`;
+        tr.appendChild(tdOpts);
+
+        const tdCnt = document.createElement("td");
+        tdCnt.innerHTML = `<span class="badge ${badgeCls}">${count} / ${limit}</span>`;
+        tr.appendChild(tdCnt);
+
+        const tdAct = document.createElement("td");
+        tdAct.innerHTML = `<div class="slot-act-group">
+          <button type="button" class="sm primary usb-act" ${busyAttr} onclick="usbPullSingleSlot(${idx})" title="Diesen Slot vom Board lesen">↓</button>
+          <button type="button" class="sm ok usb-act" ${busyAttr} onclick="usbOpenPushDiff('single', ${idx})" title="Nur diesen Slot ans Board senden (Diff)">↑</button>
+          <button type="button" class="sm" onclick="sendWebSlotToEditor(${idx})" title="In Tab 1 (Combo-Editor) als neuen Bank-Slot übernehmen">→Ed</button>
+          <button type="button" class="sm" onclick="mirrorWebSlotP1P2(${idx})" title="Left ↔ Right (P1/P2) spiegeln">⇄</button>
+          <button type="button" class="sm" onclick="openImportModal('web_single', ${idx})" title="JSON in diesen Slot importieren">Imp</button>
+          <button type="button" class="sm" onclick="exportSingleWebSlot(${idx})" title="Nur diesen Slot als JSON exportieren">Exp</button>
+          <button type="button" class="sm danger" onclick="clearWebSlot(${idx})" title="Slot leeren">✕</button>
+        </div>`;
+        tr.appendChild(tdAct);
+
+        tbody.appendChild(tr);
+      });
+
+      renderBackupPreview();
+      if (typeof refreshUsbUiHelpers === "function") refreshUsbUiHelpers();
+    }
+
+    function renderBackupPreview() {
+      document.getElementById("backupExportBox").value = JSON.stringify(buildFullBackupObject(), null, 2);
+    }
+
+    function renderReferenceTab() {
+      const fps = Number(state.fps) || 60;
+      document.getElementById("refFpsLabel").textContent = String(fps);
+
+      const frameMarks = [
+        [1, 16], [2, 18], [3, 20], [4, 24], [5, 30],
+        [6, 36], [8, 45], [10, 50], [12, 60], [14, 90]
+      ];
+      const fBody = document.getElementById("frameTableBody");
+      fBody.innerHTML = frameMarks.map(([a, b]) => {
+        const aMs = (a * 1000 / fps).toFixed(3);
+        const bMs = (b * 1000 / fps).toFixed(3);
+        return `<tr>
+          <td><strong>${a}f</strong></td><td class="mono">${aMs} ms</td><td class="mono">${framesToUs(a, fps)} µs</td>
+          <td><strong>${b}f</strong></td><td class="mono">${bMs} ms</td><td class="mono">${framesToUs(b, fps)} µs</td>
+        </tr>`;
+      }).join("");
+
+      const refItems = [
+        ["B1 (Cross / A)", 0], ["B2 (Circle / B)", 1], ["B3 (Square / X)", 2], ["B4 (Triangle / Y)", 3],
+        ["L1 (LB)", 4], ["R1 (RB)", 5], ["L2 (LT)", 6], ["R2 (RT)", 7],
+        ["S1 (Select / Share)", 8], ["S2 (Start / Options)", 9], ["L3", 10], ["R3", 11],
+        ["UP (U)", 16], ["DOWN (D)", 17], ["LEFT (B / L)", 18], ["RIGHT (F / R)", 19]
+      ];
+      document.getElementById("maskRefBody").innerHTML = refItems.map(([name, bit]) => {
+        const val = (1 << bit) >>> 0;
+        return `<tr><td>${name}</td><td class="mono">${bit}</td><td class="mono">0x${val.toString(16).toUpperCase().padStart(5, "0")}</td><td class="mono">${val}</td></tr>`;
+      }).join("");
+    }
+
+    function updateFps(v) { state.fps = Math.max(1, Number(v) || 60); renderAll(); }
+    function updateBankField(k, v) { currentBank()[k] = v; renderExport(); }
+    function updateSlotField(k, v) { currentSlot()[k] = v; renderExport(); }
+
+    function addBank() {
+      const nextId = state.banks.reduce((m, b) => Math.max(m, Number(b.id) || 0), 0) + 1;
+      state.banks.push({
+        id: nextId,
+        name: "Bank " + nextId,
+        oled_tag: "B" + nextId + ":NEW",
+        slots: [{ label: "Combo 1", trigger: ["SELECT", "L1"], steps: [{ inputs: ["F", "B1"], hold_frames: 2, wait_frames: 10 }] }]
+      });
+      selBank = state.banks.length - 1;
+      selSlot = 0;
+      renderAll();
+    }
+
+    function addSlot() {
+      const bank = currentBank();
+      bank.slots.push({
+        label: "Combo " + (bank.slots.length + 1),
+        trigger: ["SELECT", "R1"],
+        steps: [{ inputs: ["B1"], hold_frames: 2, wait_frames: 8 }]
+      });
+      selSlot = bank.slots.length - 1;
+      renderAll();
+    }
+
+    function duplicateSlot() {
+      const bank = currentBank();
+      const copy = structuredClone(currentSlot());
+      copy.label += " (Kopie)";
+      bank.slots.push(copy);
+      selSlot = bank.slots.length - 1;
+      renderAll();
+    }
+
+    function deleteSlot() {
+      const bank = currentBank();
+      if (bank.slots.length <= 1) return;
+      bank.slots.splice(selSlot, 1);
+      selSlot = Math.max(0, selSlot - 1);
+      renderAll();
+    }
+
+    function addStep() {
+      currentSlot().steps.push({ inputs: [], hold_frames: 2, wait_frames: 8 });
+      renderEditorTab();
+    }
+
+    function removeStep(i) {
+      const steps = currentSlot().steps;
+      if (steps.length <= 1) return;
+      steps.splice(i, 1);
+      renderEditorTab();
+    }
+
+    function moveStep(i, delta) {
+      const steps = currentSlot().steps;
+      const j = i + delta;
+      if (j < 0 || j >= steps.length) return;
+      [steps[i], steps[j]] = [steps[j], steps[i]];
+      renderEditorTab();
+    }
+
+    function mirrorSlotP1P2() {
+      const swap = { F: "B", B: "F", R: "L", L: "R", RIGHT: "LEFT", LEFT: "RIGHT" };
+      for (const st of currentSlot().steps) {
+        st.inputs = (st.inputs || []).map(k => swap[String(k).toUpperCase()] || k);
+      }
+      renderEditorTab();
+    }
+
+    function clearBaseBackup() {
+      baseBackupObj = null;
+      baseBackupFilename = "";
+      renderBackupTab();
+    }
+
+    function downloadJson(filename, obj) {
+      const blob = new Blob([JSON.stringify(obj, null, 2) + "\n"], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    }
+
+    function downloadBanksJson() { downloadJson("banks.json", state); }
+    function downloadWebUiSlotJson() {
+      const slug = (currentSlot().label || "macro").toLowerCase().replace(/[^a-z0-9]+/g, "_");
+      downloadJson(`gp2040_slot_${slug}.json`, slotToWebUiMacro(currentSlot(), ""));
+    }
+    function downloadFullBackupJson() {
+      const name = baseBackupObj
+        ? baseBackupFilename.replace(/\.json$/i, "") + `_${webSlotCount}macros.json`
+        : `gp2040ce_backup_${webSlotCount}macros.json`;
+      downloadJson(name, buildFullBackupObject());
+    }
+
+    async function copyText(textareaId, msgId) {
+      const box = document.getElementById(textareaId);
+      try {
+        await navigator.clipboard.writeText(box.value);
+      } catch {
+        box.select();
+        document.execCommand("copy");
+      }
+      const msg = document.getElementById(msgId);
+      msg.textContent = "Kopiert!";
+      setTimeout(() => { msg.textContent = ""; }, 1800);
+    }
+
+    document.getElementById("baseBackupFile").addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      try {
+        const parsed = JSON.parse(await file.text());
+        loadBackupIntoWebSlots(parsed, file.name, true);
+        renderAll();
+        showToast(`Basis-Backup „${file.name}“ geladen (${webSlotCount} Slots).`, "success");
+      } catch (err) {
+        showToast("Fehler beim Laden des Basis-Backups: " + err.message, "error");
+      }
+      e.target.value = "";
+    });
+
+    function extractAddonMetaAndList(parsed) {
+      let list = null;
+      let pin = null;
+      let extra = null;
+      if (Array.isArray(parsed)) {
+        if (parsed.length > 0 && parsed[0] && "buttonMask" in parsed[0]) {
+          list = [{ ...makeEmptyWebSlot(0), enabled: true, macroLabel: "Import", macroInputs: parsed }];
+        } else {
+          list = parsed;
+        }
+      } else if (parsed && typeof parsed === "object") {
+        if (parsed.macroOptions && Array.isArray(parsed.macroOptions.macroList)) {
+          list = parsed.macroOptions.macroList;
+          if (typeof parsed.macroOptions.macroPin === "number") pin = parsed.macroOptions.macroPin;
+          extra = { ...parsed.macroOptions };
+          delete extra.macroList; delete extra.macroPin;
+        } else if (Array.isArray(parsed.macroList)) {
+          list = parsed.macroList;
+          if (typeof parsed.macroPin === "number") pin = parsed.macroPin;
+          extra = { ...parsed };
+          delete extra.macroList; delete extra.macroPin;
+        } else if (Array.isArray(parsed.macros)) {
+          list = parsed.macros;
+          if (typeof parsed.macroPin === "number") pin = parsed.macroPin;
+        } else if (Array.isArray(parsed.macroInputs)) {
+          list = [parsed];
+        }
+      }
+      return { list, pin, extra };
+    }
+
+    function loadBackupIntoWebSlots(parsed, filename, setAsBase = true) {
+      if (setAsBase) {
+        baseBackupObj = parsed;
+        baseBackupFilename = filename;
+      }
+      const { list, pin, extra } = extractAddonMetaAndList(parsed);
+      if (typeof pin === "number") webMacroPin = pin;
+      if (extra) webExtraOptions = { ...webExtraOptions, ...extra };
+      if (list && list.length) {
+        webSlots = list.map((item, i) => sanitizeWebSlotForFirmware({ ...makeEmptyWebSlot(i), ...item }));
+        selectedWebSlots = {};
+        ensureWebSlots(list.length);
+      }
+    }
+
+    function esc(s) {
+      return String(s || "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+
+    function showToast(msg, type = "success") {
+      const box = document.getElementById("toastBox");
+      if (!box) return;
+      const el = document.createElement("div");
+      el.className = "toast " + type;
+      el.textContent = msg;
+      box.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = "0";
+        el.style.transition = "opacity 0.25s";
+        setTimeout(() => el.remove(), 260);
+      }, 3200);
+    }
+
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.remove("open");
+    }
+
+    /* ================= SINGLE-SLOT HELPERS ================= */
+    function copyCurrentBankSlotToWebSlot() {
+      const sel = document.getElementById("editorUsbSlotSelect");
+      const idx = Math.max(0, parseInt(sel ? sel.value : "0", 10) || 0);
+      ensureWebSlots(Math.max(webSlotCount, idx + 1));
+      const existing = webSlots[idx];
+      const converted = slotToWebUiMacro(currentSlot(), currentBank().name);
+      if (existing) {
+        converted.useMacroTriggerButton = Boolean(existing.useMacroTriggerButton);
+        converted.macroTriggerPin = Number.isInteger(existing.macroTriggerPin) ? existing.macroTriggerPin : -1;
+        converted.macroTriggerButton = Number(existing.macroTriggerButton) || 0;
+      }
+      webSlots[idx] = converted;
+      renderAll();
+      showToast(`In Tab 2 → Macro ${idx + 1} übernommen.`, "success");
+    }
+
+    function sendWebSlotToEditor(idx) {
+      const ws = webSlots[idx];
+      if (!ws) return;
+      const bank = currentBank();
+      const slot = convertWebUiToSlot(ws, ws.macroLabel || `Macro ${idx + 1}`);
+      bank.slots.push(slot);
+      selSlot = bank.slots.length - 1;
+      switchTab("editor");
+      renderEditorTab();
+      showToast(`Macro ${idx + 1} in Bank „${bank.name}“ übernommen.`, "success");
+    }
+
+    function mirrorWebSlotP1P2(idx) {
+      const ws = webSlots[idx];
+      if (!ws || !Array.isArray(ws.macroInputs)) return;
+      const LEFT = 1 << 18;
+      const RIGHT = 1 << 19;
+      ws.macroInputs.forEach(l => {
+        const mask = (Number(l.buttonMask) || 0) >>> 0;
+        if (((mask & LEFT) !== 0) !== ((mask & RIGHT) !== 0)) {
+          l.buttonMask = (mask ^ (LEFT | RIGHT)) >>> 0;
+        }
+      });
+      renderBackupTab();
+      showToast(`Macro ${idx + 1}: Left ↔ Right (P1/P2) gespiegelt.`, "success");
+    }
+
+    function exportSingleWebSlot(idx) {
+      const ws = webSlots[idx];
+      if (!ws) return;
+      const slug = (ws.macroLabel || `macro_${idx + 1}`).toLowerCase().replace(/[^a-z0-9_-]+/g, "_");
+      downloadJson(`gp2040_slot${idx + 1}_${slug}.json`, sanitizeWebSlotForFirmware(ws));
+      showToast(`Macro ${idx + 1} als JSON exportiert.`, "success");
+    }
+
+    /* ================= IMPORT MODAL ================= */
+    let importLastFilename = "import.json";
+
+    function openImportModal(mode = "auto", targetIdx = 0) {
+      importLastFilename = "import.json";
+      document.getElementById("importModalFile").value = "";
+      document.getElementById("importModalTa").value = "";
+      document.getElementById("importModeSel").value = mode;
+      const tgt = document.getElementById("importTargetSlotSel");
+      tgt.innerHTML = webSlots.map((ws, i) => {
+        const lbl = ws.macroLabel ? ` — ${esc(ws.macroLabel.slice(0, 22))}` : "";
+        return `<option value="${i}" ${i === targetIdx ? "selected" : ""}>Macro ${i + 1}${lbl}</option>`;
+      }).join("");
+      updateImportPreview();
+      document.getElementById("importModal").classList.add("open");
+    }
+
+    function readImportModalFile(e) {
+      const f = e.target.files && e.target.files[0];
+      if (!f) return;
+      importLastFilename = f.name;
+      const r = new FileReader();
+      r.onload = ev => {
+        document.getElementById("importModalTa").value = String(ev.target.result || "");
+        updateImportPreview();
+      };
+      r.readAsText(f);
+    }
+
+    function updateImportPreview() {
+      const mode = document.getElementById("importModeSel").value;
+      const tgtWrap = document.getElementById("importTargetSlotWrap");
+      const srcWrap = document.getElementById("importSourceSlotWrap");
+      const pinWrap = document.getElementById("importPinWrap");
+      const st = document.getElementById("importModalStatus");
+
+      tgtWrap.classList.toggle("hidden", mode !== "web_single");
+      pinWrap.classList.toggle("hidden", mode !== "web_replace" && mode !== "auto");
+
+      const raw = document.getElementById("importModalTa").value.trim();
+      if (!raw) {
+        srcWrap.classList.add("hidden");
+        st.className = "usb-banner hidden";
+        st.textContent = "";
+        return;
+      }
+
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.banks)) {
+          srcWrap.classList.add("hidden");
+          const totalSlots = parsed.banks.reduce((a, b) => a + (Array.isArray(b.slots) ? b.slots.length : 0), 0);
+          st.className = "usb-banner ok";
+          st.textContent = `Erkannt: banks.json (${parsed.banks.length} Bank/Bänke, ${totalSlots} Slot(s)).`;
+          return;
+        }
+        const { list } = extractAddonMetaAndList(parsed);
+        if (!list || !list.length) throw new Error("Unbekanntes JSON-Format (erwartet banks.json, Backup, macroList oder Einzel-Slot).");
+
+        if (mode === "web_single" && list.length > 1) {
+          srcWrap.classList.remove("hidden");
+          const srcSel = document.getElementById("importSourceSlotSel");
+          const prev = parseInt(srcSel.value, 10) || 0;
+          srcSel.innerHTML = list.map((m, i) => {
+            const lbl = m.macroLabel ? ` — ${esc(m.macroLabel.slice(0, 24))}` : "";
+            const n = Array.isArray(m.macroInputs) ? m.macroInputs.length : 0;
+            return `<option value="${i}" ${i === Math.min(prev, list.length - 1) ? "selected" : ""}>#${i + 1}${lbl} (${n} St.)</option>`;
+          }).join("");
+        } else {
+          srcWrap.classList.add("hidden");
+        }
+
+        let note = "";
+        if (window.GP2040MacroValidator && typeof window.GP2040MacroValidator.validateData === "function") {
+          try {
+            const res = window.GP2040MacroValidator.validateData(parsed);
+            if (res && Array.isArray(res.warnings) && res.warnings.length > 0) {
+              note = ` · Hinweise: ${res.warnings.length}`;
+            }
+          } catch (_) {}
+        }
+        st.className = "usb-banner ok";
+        st.textContent = `Gültiges GP2040-CE JSON: ${list.length} Slot(s) erkannt${note}.`;
+      } catch (err) {
+        srcWrap.classList.add("hidden");
+        st.className = "usb-banner err";
+        st.textContent = err.message;
+      }
+    }
+
+    function applyImportModal() {
+      const st = document.getElementById("importModalStatus");
+      try {
+        const parsed = JSON.parse(document.getElementById("importModalTa").value.trim());
+        const mode = document.getElementById("importModeSel").value;
+        const keepPin = document.getElementById("importKeepPin").checked;
+
+        if (parsed && Array.isArray(parsed.banks)) {
+          if (mode === "bank_add") {
+            let nextId = state.banks.reduce((m, b) => Math.max(m, Number(b.id) || 0), 0) + 1;
+            parsed.banks.forEach(b => state.banks.push({ ...b, id: nextId++ }));
+            selBank = state.banks.length - 1; selSlot = 0;
+          } else {
+            state = parsed;
+            selBank = 0; selSlot = 0;
+          }
+          closeModal("importModal");
+          switchTab("editor");
+          renderAll();
+          showToast(`banks.json (${parsed.banks.length} Bank/Bänke) importiert.`, "success");
+          return;
+        }
+
+        const { list, pin, extra } = extractAddonMetaAndList(parsed);
+        if (!list || !list.length) throw new Error("Keine gültige Makro-Struktur gefunden.");
+
+        const effectiveMode = mode === "auto"
+          ? (parsed.macroOptions || Array.isArray(parsed.macroList) ? "web_replace" : "bank_single")
+          : mode;
+
+        if (effectiveMode === "web_single") {
+          const targetIdx = Math.max(0, parseInt(document.getElementById("importTargetSlotSel").value, 10) || 0);
+          const srcIdx = list.length > 1 ? Math.max(0, Math.min(list.length - 1, parseInt(document.getElementById("importSourceSlotSel").value, 10) || 0)) : 0;
+          ensureWebSlots(Math.max(webSlotCount, targetIdx + 1));
+          webSlots[targetIdx] = sanitizeWebSlotForFirmware({ ...makeEmptyWebSlot(targetIdx), ...list[srcIdx] });
+          closeModal("importModal");
+          switchTab("backup");
+          renderAll();
+          showToast(`Makro in Macro ${targetIdx + 1} importiert.`, "success");
+        } else if (effectiveMode === "web_append") {
+          list.forEach((item, i) => webSlots.push(sanitizeWebSlotForFirmware({ ...makeEmptyWebSlot(webSlots.length + i), ...item })));
+          ensureWebSlots(webSlots.length);
+          closeModal("importModal");
+          switchTab("backup");
+          renderAll();
+          showToast(`${list.length} Web-UI Slot(s) angehängt.`, "success");
+        } else if (effectiveMode === "bank_add") {
+          const nextId = state.banks.reduce((m, b) => Math.max(m, Number(b.id) || 0), 0) + 1;
+          const baseName = importLastFilename.replace(/\.json$/i, "").slice(0, 24) || `Import ${nextId}`;
+          const slots = list.map((m, i) => convertWebUiToSlot(m, m.macroLabel || `Slot ${i + 1}`));
+          state.banks.push({
+            id: nextId,
+            name: baseName,
+            oled_tag: (`B${nextId}:` + baseName.toUpperCase().replace(/[^A-Z0-9]/g, "")).slice(0, 16),
+            slots: slots.length ? slots : [{ label: "Combo 1", trigger: ["SELECT", "L1"], steps: [{ inputs: [], hold_frames: 2, wait_frames: 0 }] }]
+          });
+          selBank = state.banks.length - 1; selSlot = 0;
+          closeModal("importModal");
+          switchTab("editor");
+          renderAll();
+          showToast(`Neue Bank „${baseName}“ mit ${slots.length} Slot(s) angelegt.`, "success");
+        } else if (effectiveMode === "bank_single") {
+          currentBank().slots.push(convertWebUiToSlot(list[0], importLastFilename.replace(/\.json$/i, "")));
+          selSlot = currentBank().slots.length - 1;
+          closeModal("importModal");
+          switchTab("editor");
+          renderAll();
+          showToast("Einzel-Makro in aktuelle Bank importiert.", "success");
+        } else {
+          // web_replace
+          if (parsed.macroOptions) {
+            baseBackupObj = parsed;
+            baseBackupFilename = importLastFilename;
+          }
+          if (keepPin && typeof pin === "number") webMacroPin = pin;
+          if (extra) webExtraOptions = { ...webExtraOptions, ...extra };
+          webSlots = list.map((item, i) => sanitizeWebSlotForFirmware({ ...makeEmptyWebSlot(i), ...item }));
+          selectedWebSlots = {};
+          ensureWebSlots(list.length);
+          closeModal("importModal");
+          switchTab("backup");
+          renderAll();
+          showToast(`${list.length} Web-UI Slot(s) importiert.`, "success");
+        }
+      } catch (err) {
+        st.className = "usb-banner err";
+        st.textContent = err.message;
+      }
+    }
+
+    /* ================= USB LIVE CLIENT (INLINE + READ-MODIFY-WRITE) ================= */
+    const USB_CFG_KEY = "gp2040_suite_usb_cfg_v1";
+    const PAYLOAD_WARN_BYTES = 16384;
+    const PAYLOAD_DANGER_BYTES = 28672;
+    const PAYLOAD_MAX_REF = 32768;
+
+    const usbState = {
+      baseUrl: "http://192.168.7.1",
+      useRelative: false,
+      timeoutMs: 6000,
+      connected: false,
+      busy: false,
+      env: "file",
+      liveOptions: null,
+      lastSyncAt: null,
+      pendingPush: null
+    };
+
+    function detectUsbEnv() {
+      const proto = window.location.protocol;
+      const host = window.location.hostname;
+      const isPrivateIp = /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host);
+      if (proto === "https:") return "https";
+      if (proto === "http:" && (host === "192.168.7.1" || host.endsWith(".local") || isPrivateIp)) return "embedded";
+      if (proto === "file:") return "file";
+      return "http";
+    }
+
+    function normalizeBaseUrl(raw) {
+      let u = String(raw || "").trim();
+      if (!u) return "http://192.168.7.1";
+      if (!/^https?:\/\//i.test(u)) u = "http://" + u;
+      return u.replace(/\/+$/, "");
+    }
+
+    function getActiveApiBase() {
+      return usbState.useRelative ? "" : normalizeBaseUrl(usbState.baseUrl);
+    }
+
+    function loadUsbConfig() {
+      usbState.env = detectUsbEnv();
+      if (usbState.env === "embedded") {
+        usbState.useRelative = true;
+        usbState.baseUrl = window.location.origin;
+      }
+      try {
+        const raw = localStorage.getItem(USB_CFG_KEY);
+        if (raw) {
+          const cfg = JSON.parse(raw);
+          if (typeof cfg.baseUrl === "string" && cfg.baseUrl.trim()) usbState.baseUrl = normalizeBaseUrl(cfg.baseUrl);
+          if (Number.isFinite(cfg.timeoutMs)) usbState.timeoutMs = Math.max(1500, Math.min(30000, cfg.timeoutMs));
+          if (typeof cfg.useRelative === "boolean" && usbState.env !== "file" && usbState.env !== "https") {
+            usbState.useRelative = cfg.useRelative;
+          }
+          if (cfg.collapsed) document.getElementById("usbPanel").classList.add("collapsed");
+        }
+      } catch (_) {}
+
+      const urlEl = document.getElementById("usbBaseUrl");
+      const toEl = document.getElementById("usbTimeout");
+      const relEl = document.getElementById("usbUseRelative");
+      urlEl.value = usbState.baseUrl;
+      toEl.value = usbState.timeoutMs;
+      relEl.checked = usbState.useRelative;
+      relEl.disabled = usbState.env === "file";
+      urlEl.disabled = usbState.useRelative;
+
+      const envMap = {
+        embedded: { txt: "EMBEDDED (CONTROLLER)", cls: "badge ok" },
+        file: { txt: "LOKAL (file://)", cls: "badge info" },
+        https: { txt: "HTTPS (BLOCKIERT HTTP)", cls: "badge warn" },
+        http: { txt: "HTTP (LOKAL/LAN)", cls: "badge info" }
+      };
+      const eb = document.getElementById("usbEnvBadge");
+      eb.textContent = envMap[usbState.env].txt;
+      eb.className = envMap[usbState.env].cls;
+
+      document.getElementById("usbHttpsWarn").classList.toggle("hidden", usbState.env !== "https");
+      const hasExt = typeof window.GP2040MacroAPI !== "undefined";
+      document.getElementById("usbApiEngine").textContent = hasExt ? "API: Inline (+gp2040-macro-api.js)" : "API: Inline (Standalone)";
+      const panel = document.getElementById("usbPanel");
+      document.getElementById("usbCollapseBtn").textContent = panel.classList.contains("collapsed") ? "Aufklappen" : "Einklappen";
+    }
+
+    function saveUsbConfig() {
+      try {
+        localStorage.setItem(USB_CFG_KEY, JSON.stringify({
+          baseUrl: usbState.baseUrl,
+          timeoutMs: usbState.timeoutMs,
+          useRelative: usbState.useRelative,
+          collapsed: document.getElementById("usbPanel").classList.contains("collapsed")
+        }));
+      } catch (_) {}
+    }
+
+    function onUsbConfigChange() {
+      const urlEl = document.getElementById("usbBaseUrl");
+      const toEl = document.getElementById("usbTimeout");
+      const relEl = document.getElementById("usbUseRelative");
+      usbState.useRelative = relEl.checked;
+      usbState.baseUrl = normalizeBaseUrl(urlEl.value);
+      urlEl.value = usbState.baseUrl;
+      urlEl.disabled = usbState.useRelative;
+      usbState.timeoutMs = Math.max(1500, Math.min(30000, parseInt(toEl.value, 10) || 6000));
+      toEl.value = usbState.timeoutMs;
+      saveUsbConfig();
+    }
+
+    function toggleUsbCollapse() {
+      const p = document.getElementById("usbPanel");
+      p.classList.toggle("collapsed");
+      document.getElementById("usbCollapseBtn").textContent = p.classList.contains("collapsed") ? "Aufklappen" : "Einklappen";
+      saveUsbConfig();
+    }
+
+    function focusUsbPanel() {
+      const p = document.getElementById("usbPanel");
+      p.classList.remove("collapsed");
+      document.getElementById("usbCollapseBtn").textContent = "Einklappen";
+      p.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    function showUsbBanner(htmlMsg, type = "info") {
+      const el = document.getElementById("usbMsgBanner");
+      el.className = "usb-banner " + type;
+      document.getElementById("usbMsgText").innerHTML = htmlMsg;
+    }
+
+    function hideUsbBanner() {
+      document.getElementById("usbMsgBanner").classList.add("hidden");
+    }
+
+    function setUsbBusy(busy, text = "") {
+      usbState.busy = busy;
+      document.querySelectorAll(".usb-act").forEach(b => { b.disabled = busy; });
+      updateUsbStatusUi(busy ? "busy" : (usbState.connected ? "ok" : "idle"), text);
+    }
+
+    function updateUsbStatusUi(mode, customText = "") {
+      const led = document.getElementById("usbLed");
+      const txt = document.getElementById("usbStatusText");
+      const panel = document.getElementById("usbPanel");
+      const bb = document.getElementById("usbBoardBadge");
+      const disc = document.getElementById("usbDiscBtn");
+      const hb = document.getElementById("headerModeBadge");
+      const ht = document.getElementById("headerModeText");
+
+      panel.classList.remove("is-connected", "is-error");
+      led.className = "usb-led";
+      hb.className = "mode-badge";
+
+      const target = usbState.useRelative ? "Embedded" : usbState.baseUrl.replace(/^https?:\/\//, "");
+      if (mode === "busy") {
+        led.classList.add("busy");
+        txt.textContent = customText || "Anfrage läuft…";
+        hb.classList.add("live-busy");
+        ht.textContent = "USB · Läuft…";
+      } else if (mode === "ok") {
+        led.classList.add("ok");
+        panel.classList.add("is-connected");
+        txt.textContent = customText || `Verbunden · ${target}`;
+        disc.classList.remove("hidden");
+        hb.classList.add("live-ok");
+        ht.textContent = `USB Live · ${target}`;
+      } else if (mode === "err") {
+        led.classList.add("err");
+        panel.classList.add("is-error");
+        txt.textContent = customText || "Fehler";
+        disc.classList.toggle("hidden", !usbState.connected);
+        hb.classList.add("live-err");
+        ht.textContent = "USB · Fehler";
+      } else {
+        txt.textContent = customText || "Nicht verbunden";
+        disc.classList.add("hidden");
+        ht.textContent = "Offline";
+      }
+
+      const liveList = usbState.liveOptions && Array.isArray(usbState.liveOptions.macroList) ? usbState.liveOptions.macroList : null;
+      if (liveList) {
+        bb.textContent = `${liveList.length} Slots auf Board`;
+        bb.classList.remove("hidden");
+      } else {
+        bb.classList.add("hidden");
+      }
+      refreshUsbUiHelpers();
+    }
+
+    function getByteLength(str) {
+      try { return new TextEncoder().encode(str).length; } catch (_) { return str.length; }
+    }
+    function formatKb(b) { return (b / 1024).toFixed(1) + " KB"; }
+
+    function webSlotsEqual(a, b) {
+      if (!a || !b) return false;
+      return JSON.stringify(sanitizeWebSlotForFirmware(a)) === JSON.stringify(sanitizeWebSlotForFirmware(b));
+    }
+
+    function getWebSlotSyncBadgeHtml(idx) {
+      if (!usbState.liveOptions || !Array.isArray(usbState.liveOptions.macroList)) return "";
+      const liveList = usbState.liveOptions.macroList;
+      if (idx >= liveList.length) return `<span class="badge info" title="Über dem Board-Limit">LOKAL</span>`;
+      return webSlotsEqual(liveList[idx], webSlots[idx])
+        ? `<span class="badge ok" title="Identisch mit dem Board">SYNC</span>`
+        : `<span class="badge warn" title="Weicht vom Board ab">GEÄNDERT</span>`;
+    }
+
+    function refreshUsbUiHelpers() {
+      const liveList = usbState.liveOptions && Array.isArray(usbState.liveOptions.macroList) ? usbState.liveOptions.macroList : [];
+      const count = Math.max(liveList.length, webSlots.length, 1);
+
+      ["usbSingleSlotSelect", "editorUsbSlotSelect"].forEach(id => {
+        const sel = document.getElementById(id);
+        if (!sel) return;
+        const prev = Math.min(count - 1, Math.max(0, parseInt(sel.value, 10) || 0));
+        sel.innerHTML = Array.from({ length: count }, (_, i) => {
+          const lm = liveList[i];
+          const wm = webSlots[i];
+          const lblSrc = (id === "usbSingleSlotSelect" ? (lm && lm.macroLabel) : (wm && wm.macroLabel)) || "";
+          const lbl = lblSrc ? `: ${esc(lblSrc.slice(0, 14))}` : "";
+          return `<option value="${i}" ${i === prev ? "selected" : ""}>Slot ${i + 1}${lbl}</option>`;
+        }).join("");
+      });
+
+      const selCnt = webSlots.filter((_, i) => selectedWebSlots[i]).length;
+      const cntEl = document.getElementById("usbSelCount");
+      if (cntEl) cntEl.textContent = `(${selCnt})`;
+
+      const bytes = getByteLength(JSON.stringify(buildMacroAddonPayload()));
+      const pct = Math.min(100, Math.round((bytes / PAYLOAD_MAX_REF) * 100));
+      const fill = document.getElementById("usbPayloadFill");
+      const txt = document.getElementById("usbPayloadText");
+      if (fill) {
+        fill.style.width = pct + "%";
+        fill.className = "usb-fill" + (bytes >= PAYLOAD_DANGER_BYTES ? " danger" : (bytes >= PAYLOAD_WARN_BYTES ? " warn" : ""));
+      }
+      if (txt) {
+        const warn = bytes >= PAYLOAD_DANGER_BYTES ? " ⚠ KRITISCH" : (bytes >= PAYLOAD_WARN_BYTES ? " ⚠ GROSS" : "");
+        txt.textContent = `${formatKb(bytes)} (${bytes} B) / 32 KB${warn}`;
+      }
+
+      const meta = document.getElementById("usbMetaInfo");
+      if (meta) {
+        if (usbState.liveOptions) {
+          const pin = usbState.liveOptions.macroPin ?? -1;
+          const led = usbState.liveOptions.macroBoardLedEnabled !== undefined ? (usbState.liveOptions.macroBoardLedEnabled ? "AN" : "AUS") : "—";
+          const ts = usbState.lastSyncAt ? usbState.lastSyncAt.toLocaleTimeString("de-DE") : "";
+          meta.textContent = `Board-Pin: ${pin} · LED: ${led}${ts ? " · Sync: " + ts : ""}`;
+        } else {
+          meta.textContent = "Board: —";
+        }
+      }
+    }
+
+    async function usbFetchJson(endpoint, options = {}) {
+      const url = getActiveApiBase() + endpoint;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), usbState.timeoutMs);
+      try {
+        const res = await fetch(url, { ...options, signal: controller.signal, cache: "no-store" });
+        if (!res.ok) {
+          let snippet = "";
+          try { snippet = (await res.text()).slice(0, 160); } catch (_) {}
+          throw new Error(`HTTP ${res.status} (${res.statusText})${snippet ? ": " + snippet : ""}`);
+        }
+        const text = await res.text();
+        if (!text.trim()) return {};
+        try { return JSON.parse(text); } catch (_) { return { raw: text }; }
+      } catch (err) {
+        if (err && err.name === "AbortError") throw new Error(`Zeitüberschreitung nach ${usbState.timeoutMs} ms (${url}).`);
+        if (err instanceof TypeError) {
+          if (usbState.env === "https") {
+            throw new Error(`Anfrage an ${url} blockiert (HTTPS Mixed Content / CORS). Bitte Datei lokal als Offline-HTML oder direkt über 192.168.7.1 öffnen.`);
+          }
+          throw new Error(`Verbindung zu ${url} fehlgeschlagen. Läuft der Controller im Web-Configurator-Modus (Start/S2 beim Anstecken) und stimmt die IP?`);
+        }
+        throw err;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    async function usbFetchLiveOptions() {
+      const data = await usbFetchJson("/api/getMacroAddonOptions", { method: "GET" });
+      if (!data || !Array.isArray(data.macroList)) {
+        throw new Error("Ungültige Antwort von /api/getMacroAddonOptions (kein macroList-Array).");
+      }
+      usbState.liveOptions = data;
+      usbState.connected = true;
+      usbState.lastSyncAt = new Date();
+      return data;
+    }
+
+    function storeExtraFromLive(data) {
+      const extra = {};
+      Object.keys(data || {}).forEach(k => { if (k !== "macroPin" && k !== "macroList") extra[k] = data[k]; });
+      webExtraOptions = extra;
+    }
+
+    function handleUsbError(err, label, toastMsg) {
+      usbState.busy = false;
+      document.querySelectorAll(".usb-act").forEach(b => { b.disabled = false; });
+      updateUsbStatusUi("err", label);
+      showUsbBanner(esc(err.message), "err");
+      showToast(toastMsg, "error");
+    }
+
+    async function usbCheckConnection() {
+      if (usbState.busy) return;
+      hideUsbBanner();
+      onUsbConfigChange();
+      setUsbBusy(true, "Prüfe Verbindung…");
+      try {
+        const data = await usbFetchLiveOptions();
+        setUsbBusy(false);
+        renderBackupTab();
+        showUsbBanner(`Verbunden! <strong>${data.macroList.length} Macro-Slots</strong> erkannt (<code>macroPin: ${data.macroPin ?? -1}</code>).`, "ok");
+        showToast(`Verbunden: ${data.macroList.length} Slots erkannt.`, "success");
+      } catch (err) {
+        handleUsbError(err, "Nicht erreichbar", "Verbindung fehlgeschlagen.");
+      }
+    }
+
+    function usbDisconnect() {
+      if (usbState.busy) return;
+      usbState.connected = false;
+      usbState.liveOptions = null;
+      usbState.lastSyncAt = null;
+      hideUsbBanner();
+      updateUsbStatusUi("idle", "Getrennt");
+      renderBackupTab();
+      showToast("USB Live-Sitzung getrennt.", "info");
+    }
+
+    async function usbPullAllSlots() {
+      if (usbState.busy) return;
+      hideUsbBanner();
+      onUsbConfigChange();
+      setUsbBusy(true, "Lese alle Slots aus…");
+      try {
+        const data = await usbFetchLiveOptions();
+        webMacroPin = Number.isInteger(data.macroPin) ? data.macroPin : -1;
+        storeExtraFromLive(data);
+        webSlots = data.macroList.map((m, i) => sanitizeWebSlotForFirmware({ ...makeEmptyWebSlot(i), ...m }));
+        selectedWebSlots = {};
+        ensureWebSlots(data.macroList.length);
+        setUsbBusy(false);
+        switchTab("backup");
+        renderAll();
+        showUsbBanner(`<strong>${data.macroList.length} Slots</strong> erfolgreich vom Board in Tab 2 geladen.`, "ok");
+        showToast(`${data.macroList.length} Slots ausgelesen.`, "success");
+      } catch (err) {
+        handleUsbError(err, "Auslesen fehlgeschlagen", "Auslesen fehlgeschlagen.");
+      }
+    }
+
+    function usbPullSelectedSingleSlot() {
+      const idx = Math.max(0, parseInt(document.getElementById("usbSingleSlotSelect").value, 10) || 0);
+      usbPullSingleSlot(idx);
+    }
+
+    async function usbPullSingleSlot(idx) {
+      if (usbState.busy) return;
+      hideUsbBanner();
+      onUsbConfigChange();
+      setUsbBusy(true, `Lese Slot ${idx + 1} aus…`);
+      try {
+        const data = await usbFetchLiveOptions();
+        if (idx >= data.macroList.length) {
+          setUsbBusy(false);
+          const msg = `Slot ${idx + 1} existiert auf dem Board nicht (Board hat ${data.macroList.length} Slots).`;
+          showUsbBanner(msg, "warn");
+          showToast(msg, "warn");
+          return;
+        }
+        ensureWebSlots(Math.max(webSlotCount, idx + 1));
+        webSlots[idx] = sanitizeWebSlotForFirmware({ ...makeEmptyWebSlot(idx), ...data.macroList[idx] });
+        setUsbBusy(false);
+        renderBackupTab();
+        const lbl = webSlots[idx].macroLabel || `Macro ${idx + 1}`;
+        showToast(`Slot ${idx + 1} (${lbl}) vom Board in Tab 2 geladen.`, "success");
+      } catch (err) {
+        handleUsbError(err, "Auslesen fehlgeschlagen", "Slot-Auslesen fehlgeschlagen.");
+      }
+    }
+
+    async function usbImportBoardAsBank() {
+      if (usbState.busy) return;
+      hideUsbBanner();
+      onUsbConfigChange();
+      setUsbBusy(true, "Lese Board als neue Bank…");
+      try {
+        const data = await usbFetchLiveOptions();
+        const nonEmpty = data.macroList.filter(m => Array.isArray(m.macroInputs) && m.macroInputs.length > 0);
+        const src = nonEmpty.length ? nonEmpty : data.macroList;
+        const nextId = state.banks.reduce((m, b) => Math.max(m, Number(b.id) || 0), 0) + 1;
+        state.banks.push({
+          id: nextId,
+          name: `Board Live (${src.length})`,
+          oled_tag: `B${nextId}:LIVE`,
+          slots: src.map((m, i) => convertWebUiToSlot(m, m.macroLabel || `Slot ${i + 1}`))
+        });
+        selBank = state.banks.length - 1;
+        selSlot = 0;
+        setUsbBusy(false);
+        switchTab("editor");
+        renderAll();
+        showToast(`Neue Bank mit ${src.length} Slot(s) vom Board erstellt.`, "success");
+      } catch (err) {
+        handleUsbError(err, "Auslesen fehlgeschlagen", "Import als Bank fehlgeschlagen.");
+      }
+    }
+
+    async function usbPullBoardSlotToCurrentBankSlot() {
+      if (usbState.busy) return;
+      const idx = Math.max(0, parseInt(document.getElementById("editorUsbSlotSelect").value, 10) || 0);
+      hideUsbBanner();
+      onUsbConfigChange();
+      setUsbBusy(true, `Lese Board-Slot ${idx + 1}…`);
+      try {
+        const data = await usbFetchLiveOptions();
+        if (idx >= data.macroList.length) {
+          setUsbBusy(false);
+          const msg = `Board-Slot ${idx + 1} existiert nicht (Board hat ${data.macroList.length} Slots).`;
+          showUsbBanner(msg, "warn");
+          showToast(msg, "warn");
+          return;
+        }
+        const prevTrig = currentSlot().trigger;
+        const converted = convertWebUiToSlot(data.macroList[idx], data.macroList[idx].macroLabel || `Board M${idx + 1}`);
+        if (Array.isArray(prevTrig) && prevTrig.length) converted.trigger = prevTrig;
+        currentBank().slots[selSlot] = converted;
+        setUsbBusy(false);
+        renderAll();
+        showToast(`Board-Slot ${idx + 1} in aktuellen Bank-Slot geladen.`, "success");
+      } catch (err) {
+        handleUsbError(err, "Auslesen fehlgeschlagen", "Slot-Auslesen fehlgeschlagen.");
+      }
+    }
+
+    function usbPushCurrentBankSlotToBoard() {
+      const idx = Math.max(0, parseInt(document.getElementById("editorUsbSlotSelect").value, 10) || 0);
+      const converted = slotToWebUiMacro(currentSlot(), currentBank().name);
+      usbOpenPushDiff("single_override", idx, converted);
+    }
+
+    function selectWebSlotsForSync(mode) {
+      selectedWebSlots = {};
+      const liveList = usbState.liveOptions && Array.isArray(usbState.liveOptions.macroList) ? usbState.liveOptions.macroList : null;
+      if (mode === "all") {
+        webSlots.forEach((_, i) => { selectedWebSlots[i] = true; });
+      } else if (mode === "changed") {
+        if (!liveList) {
+          showToast("Erst verbinden oder auslesen, um geänderte Slots zu erkennen.", "warn");
+        } else {
+          webSlots.forEach((ws, i) => {
+            if (i < liveList.length && !webSlotsEqual(liveList[i], ws)) selectedWebSlots[i] = true;
+          });
+        }
+      }
+      renderBackupTab();
+    }
+
+    async function usbOpenPushDiff(mode, slotIdx = null, overrideSlot = null) {
+      if (usbState.busy) return;
+      hideUsbBanner();
+      onUsbConfigChange();
+
+      let indices = [];
+      if (mode === "single" || mode === "single_override") {
+        indices = [slotIdx];
+      } else if (mode === "selected") {
+        indices = webSlots.map((_, i) => i).filter(i => selectedWebSlots[i]);
+        if (indices.length === 0) {
+          showToast("Bitte zuerst in Tab 2 mindestens einen Slot per Checkbox auswählen.", "warn");
+          return;
+        }
+      } else {
+        indices = webSlots.map((_, i) => i);
+      }
+
+      setUsbBusy(true, "Lese aktuellen Board-Stand für Diff…");
+      try {
+        const liveData = await usbFetchLiveOptions();
+        setUsbBusy(false);
+
+        if ((mode === "single" || mode === "single_override") && slotIdx >= liveData.macroList.length) {
+          const msg = `Slot ${slotIdx + 1} kann nicht gesendet werden: Das Board unterstützt nur ${liveData.macroList.length} Slots.`;
+          showUsbBanner(msg, "warn");
+          showToast(msg, "warn");
+          return;
+        }
+
+        usbState.pendingPush = { mode, slotIdx, overrideSlot, liveData, indices };
+
+        document.getElementById("usbDiffSyncPin").checked = (mode === "all");
+        const hasExtra = (mode === "all" && webSlots.length < liveData.macroList.length);
+        document.getElementById("usbDiffKeepTailWrap").classList.toggle("hidden", !hasExtra);
+        document.getElementById("usbDiffKeepTail").checked = true;
+        if (hasExtra) {
+          document.getElementById("usbDiffKeepTailLabel").textContent =
+            `Übrige Board-Slots (${webSlots.length + 1}–${liveData.macroList.length}) unverändert behalten`;
+        }
+        document.getElementById("usbDiffKeepTrigWrap").classList.toggle("hidden", mode !== "single_override");
+        document.getElementById("usbDiffKeepTrig").checked = true;
+
+        rebuildPendingDiffPreview();
+        document.getElementById("usbDiffModal").classList.add("open");
+      } catch (err) {
+        handleUsbError(err, "Verbindungsfehler", "Board-Stand konnte nicht gelesen werden.");
+      }
+    }
+
+    function formatDiffSlotBrief(m) {
+      if (!m) return `<span style="color:var(--muted);">—</span>`;
+      const inputs = Array.isArray(m.macroInputs) ? m.macroInputs : [];
+      const fps = Number(state.fps) || 60;
+      const totalUs = inputs.reduce((a, l) => a + (Number(l.duration) || 0) + (Number(l.waitDuration) || 0), 0);
+      const frames = Math.round(totalUs / (1000000 / fps));
+      const lbl = m.macroLabel ? esc(m.macroLabel) : `<span style="color:var(--muted);">Unbenannt</span>`;
+      const st = m.enabled ? `<strong style="color:var(--ok);">AN</strong>` : `<span style="color:var(--muted);">AUS</span>`;
+      return `${st} · ${lbl}<br><span class="mono" style="font-size:0.73rem;color:var(--muted);">${inputs.length} Steps · ${frames}f</span>`;
+    }
+
+    function buildMergedPayloadForPending() {
+      const p = usbState.pendingPush;
+      const syncPin = document.getElementById("usbDiffSyncPin").checked;
+      const keepTail = document.getElementById("usbDiffKeepTail").checked;
+      const keepTrig = document.getElementById("usbDiffKeepTrig").checked;
+      const liveLen = p.liveData.macroList.length;
+
+      const merged = JSON.parse(JSON.stringify(p.liveData));
+      if (syncPin) merged.macroPin = Number.isInteger(webMacroPin) ? webMacroPin : -1;
+
+      const nextList = p.liveData.macroList.map(sanitizeWebSlotForFirmware);
+      if (p.mode === "all" && !keepTail) {
+        for (let i = webSlots.length; i < liveLen; i++) {
+          nextList[i] = sanitizeWebSlotForFirmware(makeEmptyWebSlot(i));
+        }
+      }
+
+      if (p.mode === "single_override" && p.slotIdx < liveLen) {
+        const next = sanitizeWebSlotForFirmware(p.overrideSlot);
+        if (keepTrig) {
+          const prev = nextList[p.slotIdx];
+          next.useMacroTriggerButton = prev.useMacroTriggerButton;
+          next.macroTriggerPin = prev.macroTriggerPin;
+          next.macroTriggerButton = prev.macroTriggerButton;
+        }
+        nextList[p.slotIdx] = next;
+      } else {
+        p.indices.forEach(i => {
+          if (i < liveLen && webSlots[i]) nextList[i] = sanitizeWebSlotForFirmware(webSlots[i]);
+        });
+      }
+
+      merged.macroList = nextList;
+      return merged;
+    }
+
+    function rebuildPendingDiffPreview() {
+      const p = usbState.pendingPush;
+      if (!p) return;
+      const liveList = p.liveData.macroList;
+      const liveLen = liveList.length;
+      const merged = buildMergedPayloadForPending();
+      const bytes = getByteLength(JSON.stringify(merged));
+
+      const label = p.mode === "single" || p.mode === "single_override"
+        ? `Einzel-Slot #${p.slotIdx + 1} (Read-Modify-Write)`
+        : (p.mode === "selected" ? `${p.indices.length} ausgewählte Slot(s)` : "Alle Slots senden");
+      document.getElementById("usbDiffTitle").textContent = `Senden-Vorschau: ${label}`;
+
+      const target = usbState.useRelative ? "/api/setMacroAddonOptions (relativ)" : `${usbState.baseUrl}/api/setMacroAddonOptions`;
+      const oob = p.indices.filter(i => i >= liveLen).length;
+      document.getElementById("usbDiffSummary").innerHTML =
+        `Ziel: <code>${esc(target)}</code> · Board: <strong>${liveLen} Slots</strong> · ` +
+        `<code>macroPin</code>: ${p.liveData.macroPin ?? -1} → <strong>${merged.macroPin}</strong>` +
+        (oob > 0 ? `<br><span style="color:var(--warn);">Hinweis: ${oob} lokale(r) Slot(s) über #${liveLen} werden übersprungen (Board-Limit).</span>` : "");
+
+      const guard = document.getElementById("usbDiffGuard");
+      if (bytes >= PAYLOAD_DANGER_BYTES) {
+        guard.className = "usb-banner err";
+        guard.innerHTML = `<strong>Payload-Guard (KRITISCH):</strong> ${formatKb(bytes)} (${bytes} B) — sehr nah am 32-KB-EEPROM-/HTTP-Buffer-Limit!`;
+      } else if (bytes >= PAYLOAD_WARN_BYTES) {
+        guard.className = "usb-banner warn";
+        guard.innerHTML = `<strong>Payload-Guard (Hinweis):</strong> ${formatKb(bytes)} (${bytes} B) — größere Nutzlast, vorab ggf. Board-Backup sichern.`;
+      } else {
+        guard.className = "usb-banner ok";
+        guard.innerHTML = `<strong>Payload-Guard OK:</strong> ${formatKb(bytes)} (${bytes} B / 32 KB Budget).`;
+      }
+
+      const showSet = new Set(p.indices);
+      if (p.mode === "all") {
+        for (let i = 0; i < Math.max(liveLen, webSlots.length); i++) showSet.add(i);
+      }
+      const sorted = Array.from(showSet).sort((a, b) => a - b);
+
+      let changed = 0;
+      document.getElementById("usbDiffTbody").innerHTML = sorted.map(i => {
+        const before = liveList[i];
+        const after = i < liveLen ? merged.macroList[i] : webSlots[i];
+        if (i >= liveLen) {
+          return `<tr class="diff-oob"><td><strong>M${i + 1}</strong></td><td>—</td><td>${formatDiffSlotBrief(after)}</td><td><span class="badge info">ÜBERSPRUNGEN</span></td></tr>`;
+        }
+        const same = webSlotsEqual(before, after);
+        if (!same) changed++;
+        const emptyBefore = !before.enabled && (!before.macroInputs || !before.macroInputs.length);
+        const badge = same
+          ? `<span class="badge">UNVERÄNDERT</span>`
+          : (emptyBefore ? `<span class="badge ok">NEU</span>` : `<span class="badge warn">GEÄNDERT</span>`);
+        const cls = same ? "" : (emptyBefore ? "diff-new" : "diff-mod");
+        return `<tr class="${cls}"><td><strong>M${i + 1}</strong></td><td>${formatDiffSlotBrief(before)}</td><td>${formatDiffSlotBrief(after)}</td><td>${badge}</td></tr>`;
+      }).join("");
+
+      document.getElementById("usbDiffConfirmBtn").textContent =
+        changed > 0 ? `Jetzt ans Board senden (${changed} geändert)` : "Trotzdem ans Board senden";
+    }
+
+    async function usbExecutePendingPush() {
+      const p = usbState.pendingPush;
+      if (!p || usbState.busy) return;
+      const merged = buildMergedPayloadForPending();
+      const bodyStr = JSON.stringify(merged);
+      closeModal("usbDiffModal");
+      setUsbBusy(true, "Sende an Controller…");
+      try {
+        await usbFetchJson("/api/setMacroAddonOptions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: bodyStr
+        });
+        if (p.mode === "single_override" && p.slotIdx < webSlots.length) {
+          webSlots[p.slotIdx] = JSON.parse(JSON.stringify(merged.macroList[p.slotIdx]));
+        }
+        usbState.liveOptions = merged;
+        usbState.lastSyncAt = new Date();
+        try { await usbFetchLiveOptions(); } catch (_) {}
+        usbState.pendingPush = null;
+        setUsbBusy(false);
+        renderAll();
+        showUsbBanner(`Erfolgreich ans Board gesendet (${formatKb(getByteLength(bodyStr))})!`, "ok");
+        showToast("Makros erfolgreich auf den Controller geschrieben!", "success");
+      } catch (err) {
+        handleUsbError(err, "Senden fehlgeschlagen", "Senden fehlgeschlagen.");
+      }
+    }
+
+    async function usbDownloadRawBackup() {
+      if (usbState.busy) return;
+      hideUsbBanner();
+      setUsbBusy(true, "Lade Board-Backup…");
+      try {
+        const data = await usbFetchLiveOptions();
+        setUsbBusy(false);
+        const stamp = new Date().toISOString().replace(/[:T]/g, "-").slice(0, 16);
+        const fname = `gp2040-board-backup-${data.macroList.length}slot-${stamp}.json`;
+        downloadJson(fname, data);
+        showToast(`Board-Backup gespeichert: ${fname}`, "success");
+      } catch (err) {
+        handleUsbError(err, "Backup fehlgeschlagen", "Backup fehlgeschlagen.");
+      }
+    }
+
+    function saveOfflineHtml() {
+      try {
+        const clone = document.documentElement.cloneNode(true);
+        const tb = clone.querySelector("#toastBox");
+        if (tb) tb.innerHTML = "";
+        clone.querySelectorAll(".modal-backdrop.open").forEach(m => m.classList.remove("open"));
+        const led = clone.querySelector("#usbLed"); if (led) led.className = "usb-led";
+        const pan = clone.querySelector("#usbPanel"); if (pan) pan.classList.remove("is-connected", "is-error");
+        const st = clone.querySelector("#usbStatusText"); if (st) st.textContent = "Nicht verbunden";
+        const bb = clone.querySelector("#usbBoardBadge"); if (bb) bb.classList.add("hidden");
+        const db = clone.querySelector("#usbDiscBtn"); if (db) db.classList.add("hidden");
+        const mb = clone.querySelector("#usbMsgBanner"); if (mb) mb.classList.add("hidden");
+        const hw = clone.querySelector("#usbHttpsWarn"); if (hw) hw.classList.add("hidden");
+        const hb = clone.querySelector("#headerModeBadge"); if (hb) hb.className = "mode-badge";
+        const ht = clone.querySelector("#headerModeText"); if (ht) ht.textContent = "Offline";
+        clone.querySelectorAll(".usb-act").forEach(b => b.removeAttribute("disabled"));
+        const blob = new Blob(["<!DOCTYPE html>
+" + clone.outerHTML], { type: "text/html;charset=utf-8" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = "gp2040-macro-editor.html";
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+        showToast("Offline-HTML heruntergeladen.", "success");
+      } catch (err) {
+        showToast("Speichern fehlgeschlagen: " + err.message, "error");
+      }
+    }
+
+    document.querySelectorAll(".modal-backdrop").forEach(b => {
+      b.addEventListener("click", e => { if (e.target === b) b.classList.remove("open"); });
+    });
+
+    function initUsbLive() {
+      loadUsbConfig();
+      refreshUsbUiHelpers();
+      if (usbState.env === "embedded") usbCheckConnection();
+    }
+
+    initMeta();
+    autoFillSlotsFromBanks();
+    initUsbLive();
+    renderAll();
+  </script>
+</body>
+</html>
