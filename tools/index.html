@@ -427,6 +427,441 @@
     <div id="toolSections"></div>
     <div id="emptyState" class="empty">Kein Tool passt zum aktuellen Filter oder Suchbegriff.</div>
 
+    <!-- === GP2040-CE FLEET-BRIDGE PANEL START === -->
+    <section id="fleet-bridge-panel" class="fb-card" aria-label="Fleet-Manager Live-Bridge">
+      <style>
+        .fb-card {
+          background: #141820;
+          color: #e6edf3;
+          border: 1px solid #2b3445;
+          border-radius: 12px;
+          padding: 16px;
+          margin: 24px 0 0;
+        }
+        .fb-header {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+          border-bottom: 1px solid #252d3d;
+          padding-bottom: 12px;
+          margin-bottom: 14px;
+        }
+        .fb-title { margin: 0; font-size: 1.05rem; font-weight: 700; }
+        .fb-badges { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+        .fb-badge {
+          font-size: 0.78rem;
+          padding: 3px 9px;
+          border-radius: 999px;
+          background: #232a36;
+          border: 1px solid #364154;
+          color: #9fb0c7;
+        }
+        .fb-badge.ok { background: #132d21; border-color: #266b48; color: #56d38b; }
+        .fb-badge.warn { background: #332611; border-color: #7c5617; color: #f2b84b; }
+        .fb-badge.err { background: #35171b; border-color: #7d2c36; color: #ff7b89; }
+        .fb-grid {
+          display: grid;
+          grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+          gap: 14px;
+        }
+        .fb-box {
+          background: #0f131a;
+          border: 1px solid #252d3d;
+          border-radius: 10px;
+          padding: 14px;
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+        }
+        .fb-box h3 { margin: 0; font-size: 0.95rem; color: #c9d6e5; }
+        .fb-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+        .fb-label { font-size: 0.8rem; color: #8fa1b8; display: block; margin-bottom: 4px; }
+        .fb-field { flex: 1 1 130px; min-width: 120px; }
+        .fb-input, .fb-select {
+          width: 100%;
+          background: #171d27;
+          color: #e6edf3;
+          border: 1px solid #303b4e;
+          border-radius: 6px;
+          padding: 7px 9px;
+          font-size: 0.85rem;
+        }
+        .fb-check {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          font-size: 0.82rem;
+          color: #c9d6e5;
+          cursor: pointer;
+        }
+        .fb-btn {
+          background: #2563eb;
+          color: #fff;
+          border: 0;
+          border-radius: 6px;
+          padding: 7px 12px;
+          font-size: 0.84rem;
+          font-weight: 600;
+          cursor: pointer;
+        }
+        .fb-btn:hover { background: #1d4ed8; }
+        .fb-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .fb-btn.sec { background: #263042; color: #d6e0ec; }
+        .fb-btn.sec:hover { background: #334057; }
+        .fb-btn.warn { background: #d97706; color: #fff; }
+        .fb-btn.warn:hover { background: #b45309; }
+        .fb-msg {
+          font-size: 0.8rem;
+          padding: 7px 10px;
+          border-radius: 6px;
+          background: #19202c;
+          color: #b7c5d8;
+          display: none;
+        }
+        .fb-msg.show { display: block; }
+        .fb-msg.ok { background: #12291e; color: #6ee7a8; }
+        .fb-msg.err { background: #311519; color: #ff8c98; }
+        .fb-list {
+          list-style: none;
+          margin: 0;
+          padding: 0;
+          max-height: 185px;
+          overflow-y: auto;
+          border: 1px solid #222a38;
+          border-radius: 6px;
+          background: #0b0e14;
+        }
+        .fb-list li {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 8px;
+          padding: 7px 10px;
+          border-bottom: 1px solid #1b2230;
+          font-size: 0.8rem;
+        }
+        .fb-list li:last-child { border-bottom: 0; }
+        .fb-meta { color: #7f91a8; font-size: 0.74rem; }
+        .fb-log {
+          margin: 0;
+          padding: 10px;
+          background: #090c11;
+          border: 1px solid #222a38;
+          border-radius: 6px;
+          color: #a9d1ff;
+          font-family: var(--mono);
+          font-size: 0.76rem;
+          line-height: 1.4;
+          height: 185px;
+          overflow-y: auto;
+          white-space: pre-wrap;
+          word-break: break-word;
+        }
+      </style>
+
+      <div class="fb-header">
+        <h2 class="fb-title">GP2040-CE Live-Bridge (Lokal)</h2>
+        <div class="fb-badges">
+          <span id="fb-badge-bridge" class="fb-badge">Bridge: pruefe...</span>
+          <span id="fb-badge-ctrl" class="fb-badge">Controller: -</span>
+          <span id="fb-badge-flash" class="fb-badge">Auto-Flash: -</span>
+          <button id="fb-btn-refresh" type="button" class="fb-btn sec">Aktualisieren</button>
+        </div>
+      </div>
+
+      <div class="fb-grid">
+        <div class="fb-box">
+          <h3>1. Lokale JSON-Backups (backups/)</h3>
+          <div class="fb-row">
+            <div class="fb-field">
+              <label class="fb-label" for="fb-backup-board">Board</label>
+              <select id="fb-backup-board" class="fb-select">
+                <option value="FlatboxRev4">Flatbox Ultra (FlatboxRev4)</option>
+                <option value="Haute42COSMOX">Haute42 S16 (Haute42COSMOX)</option>
+                <option value="Pico2W">Pico 2 W (RP2350)</option>
+                <option value="controller">Allgemein</option>
+              </select>
+            </div>
+            <div class="fb-field">
+              <label class="fb-label" for="fb-backup-name">Dateiname (optional)</label>
+              <input id="fb-backup-name" class="fb-input" type="text" placeholder="leer = automatisch">
+            </div>
+          </div>
+          <div class="fb-row">
+            <button id="fb-btn-live-backup" type="button" class="fb-btn">Live-Backup von 192.168.7.1 ziehen</button>
+            <button id="fb-btn-list-backups" type="button" class="fb-btn sec">Liste laden</button>
+          </div>
+          <div id="fb-backup-msg" class="fb-msg"></div>
+          <ul id="fb-backup-list" class="fb-list">
+            <li class="fb-meta">Noch keine Backups geladen.</li>
+          </ul>
+        </div>
+
+        <div class="fb-box">
+          <h3>2. Auto-Flasher (auto-flash.ps1)</h3>
+          <div class="fb-row">
+            <div class="fb-field">
+              <label class="fb-label" for="fb-flash-board">BoardFilter</label>
+              <select id="fb-flash-board" class="fb-select">
+                <option value="FlatboxRev4">FlatboxRev4</option>
+                <option value="Haute42COSMOX">Haute42COSMOX</option>
+                <option value="Pico2W">Pico2W</option>
+                <option value="">Kein Filter (alle)</option>
+              </select>
+            </div>
+            <div class="fb-field">
+              <label class="fb-label" for="fb-flash-uf2">Lokale .uf2 (optional)</label>
+              <input id="fb-flash-uf2" class="fb-input" type="text" placeholder="C:\Pfad\GP2040-CE.uf2">
+            </div>
+          </div>
+          <div class="fb-row">
+            <label class="fb-check">
+              <input id="fb-flash-macros" type="checkbox"> Nur Makros sichern/wiederherstellen (-MacrosOnly)
+            </label>
+            <label class="fb-check">
+              <input id="fb-flash-detached" type="checkbox"> In neuem PowerShell-Fenster oeffnen
+            </label>
+          </div>
+          <div class="fb-row">
+            <button id="fb-btn-flash" type="button" class="fb-btn warn">auto-flash.ps1 starten</button>
+            <button id="fb-btn-flash-poll" type="button" class="fb-btn sec">Log aktualisieren</button>
+          </div>
+          <div id="fb-flash-msg" class="fb-msg"></div>
+          <pre id="fb-flash-log" class="fb-log">Bereit. Starte die Bridge ueber Fleet-Manager.cmd.</pre>
+        </div>
+      </div>
+
+      <script>
+        (() => {
+          const host = window.location.hostname;
+          const isLocalBridge = (host === "127.0.0.1" || host === "localhost") && window.location.port !== "";
+          const BRIDGE_BASE = isLocalBridge ? window.location.origin : "http://127.0.0.1:8765";
+
+          const el = {
+            badgeBridge: document.getElementById("fb-badge-bridge"),
+            badgeCtrl: document.getElementById("fb-badge-ctrl"),
+            badgeFlash: document.getElementById("fb-badge-flash"),
+            btnRefresh: document.getElementById("fb-btn-refresh"),
+            backupBoard: document.getElementById("fb-backup-board"),
+            backupName: document.getElementById("fb-backup-name"),
+            btnLiveBackup: document.getElementById("fb-btn-live-backup"),
+            btnListBackups: document.getElementById("fb-btn-list-backups"),
+            backupMsg: document.getElementById("fb-backup-msg"),
+            backupList: document.getElementById("fb-backup-list"),
+            flashBoard: document.getElementById("fb-flash-board"),
+            flashUf2: document.getElementById("fb-flash-uf2"),
+            flashMacros: document.getElementById("fb-flash-macros"),
+            flashDetached: document.getElementById("fb-flash-detached"),
+            btnFlash: document.getElementById("fb-btn-flash"),
+            btnFlashPoll: document.getElementById("fb-btn-flash-poll"),
+            flashMsg: document.getElementById("fb-flash-msg"),
+            flashLog: document.getElementById("fb-flash-log"),
+          };
+
+          let pollTimer = null;
+
+          function setBadge(node, text, tone) {
+            node.textContent = text;
+            node.className = "fb-badge" + (tone ? " " + tone : "");
+          }
+
+          function showMsg(node, text, tone) {
+            node.textContent = text;
+            node.className = "fb-msg show" + (tone ? " " + tone : "");
+          }
+
+          function fmtBytes(n) {
+            if (n < 1024) return n + " B";
+            return (n / 1024).toFixed(1) + " KB";
+          }
+
+          async function apiJson(path, options = {}) {
+            const res = await fetch(BRIDGE_BASE + path, options);
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+              throw new Error(data.error || data.message || ("HTTP " + res.status));
+            }
+            return data;
+          }
+
+          async function refreshStatus() {
+            try {
+              const st = await apiJson("/bridge/status");
+              setBadge(el.badgeBridge, "Bridge: Online", "ok");
+              setBadge(
+                el.badgeCtrl,
+                st.controllerReachable ? "Controller: 192.168.7.1 OK" : "Controller: Offline",
+                st.controllerReachable ? "ok" : "warn"
+              );
+              setBadge(
+                el.badgeFlash,
+                st.flashRunning
+                  ? "Auto-Flash: Laeuft..."
+                  : (st.flashScriptAvailable ? "Auto-Flash: Bereit" : "auto-flash.ps1 fehlt"),
+                st.flashRunning ? "warn" : (st.flashScriptAvailable ? "ok" : "err")
+              );
+              el.btnLiveBackup.disabled = !st.controllerReachable;
+              el.btnFlash.disabled = !st.flashScriptAvailable || st.flashRunning;
+              if (st.flashRunning) startFlashPolling();
+              return true;
+            } catch (_err) {
+              setBadge(el.badgeBridge, "Bridge: Offline (Fleet-Manager.cmd starten)", "err");
+              setBadge(el.badgeCtrl, "Controller: -", "");
+              setBadge(el.badgeFlash, "Auto-Flash: -", "");
+              el.btnLiveBackup.disabled = true;
+              el.btnFlash.disabled = true;
+              return false;
+            }
+          }
+
+          async function loadBackups() {
+            try {
+              const res = await apiJson("/bridge/backups");
+              el.backupList.innerHTML = "";
+              if (!res.backups || res.backups.length === 0) {
+                el.backupList.innerHTML = '<li class="fb-meta">Noch keine JSON-Backups in backups/.</li>';
+                return;
+              }
+              for (const item of res.backups) {
+                const li = document.createElement("li");
+                const left = document.createElement("div");
+                const strong = document.createElement("strong");
+                strong.textContent = item.filename;
+                const br = document.createElement("br");
+                const meta = document.createElement("span");
+                meta.className = "fb-meta";
+                meta.textContent = fmtBytes(item.sizeBytes) + " · " + item.modifiedAt;
+                left.appendChild(strong);
+                left.appendChild(br);
+                left.appendChild(meta);
+
+                const dl = document.createElement("a");
+                dl.className = "fb-btn sec";
+                dl.style.textDecoration = "none";
+                dl.textContent = "Download";
+                dl.href = BRIDGE_BASE + "/bridge/backups/" + encodeURIComponent(item.filename);
+                dl.download = item.filename;
+                li.appendChild(left);
+                li.appendChild(dl);
+                el.backupList.appendChild(li);
+              }
+            } catch (err) {
+              showMsg(el.backupMsg, "Backup-Liste nicht ladbar: " + err.message, "err");
+            }
+          }
+
+          async function triggerLiveBackup() {
+            el.btnLiveBackup.disabled = true;
+            showMsg(el.backupMsg, "Ziehe Live-Backup von 192.168.7.1...", "");
+            try {
+              const payload = {
+                board: el.backupBoard.value,
+                mode: "live",
+                filename: el.backupName.value.trim() || undefined,
+              };
+              const res = await apiJson("/bridge/backup", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload),
+              });
+              showMsg(el.backupMsg, "Gespeichert: " + res.filename + " (" + fmtBytes(res.sizeBytes) + ")", "ok");
+              el.backupName.value = "";
+              await loadBackups();
+            } catch (err) {
+              showMsg(el.backupMsg, "Fehler: " + err.message, "err");
+            } finally {
+              await refreshStatus();
+            }
+          }
+
+          async function pollFlashStatus() {
+            try {
+              const res = await apiJson("/bridge/flash/status");
+              const job = res.job || {};
+              const lines = Array.isArray(job.logs) ? job.logs : [];
+              el.flashLog.textContent = lines.length ? lines.join("\n") : "Noch kein Flash-Lauf gestartet.";
+              el.flashLog.scrollTop = el.flashLog.scrollHeight;
+
+              if (job.running) {
+                setBadge(el.badgeFlash, "Auto-Flash: Laeuft (PID " + (job.pid || "?") + ")", "warn");
+                el.btnFlash.disabled = true;
+              } else {
+                stopFlashPolling();
+                if (job.finishedAt) {
+                  const ok = job.exitCode === 0;
+                  showMsg(
+                    el.flashMsg,
+                    ok ? "auto-flash.ps1 erfolgreich beendet (Exit 0)." : "auto-flash.ps1 beendet mit Exit-Code " + job.exitCode,
+                    ok ? "ok" : "err"
+                  );
+                }
+                await refreshStatus();
+              }
+            } catch (err) {
+              stopFlashPolling();
+              showMsg(el.flashMsg, "Status-Abfrage fehlgeschlagen: " + err.message, "err");
+            }
+          }
+
+          function startFlashPolling() {
+            if (pollTimer) return;
+            pollTimer = window.setInterval(pollFlashStatus, 1000);
+          }
+
+          function stopFlashPolling() {
+            if (!pollTimer) return;
+            window.clearInterval(pollTimer);
+            pollTimer = null;
+          }
+
+          async function startFlash() {
+            el.btnFlash.disabled = true;
+            showMsg(el.flashMsg, "Starte auto-flash.ps1...", "");
+            try {
+              const payload = {
+                boardFilter: el.flashBoard.value,
+                localUf2: el.flashUf2.value.trim() || undefined,
+                macrosOnly: el.flashMacros.checked,
+                detachedWindow: el.flashDetached.checked,
+              };
+              const res = await apiJson("/bridge/flash", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload),
+              });
+              showMsg(el.flashMsg, res.message || "auto-flash.ps1 gestartet.", "ok");
+              await pollFlashStatus();
+              startFlashPolling();
+            } catch (err) {
+              showMsg(el.flashMsg, "Start fehlgeschlagen: " + err.message, "err");
+              await refreshStatus();
+            }
+          }
+
+          el.btnRefresh.addEventListener("click", async () => {
+            if (await refreshStatus()) {
+              await loadBackups();
+              await pollFlashStatus();
+            }
+          });
+          el.btnListBackups.addEventListener("click", loadBackups);
+          el.btnLiveBackup.addEventListener("click", triggerLiveBackup);
+          el.btnFlash.addEventListener("click", startFlash);
+          el.btnFlashPoll.addEventListener("click", pollFlashStatus);
+
+          refreshStatus().then((online) => {
+            if (online) {
+              loadBackups();
+              pollFlashStatus();
+            }
+          });
+        })();
+      </script>
+    </section>
+    <!-- === GP2040-CE FLEET-BRIDGE PANEL END === -->
+
     <footer>
       <div>Basis-Pfad: <code id="basePath">./</code> · Alle internen Links streng relativ</div>
       <div>Live-API: <code>/api/getMacroAddonOptions</code> · <code>/api/setMacroAddonOptions</code></div>
@@ -602,7 +1037,6 @@
           envLabel.textContent = "Controller · " + host;
           backToCfg.style.display = "inline-flex";
           refreshBtn.style.display = "inline-flex";
-          // Über USB-RNDIS besteht i. d. R. kein Internetzugang
           repoLink.style.display = "none";
 
           if (state.apiReachable) {
