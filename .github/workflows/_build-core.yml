@@ -155,16 +155,6 @@ on:
         required: false
         default: "bottom-right"
         type: string
-      inject_wifi_secrets:
-        description: "WLAN-Secrets (WIFI_SSID/WIFI_PASSWORD) in Build injizieren (nur fuer Pico 2 W mit WLAN)"
-        required: false
-        default: false
-        type: boolean
-    secrets:
-      WIFI_SSID:
-        required: false
-      WIFI_PASSWORD:
-        required: false
 
 permissions:
   contents: read
@@ -186,17 +176,6 @@ jobs:
       npm_cache_key: ${{ steps.cache-meta.outputs.npm_cache_key }}
 
     steps:
-      - name: Sicherheitspruefung (keine WLAN-Secrets in oeffentlichen Repos)
-        if: ${{ inputs.inject_wifi_secrets }}
-        shell: bash
-        env:
-          REPO_PRIVATE: ${{ github.event.repository.private }}
-        run: |
-          if [ "$REPO_PRIVATE" != "true" ]; then
-            echo "::error::Abbruch: inject_wifi_secrets=true ist in einem oeffentlichen Repository blockiert, da Actions-Artefakte (.uf2) oeffentlich herunterladbar sind. Stelle das Repo zuerst auf Private um."
-            exit 1
-          fi
-
       - name: Repository auschecken (flach fuer Vorab-Pruefung)
         uses: actions/checkout@v4
         with:
@@ -768,31 +747,25 @@ jobs:
             echo "::error::Patch-06-Skript (06_patch_p1_p2_side_swap.py) nicht gefunden!"
             exit 1
           fi
-          GUARD_FLAG=""
+          PATCH06_ARGS=(
+            --trigger "$SIDE_SWAP_TRIGGER"
+            --gpio-pin "$SIDE_SWAP_GPIO_PIN"
+            --oled-mode "$SIDE_SWAP_OLED_MODE"
+            --board "$TARGET_BOARD"
+            --banner-ms 2000
+          )
           if [ "$SIDE_SWAP_GUARD" = "true" ]; then
-            GUARD_FLAG="--guard-boardconfig"
+            PATCH06_ARGS+=(--guard-boardconfig)
           fi
           echo "Gefundenes Skript: $SCRIPT (Trigger: $SIDE_SWAP_TRIGGER, GPIO: $SIDE_SWAP_GPIO_PIN, OLED: $SIDE_SWAP_OLED_MODE)"
-          python3 "$SCRIPT" \
-            --trigger "$SIDE_SWAP_TRIGGER" \
-            --gpio-pin "$SIDE_SWAP_GPIO_PIN" \
-            --oled-mode "$SIDE_SWAP_OLED_MODE" \
-            --board "$TARGET_BOARD" \
-            --banner-ms 2000 \
-            $GUARD_FLAG
+          python3 "$SCRIPT" "${PATCH06_ARGS[@]}"
 
       - name: "Custom Patch-Hook ausfuehren (optional)"
         if: ${{ fromJSON(needs.prepare-matrix.outputs.config).custom_patch_command != '' }}
         shell: bash
         env:
           CUSTOM_PATCH_COMMAND: ${{ fromJSON(needs.prepare-matrix.outputs.config).custom_patch_command }}
-          INJECT_WIFI_SECRETS: ${{ inputs.inject_wifi_secrets }}
-          WIFI_SSID: ${{ inputs.inject_wifi_secrets && secrets.WIFI_SSID || '' }}
-          WIFI_PASSWORD: ${{ inputs.inject_wifi_secrets && secrets.WIFI_PASSWORD || '' }}
         run: |
-          if [ "$INJECT_WIFI_SECRETS" != "true" ]; then
-            unset WIFI_SSID WIFI_PASSWORD
-          fi
           CMD="$CUSTOM_PATCH_COMMAND"
           if [ ! -d skripte ] && [ -d scripts ] && [[ "$CMD" == *"skripte/"* ]]; then
             echo "::warning::Pfad 'skripte/' im Custom Patch-Hook automatisch auf 'scripts/' umgeschrieben."
@@ -805,9 +778,6 @@ jobs:
         shell: bash
         env:
           EXTRA_CMAKE_ARGS: ${{ fromJSON(needs.prepare-matrix.outputs.config).extra_cmake_args }}
-          INJECT_WIFI_SECRETS: ${{ inputs.inject_wifi_secrets }}
-          WIFI_SSID: ${{ inputs.inject_wifi_secrets && secrets.WIFI_SSID || '' }}
-          WIFI_PASSWORD: ${{ inputs.inject_wifi_secrets && secrets.WIFI_PASSWORD || '' }}
         run: |
           rm -rf www/build www/dist
           CMAKE_ARGS=(
@@ -816,14 +786,6 @@ jobs:
             -DPICO_SDK_PATH="$HOME/pico-sdk"
             -DPICO_SDK_FETCH_FROM_GIT=OFF
           )
-          if [ "$INJECT_WIFI_SECRETS" = "true" ]; then
-            if [ -n "$WIFI_SSID" ]; then
-              CMAKE_ARGS+=("-DWIFI_SSID=$WIFI_SSID")
-            fi
-            if [ -n "$WIFI_PASSWORD" ]; then
-              CMAKE_ARGS+=("-DWIFI_PASSWORD=$WIFI_PASSWORD")
-            fi
-          fi
           if [ -n "$EXTRA_CMAKE_ARGS" ]; then
             read -r -a EXTRA_ARR <<< "$EXTRA_CMAKE_ARGS"
             CMAKE_ARGS+=("${EXTRA_ARR[@]}")
