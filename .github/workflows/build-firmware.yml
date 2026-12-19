@@ -312,4 +312,3 @@ jobs:
       side_swap_trigger: ${{ matrix.side_swap_trigger }}
       side_swap_gpio_pin: ${{ matrix.side_swap_gpio_pin }}
       side_swap_oled_mode: "bottom-right"
-      inject_wifi_secrets: false
