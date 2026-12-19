@@ -1,10 +1,10 @@
 #ifndef _PICO_BTSTACK_BTSTACK_CONFIG_H
 #define _PICO_BTSTACK_BTSTACK_CONFIG_H
 
-// Logging (INFO/HEXDUMP fuer geringe Input-Latenz deaktiviert lassen)
+// Logging (INFO fuer geringe Input-Latenz deaktiviert; HEXDUMP fuer Pico-SDK hci_dump_embedded_stdout erforderlich)
 #define ENABLE_LOG_ERROR
 // #define ENABLE_LOG_INFO
-// #define ENABLE_PRINTF_HEXDUMP
+#define ENABLE_PRINTF_HEXDUMP
 
 // BLE-Features (Standard fuer Controller / GATT-Peripheral)
 #ifdef ENABLE_BLE
