@@ -31,24 +31,15 @@ on:
         default: true
 
       enable_side_swap:
-        description: "Patch 06: Live P1/P2 Quick-Side-Swap (Flatbox GPIO 8 / Haute42 GPIO 27 / Pico2W konfigurierbar)"
+        description: "Patch 06: Live P1/P2 Quick-Side-Swap (Flatbox GPIO 8 / Haute42 GPIO 27 / Pico2W)"
         type: boolean
         default: true
 
-      pico2w_side_swap_trigger:
-        description: "Pico 2 W Side-Swap Trigger-Typ (nur fuer Pico2W)"
-        type: choice
-        required: true
-        default: "GPIO_PIN"
-        options:
-          - "GPIO_PIN"
-          - "SLIDER_PIN"
-
-      pico2w_side_swap_pin:
-        description: "Pico 2 W Side-Swap GPIO-Pin (0-28, NICHT 23/24/25/29 = CYW43)"
+      pico2w_side_swap:
+        description: "Pico 2 W Side-Swap (TRIGGER:PIN, z. B. GPIO_PIN:27, SLIDER_PIN:8 oder COMBO; NICHT 23/24/25/29)"
         type: string
         required: true
-        default: "27"
+        default: "GPIO_PIN:27"
 
       enable_usb_host_ddi:
         description: "Patch 07: Gamepad USB Host + Dual Directional Input (DDI)"
@@ -64,15 +55,15 @@ on:
           - "ble-only"
           - "usb-only"
 
-      create_release:
-        description: "Eigenes GitHub Release fuer diesen Lauf erstellen"
-        type: boolean
-        default: true
-
-      release_as_draft:
-        description: "Release als privaten Entwurf (Draft) anlegen"
-        type: boolean
-        default: true
+      release_mode:
+        description: "GitHub Release-Modus (draft = privater Entwurf, publish = direkt, none = nur Artifact)"
+        type: choice
+        required: true
+        default: "draft"
+        options:
+          - "draft"
+          - "publish"
+          - "none"
 
       release_tag:
         description: "Optionaler fester Release-Tag (leer = automatisch)"
@@ -104,8 +95,7 @@ jobs:
           MACRO_TIER: ${{ inputs.macro_tier }}
           COMBO_BANKS: ${{ inputs.enable_combo_banks }}
           SIDE_SWAP: ${{ inputs.enable_side_swap }}
-          PICO2W_SIDE_SWAP_TRIGGER: ${{ inputs.pico2w_side_swap_trigger }}
-          PICO2W_SIDE_SWAP_PIN: ${{ inputs.pico2w_side_swap_pin }}
+          PICO2W_SIDE_SWAP: ${{ inputs.pico2w_side_swap }}
           USB_HOST_DDI: ${{ inputs.enable_usb_host_ddi }}
           PICO2W_WIRELESS: ${{ inputs.pico2w_wireless }}
           RELEASE_TAG: ${{ inputs.release_tag }}
@@ -133,18 +123,33 @@ jobs:
           raw_tag = re.sub(r"\s+", "-", os.environ.get("RELEASE_TAG", "").strip())
           raw_suffix = re.sub(r"[^a-zA-Z0-9._-]+", "-", os.environ.get("RELEASE_SUFFIX", "").strip()).strip("-")
 
-          pico2w_trigger = os.environ.get("PICO2W_SIDE_SWAP_TRIGGER", "GPIO_PIN").strip()
-          pico2w_pin_raw = os.environ.get("PICO2W_SIDE_SWAP_PIN", "27").strip()
+          pico2w_trigger = "GPIO_PIN"
           pico2w_pin = 27
           if side_swap and "Pico2W" in chosen:
-              try:
-                  pico2w_pin = int(pico2w_pin_raw)
-              except ValueError:
-                  print(f"::error::Ungueltiger pico2w_side_swap_pin '{pico2w_pin_raw}' – erwartet wird eine Ganzzahl (0-28).")
-                  sys.exit(1)
-              if pico2w_pin < 0 or pico2w_pin > 28 or pico2w_pin in (23, 24, 25, 29):
-                  print(f"::error::GPIO {pico2w_pin} ist auf dem Pico 2 W ungueltig oder durch CYW43 (23, 24, 25, 29) belegt.")
-                  sys.exit(1)
+              raw_ss = os.environ.get("PICO2W_SIDE_SWAP", "GPIO_PIN:27").strip()
+              if raw_ss.upper() in ("COMBO", "HOTKEY"):
+                  pico2w_trigger = "COMBO"
+                  pico2w_pin = -1
+              else:
+                  if ":" in raw_ss:
+                      trig_part, pin_raw = raw_ss.split(":", 1)
+                      pico2w_trigger = trig_part.strip().upper()
+                      pin_raw = pin_raw.strip()
+                  else:
+                      pico2w_trigger = "GPIO_PIN"
+                      pin_raw = raw_ss
+
+                  if pico2w_trigger not in ("GPIO_PIN", "SLIDER_PIN"):
+                      print(f"::error::Ungueltiger Trigger '{pico2w_trigger}' in pico2w_side_swap (erlaubt: GPIO_PIN, SLIDER_PIN, COMBO).")
+                      sys.exit(1)
+                  try:
+                      pico2w_pin = int(pin_raw)
+                  except ValueError:
+                      print(f"::error::Ungueltiger Pin '{pin_raw}' in pico2w_side_swap – erwartet wird eine Ganzzahl (0-28).")
+                      sys.exit(1)
+                  if pico2w_pin < 0 or pico2w_pin > 28 or pico2w_pin in (23, 24, 25, 29):
+                      print(f"::error::GPIO {pico2w_pin} ist auf dem Pico 2 W ungueltig oder durch CYW43 (23, 24, 25, 29) belegt.")
+                      sys.exit(1)
 
           BOARDS = {
               "FlatboxRev4": {
@@ -232,7 +237,8 @@ jobs:
               else:
                   release_tag = ""
 
-              has_side_swap = side_swap and cfg["side_swap_pin"] >= 0
+              has_side_swap = side_swap and (cfg["side_swap_trigger"] == "COMBO" or cfg["side_swap_pin"] >= 0)
+              side_swap_pin_str = "-1" if cfg["side_swap_trigger"] == "COMBO" else str(cfg["side_swap_pin"])
 
               targets.append({
                   "board": cfg["board"],
@@ -255,7 +261,7 @@ jobs:
                   "eeprom_limit_bytes": eeprom_limit,
                   "enable_side_swap": has_side_swap,
                   "side_swap_trigger": cfg["side_swap_trigger"],
-                  "side_swap_gpio_pin": str(max(0, cfg["side_swap_pin"])),
+                  "side_swap_gpio_pin": side_swap_pin_str,
               })
 
           matrix_json = json.dumps({"include": targets}, separators=(",", ":"))
@@ -280,8 +286,8 @@ jobs:
       boards: ${{ matrix.board }}
       build_all_presets: false
       release_prefix: ${{ matrix.release_prefix }}
-      create_release: ${{ inputs.create_release }}
-      release_as_draft: ${{ inputs.release_as_draft }}
+      create_release: ${{ inputs.release_mode != 'none' }}
+      release_as_draft: ${{ inputs.release_mode == 'draft' }}
       release_tag: ${{ matrix.release_tag }}
       enable_8_macros: ${{ matrix.enable_8_macros }}
       max_macro_inputs: ${{ matrix.max_macro_inputs }}
